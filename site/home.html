@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PineCheck — CI for Pine Script v6</title>
-<meta name="description" content="PineCheck — 41 בדיקות סטטיות, סימולטור בקטסט והערכת יתרון ל-Pine Script v6. הכל רץ בדפדפן, הקוד לא עוזב אותך.">
+<meta name="description" content="PineCheck — 41 static checks, a backtest simulator and edge assessment for Pine Script v6. Everything runs in your browser; your code never leaves it.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -82,7 +82,7 @@
   .nf-d{font-size:11px;color:var(--text-faint);line-height:1.4;}
   @media (max-width:840px){ .nav-flyout{display:none;} }
   .nav-actions{margin-inline-start:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto;}
-  .lang-toggle{display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:6px 10px;min-height:30px;transition:color .15s var(--ease), border-color .15s var(--ease);}
+  .lang-toggle{display:none!important;display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:6px 10px;min-height:30px;transition:color .15s var(--ease), border-color .15s var(--ease);}
   .lang-toggle svg{display:block;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,0.28);}
   .lang-toggle:hover{color:var(--green);border-color:var(--glass-border-bright);}
   .nav-login{font-size:13px;font-weight:500;color:var(--text-dim);padding:8px 10px;transition:color .15s var(--ease);}
@@ -837,8 +837,7 @@
   const btn = document.getElementById('langToggle');
   var FLAG_US = '<svg width="22" height="15" viewBox="0 0 22 15" fill="none"><rect width="22" height="15" fill="#fff"/><g fill="#B22234"><rect width="22" height="1.15" y="0"/><rect width="22" height="1.15" y="2.3"/><rect width="22" height="1.15" y="4.6"/><rect width="22" height="1.15" y="6.9"/><rect width="22" height="1.15" y="9.2"/><rect width="22" height="1.15" y="11.5"/><rect width="22" height="1.15" y="13.85"/></g><rect width="9.5" height="8.05" fill="#3C3B6E"/></svg>';
   var FLAG_IL = '<svg width="22" height="15" viewBox="0 0 22 15" fill="none"><rect width="22" height="15" fill="#fff"/><rect width="22" height="2.2" y="1.4" fill="#0038B8"/><rect width="22" height="2.2" y="11.4" fill="#0038B8"/><path d="M11 5 l1.9 3.2 h-3.8 z" fill="none" stroke="#0038B8" stroke-width="0.7"/><path d="M11 10 l1.9 -3.2 h-3.8 z" fill="none" stroke="#0038B8" stroke-width="0.7"/></svg>';
-  let lang = null;
-  try { lang = localStorage.getItem(KEY); } catch(e){}
+  let lang = 'en'; /* English-only product decision (2026-07-11) */
   if (lang !== 'he' && lang !== 'en'){
     lang = ((navigator.language || 'en').toLowerCase().indexOf('he') === 0) ? 'he' : 'en';
   }

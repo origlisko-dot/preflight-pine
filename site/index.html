@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PineCheck — CI for Pine Script v6</title>
-<meta name="description" content="PineCheck — בדיקות סטטיות, בקטסט וניתוח ביצועים ל-Pine Script v6 — לפני שהסקריפט רץ על כסף אמיתי.">
+<meta name="description" content="PineCheck — static checks, backtesting and performance analysis for Pine Script v6 — before your script runs on real money.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -233,7 +233,7 @@
   .dock-label{font-size:12.5px;font-weight:600;}
   .dock-btn.active .dock-icon{filter:drop-shadow(0 0 7px rgba(47,191,113,0.5));}
   .topbar-actions{margin-inline-start:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto;}
-  .lang-toggle{font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:5px 12px;min-height:28px;transition:color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);}
+  .lang-toggle{display:none!important;font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:5px 12px;min-height:28px;transition:color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);}
   .lang-toggle:hover{color:var(--gold);border-color:var(--glass-border-bright);}
   .btn.pro-active{background:var(--gold-dim);border:1px solid var(--glass-border-bright);color:var(--gold);box-shadow:none;display:inline-flex;align-items:center;gap:5px;cursor:default;}
   .btn.pro-active:hover{box-shadow:none;}
@@ -1057,12 +1057,12 @@
             <div class="st-field" style="flex:1;min-width:180px;">
               <label for="stDataSource">נתונים</label>
               <select id="stDataSource" class="ltr">
-                <option value="mixed">DEMO:MIXED — מעורב</option>
-                <option value="up">DEMO:BULL — מגמה עולה</option>
-                <option value="down">DEMO:BEAR — מגמה יורדת</option>
-                <option value="range">DEMO:RANGE — דשדוש</option>
-                <option value="vol">DEMO:WILD — תנודתי</option>
-                <option value="csv">CSV — קובץ שהועלה</option>
+                <option value="mixed">DEMO:MIXED — mixed regimes</option>
+                <option value="up">DEMO:BULL — uptrend</option>
+                <option value="down">DEMO:BEAR — downtrend</option>
+                <option value="range">DEMO:RANGE — range-bound</option>
+                <option value="vol">DEMO:WILD — volatile</option>
+                <option value="csv">CSV — uploaded file</option>
               </select>
             </div>
             <div class="st-field">
@@ -1165,7 +1165,7 @@
             <div class="field"><label for="stPropCommVal">Commission — Value</label><input type="number" id="stPropCommVal" class="ltr" min="0" step="0.01"></div>
             <div class="field"><label for="stPropSlip">Slippage (ticks)</label><input type="number" id="stPropSlip" class="ltr" min="0" step="1"></div>
             <div class="field"><label for="stPropPyr">Pyramiding</label><input type="number" id="stPropPyr" class="ltr" min="0" step="1"></div>
-            <label class="st-check"><input type="checkbox" id="stPropPoc"> <span>Process orders on close <span style="color:var(--text-faint);">(מילוי בסגירת אותו בר)</span></span></label>
+            <label class="st-check"><input type="checkbox" id="stPropPoc"> <span>Process orders on close <span style="color:var(--text-faint);">(fills on the same bar's close)</span></span></label>
           </div>
           <div style="margin-top:12px;"><button class="btn small ghost" id="stPropsResetBtn">אפס לערכים מהסקריפט</button></div>
         </div>
@@ -1201,12 +1201,12 @@
             <div class="st-field" style="flex:1;min-width:170px;">
               <label for="paSrc">נתונים</label>
               <select id="paSrc" class="ltr">
-                <option value="mixed">DEMO:MIXED — מעורב</option>
-                <option value="up">DEMO:BULL — מגמה עולה</option>
-                <option value="down">DEMO:BEAR — מגמה יורדת</option>
-                <option value="range">DEMO:RANGE — דשדוש</option>
-                <option value="vol">DEMO:WILD — תנודתי</option>
-                <option value="csv">CSV — קובץ שהועלה</option>
+                <option value="mixed">DEMO:MIXED — mixed regimes</option>
+                <option value="up">DEMO:BULL — uptrend</option>
+                <option value="down">DEMO:BEAR — downtrend</option>
+                <option value="range">DEMO:RANGE — range-bound</option>
+                <option value="vol">DEMO:WILD — volatile</option>
+                <option value="csv">CSV — uploaded file</option>
               </select>
             </div>
             <div class="st-field">
@@ -1314,7 +1314,7 @@
         <div class="chart-badges">
           <span class="badge demo" id="chartLiveBadge">נתוני הדגמה — לא לייב</span>
           <span class="badge" id="chartEmaBadge">EMA 9/21 crossover</span>
-          <span class="badge" id="chartSourceBadge">מבוסס על CLEAN_EXAMPLE מטאב הבדיקה</span>
+          <span class="badge" id="chartSourceBadge">Based on CLEAN_EXAMPLE from the Check tab</span>
         </div>
         <div id="priceChart" class="chart-container">
           <div class="chart-loading"><div class="skeleton-wrap" style="width:80%;"><div class="skeleton-bar" style="height:180px;"></div><div class="skeleton-bar" style="width:40%;height:10px;"></div></div></div>
@@ -6864,18 +6864,12 @@ function stComputeMetrics(broker, data, props, runCfg){
     if (typeof moveDockIndicator === 'function') moveDockIndicator();
   }
   window.pinecheckLang = () => lang;
-  let initial = null;
-  try { initial = localStorage.getItem(LKEY); } catch(e){}
-  if (initial !== 'he' && initial !== 'en'){
-    initial = ((navigator.language || 'en').toLowerCase().indexOf('he') === 0) ? 'he' : 'en';
-  }
+  /* English-only product decision (2026-07-11): the site ships in English.
+     The HE dictionary stays in source as dormant infrastructure. */
   lang = 'he';
-  applyLang(initial);
+  applyLang('en');
   const btn = document.getElementById('langToggle');
-  if (btn){
-    btn.textContent = lang === 'he' ? 'EN' : 'עב';
-    btn.addEventListener('click', () => applyLang(lang === 'he' ? 'en' : 'he'));
-  }
+  if (btn) btn.remove();
 })();
 </script>
 

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PineCheck — כניסה / Sign in</title>
-<meta name="description" content="PineCheck — התחברות והרשמה. בדיקות Pine Script v6, בקטסט וניתוח דפוסים — הכל בדפדפן.">
+<title>PineCheck — Sign in</title>
+<meta name="description" content="PineCheck — sign in or create an account. Pine Script v6 checks, backtesting and pattern analysis — all in your browser.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -82,7 +82,7 @@
   .main-top .home-link{font-size:12.5px;color:var(--text-dim);display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:var(--r-sm);border:1px solid var(--glass-border);transition:color .15s var(--ease),border-color .15s var(--ease);}
   .main-top .home-link:hover{color:var(--green);border-color:var(--glass-border-bright);}
   .main-top .spacer{margin-inline-start:auto;}
-  .lang-toggle{font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:6px 12px;min-height:30px;transition:color .15s var(--ease),border-color .15s var(--ease);}
+  .lang-toggle{display:none!important;font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:6px 12px;min-height:30px;transition:color .15s var(--ease),border-color .15s var(--ease);}
   .lang-toggle:hover{color:var(--green);border-color:var(--glass-border-bright);}
   .mobile-brand{display:none;align-items:center;gap:9px;}
   @media (max-width:900px){ .mobile-brand{display:flex;} }
@@ -270,8 +270,7 @@
   const els = Array.prototype.slice.call(document.querySelectorAll('[data-en]'));
   els.forEach(el => el.setAttribute('data-he', el.innerHTML));
   const btn = document.getElementById('langToggle');
-  let lang = null;
-  try { lang = localStorage.getItem(KEY); } catch(e){}
+  let lang = 'en'; /* English-only product decision (2026-07-11) */
   if (lang !== 'he' && lang !== 'en') lang = ((navigator.language || 'en').toLowerCase().indexOf('he') === 0) ? 'he' : 'en';
 
   let mode = 'in'; // 'in' | 'up'
