@@ -569,10 +569,17 @@
   .badge.demo{color:var(--warn);border-color:rgba(245,166,35,0.35);background:var(--warn-dim);}
   .chart-container{width:100%;height:420px;border-radius:var(--r-md);overflow:hidden;background:rgba(3,5,8,0.4);position:relative;}
   .chart-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-faint);font-size:12.5px;font-family:var(--font-mono);}
+  .chart-container.chart-fade-in{animation:chartFadeIn var(--dur-reveal) var(--ease-standard);}
+  @keyframes chartFadeIn{ from{opacity:0;} to{opacity:1;} }
+  @media (prefers-reduced-motion: reduce){ .chart-container.chart-fade-in{animation:none;} }
   .skeleton-wrap{display:flex;flex-direction:column;gap:8px;padding:4px 2px;}
   .skeleton-bar{height:14px;border-radius:6px;background:linear-gradient(90deg, rgba(255,255,255,0.035) 25%, rgba(47,191,113,0.09) 50%, rgba(255,255,255,0.035) 75%);background-size:200% 100%;animation:skeletonShimmer 1.5s ease-in-out infinite;}
   @keyframes skeletonShimmer{ 0%{background-position:200% 0;} 100%{background-position:-200% 0;} }
   @media (prefers-reduced-motion: reduce){ .skeleton-bar{animation:none;background-position:0 0;} }
+  .chart-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--text-faint);font-size:12.5px;text-align:center;padding:24px;}
+  .chart-empty .chart-empty-icon{width:34px;height:34px;border-radius:50%;border:1px dashed var(--glass-border-bright);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--text-dim);}
+  .chart-empty .chart-empty-msg{max-width:340px;line-height:1.6;}
+  .chart-empty .chart-empty-hint{font-family:var(--font-mono);font-size:11px;color:var(--gold);}
   .chart-note{margin-top:12px;font-size:11.5px;color:var(--text-faint);line-height:1.7;}
   @media (max-width:520px){ .chart-container{height:320px;} }
 
@@ -3002,60 +3009,82 @@ function buildCrossMarkers(data, fast, slow){
   return markers;
 }
 
+/* presentation-only helpers: skeleton shown while the chart (re)initializes, and a
+   distinct empty state for when there is genuinely nothing to draw. Neither touches
+   the Lightweight Charts wiring itself — only what shows before/instead of it. */
+function chartSkeletonHTML(){
+  return '<div class="chart-loading"><div class="skeleton-wrap" style="width:80%;"><div class="skeleton-bar" style="height:180px;"></div><div class="skeleton-bar" style="width:40%;height:10px;"></div></div></div>';
+}
+function chartEmptyHTML(msgHe, msgEn){
+  return '<div class="chart-empty">'
+    + '<span class="chart-empty-icon" aria-hidden="true">◇</span>'
+    + '<span class="chart-empty-msg">' + L(msgHe, msgEn) + '</span>'
+    + '<span class="chart-empty-hint">' + L('טיפ: בחרו DEMO בשדה הסמל כדי לראות תמיד נתוני הדגמה זמינים', 'Tip: pick DEMO in the symbol field to always see available demo data') + '</span>'
+    + '</div>';
+}
+
 function renderPriceChart(tf, fastPeriod, slowPeriod){
   const container = document.getElementById('priceChart');
   if (!container) return;
   if (typeof LightweightCharts === 'undefined'){
-    container.innerHTML = '<div class="chart-loading">' + L('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.') + '</div>';
+    container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.');
     return;
   }
-  const params = TF_PARAMS[tf] || TF_PARAMS['1D'];
-  const data = generateDemoOHLC(params.bars, params.stepSec, params.vol, 128);
+  /* show the shimmer skeleton for a beat, then build the chart — gives the tab
+     switch / timeframe switch a deliberate loading moment instead of an instant pop.
+     setTimeout (not requestAnimationFrame) so this still fires promptly even if the
+     tab/window isn't the foreground one — rAF can be throttled indefinitely in that case. */
+  container.innerHTML = chartSkeletonHTML();
+  setTimeout(() => {
+    const params = TF_PARAMS[tf] || TF_PARAMS['1D'];
+    const data = generateDemoOHLC(params.bars, params.stepSec, params.vol, 128);
 
-  if (priceChartApi){
-    priceChartApi.remove();
-    priceChartApi = null;
-  }
-  container.innerHTML = '';
+    if (priceChartApi){
+      priceChartApi.remove();
+      priceChartApi = null;
+    }
+    container.innerHTML = '';
+    container.classList.remove('chart-fade-in'); void container.offsetWidth; container.classList.add('chart-fade-in');
 
-  const chart = LightweightCharts.createChart(container, {
-    width: container.clientWidth,
-    height: container.clientHeight || 420,
-    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#A39D8E' },
-    grid: { vertLines: { color: 'rgba(255,255,255,0.045)' }, horzLines: { color: 'rgba(255,255,255,0.045)' } },
-    timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true },
-    rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
-    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-    attributionLogo: true
-  });
+    const chart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: container.clientHeight || 420,
+      layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#A39D8E' },
+      grid: { vertLines: { color: 'rgba(255,255,255,0.045)' }, horzLines: { color: 'rgba(255,255,255,0.045)' } },
+      timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      attributionLogo: true
+    });
 
-  const candles = chart.addSeries(LightweightCharts.CandlestickSeries, {
-    upColor: '#3FB97A', downColor: '#E5615A', borderVisible: false,
-    wickUpColor: '#3FB97A', wickDownColor: '#E5615A'
-  });
-  candles.setData(data);
+    const candles = chart.addSeries(LightweightCharts.CandlestickSeries, {
+      upColor: '#3FB97A', downColor: '#E5615A', borderVisible: false,
+      wickUpColor: '#3FB97A', wickDownColor: '#E5615A'
+    });
+    candles.setData(data);
 
-  const fast = computeEMASeries(data, fastPeriod);
-  const slow = computeEMASeries(data, slowPeriod);
-  const fastSeries = chart.addSeries(LightweightCharts.LineSeries, { color: uiAccent(), lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
-  fastSeries.setData(fast);
-  const slowSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#6FA8C9', lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
-  slowSeries.setData(slow);
+    const fast = computeEMASeries(data, fastPeriod);
+    const slow = computeEMASeries(data, slowPeriod);
+    const fastSeries = chart.addSeries(LightweightCharts.LineSeries, { color: uiAccent(), lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+    fastSeries.setData(fast);
+    const slowSeries = chart.addSeries(LightweightCharts.LineSeries, { color: '#6FA8C9', lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+    slowSeries.setData(slow);
 
-  if (typeof LightweightCharts.createSeriesMarkers === 'function'){
-    LightweightCharts.createSeriesMarkers(candles, buildCrossMarkers(data, fast, slow));
-  }
+    if (typeof LightweightCharts.createSeriesMarkers === 'function'){
+      LightweightCharts.createSeriesMarkers(candles, buildCrossMarkers(data, fast, slow));
+    }
 
-  chart.timeScale().fitContent();
-  priceChartApi = chart;
+    chart.timeScale().fitContent();
+    priceChartApi = chart;
 
-  if (priceChartResizeObs) priceChartResizeObs.disconnect();
-  priceChartResizeObs = new ResizeObserver(entries => {
-    if (!priceChartApi || !entries[0]) return;
-    const { width, height } = entries[0].contentRect;
-    if (width > 0 && height > 0) priceChartApi.applyOptions({ width, height });
-  });
-  priceChartResizeObs.observe(container);
+    if (priceChartResizeObs) priceChartResizeObs.disconnect();
+    priceChartResizeObs = new ResizeObserver(entries => {
+      if (!priceChartApi || !entries[0]) return;
+      const { width, height } = entries[0].contentRect;
+      if (width > 0 && height > 0) priceChartApi.applyOptions({ width, height });
+    });
+    priceChartResizeObs.observe(container);
+  }, 30);
 }
 
 /* Extract ta.ema()/ta.sma() period arguments from whatever script is currently in the editor,
@@ -3077,43 +3106,48 @@ function renderPriceChartFromRun(run){
   const container = document.getElementById('priceChart');
   if (!container) return;
   if (typeof LightweightCharts === 'undefined'){
-    container.innerHTML = '<div class="chart-loading">' + L('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.') + '</div>';
+    container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.');
     return;
   }
-  if (priceChartApi){ priceChartApi.remove(); priceChartApi = null; }
-  container.innerHTML = '';
-  const chart = LightweightCharts.createChart(container, {
-    width: container.clientWidth,
-    height: container.clientHeight || 420,
-    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#A39D8E' },
-    grid: { vertLines: { color: 'rgba(255,255,255,0.045)' }, horzLines: { color: 'rgba(255,255,255,0.045)' } },
-    timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true },
-    rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
-    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-    attributionLogo: true
-  });
-  const candles = chart.addSeries(LightweightCharts.CandlestickSeries, {
-    upColor: '#3FB97A', downColor: '#E5615A', borderVisible: false, wickUpColor: '#3FB97A', wickDownColor: '#E5615A'
-  });
-  candles.setData(run.data.map(d => ({ time: d.time, open: d.open, high: d.high, low: d.low, close: d.close })));
+  /* setTimeout (not requestAnimationFrame) — see renderPriceChart for why. */
+  container.innerHTML = chartSkeletonHTML();
+  setTimeout(() => {
+    if (priceChartApi){ priceChartApi.remove(); priceChartApi = null; }
+    container.innerHTML = '';
+    container.classList.remove('chart-fade-in'); void container.offsetWidth; container.classList.add('chart-fade-in');
+    const chart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: container.clientHeight || 420,
+      layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#A39D8E' },
+      grid: { vertLines: { color: 'rgba(255,255,255,0.045)' }, horzLines: { color: 'rgba(255,255,255,0.045)' } },
+      timeScale: { borderColor: 'rgba(255,255,255,0.1)', timeVisible: true },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      attributionLogo: true
+    });
+    const candles = chart.addSeries(LightweightCharts.CandlestickSeries, {
+      upColor: '#3FB97A', downColor: '#E5615A', borderVisible: false, wickUpColor: '#3FB97A', wickDownColor: '#E5615A'
+    });
+    candles.setData(run.data.map(d => ({ time: d.time, open: d.open, high: d.high, low: d.low, close: d.close })));
 
-  const markers = [];
-  (run.res.trades || []).forEach(t => {
-    markers.push({ time: t.entryTime, position: t.dir > 0 ? 'belowBar' : 'aboveBar', color: uiAccent(), shape: t.dir > 0 ? 'arrowUp' : 'arrowDown', text: t.dir > 0 ? 'Long' : 'Short' });
-    if (t.exitTime) markers.push({ time: t.exitTime, position: t.dir > 0 ? 'aboveBar' : 'belowBar', color: t.pnl >= 0 ? '#3FB97A' : '#E5615A', shape: 'circle' });
-  });
-  markers.sort((a, b) => a.time - b.time);
-  if (typeof LightweightCharts.createSeriesMarkers === 'function' && markers.length) LightweightCharts.createSeriesMarkers(candles, markers);
+    const markers = [];
+    (run.res.trades || []).forEach(t => {
+      markers.push({ time: t.entryTime, position: t.dir > 0 ? 'belowBar' : 'aboveBar', color: uiAccent(), shape: t.dir > 0 ? 'arrowUp' : 'arrowDown', text: t.dir > 0 ? 'Long' : 'Short' });
+      if (t.exitTime) markers.push({ time: t.exitTime, position: t.dir > 0 ? 'aboveBar' : 'belowBar', color: t.pnl >= 0 ? '#3FB97A' : '#E5615A', shape: 'circle' });
+    });
+    markers.sort((a, b) => a.time - b.time);
+    if (typeof LightweightCharts.createSeriesMarkers === 'function' && markers.length) LightweightCharts.createSeriesMarkers(candles, markers);
 
-  chart.timeScale().fitContent();
-  priceChartApi = chart;
-  if (priceChartResizeObs) priceChartResizeObs.disconnect();
-  priceChartResizeObs = new ResizeObserver(entries => {
-    if (!priceChartApi || !entries[0]) return;
-    const { width, height } = entries[0].contentRect;
-    if (width > 0 && height > 0) priceChartApi.applyOptions({ width, height });
-  });
-  priceChartResizeObs.observe(container);
+    chart.timeScale().fitContent();
+    priceChartApi = chart;
+    if (priceChartResizeObs) priceChartResizeObs.disconnect();
+    priceChartResizeObs = new ResizeObserver(entries => {
+      if (!priceChartApi || !entries[0]) return;
+      const { width, height } = entries[0].contentRect;
+      if (width > 0 && height > 0) priceChartApi.applyOptions({ width, height });
+    });
+    priceChartResizeObs.observe(container);
+  }, 30);
 }
 function renderPriceChartForCurrentScript(){
   const emaBadge = document.getElementById('chartEmaBadge');
