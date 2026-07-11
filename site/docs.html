@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PineCheck — Docs</title>
+<meta name="description" content="PineCheck — מדריך מלא: התחלה מהירה, קטלוג 41 הבדיקות, הערכת יתרון, סמנטיקת הבקטסט, סורק הדפוסים, פורמט CSV, מגבלות ופרטיות.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=GFS+Didot&family=Frank+Ruhl+Libre:wght@400;500;700&family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-0:#070C0A; --bg-1:#0C1310;
+    --glass:rgba(255,255,255,0.035); --glass-strong:rgba(255,255,255,0.065);
+    --glass-border:rgba(255,255,255,0.09); --glass-border-bright:rgba(47,191,113,0.38);
+    --text:#F2F7F3; --text-dim:#F2F7F3; --text-soft:#B8C2BC; --text-faint:#7E8C83;
+    --green:#2FBF71; --green-dim:rgba(47,191,113,0.14); --green-bright:#9BE8C0;
+    --warn:#E8B33C; --error:#E5615A; --info:#6FA8C9; --violet:#B49BD9;
+    --font-display:'Heebo','Frank Ruhl Libre',system-ui,sans-serif;
+    --font-serif:'GFS Didot','Didot','Frank Ruhl Libre',serif;
+    --font-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+    --r-lg:16px; --r-md:12px; --r-sm:8px;
+    --ease:cubic-bezier(.4,0,.2,1);
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  html,body{margin:0;padding:0;}
+  body{background-color:var(--bg-0);background-image:linear-gradient(180deg, var(--bg-0), var(--bg-1) 50%, var(--bg-0));background-attachment:fixed;color:var(--text);font-family:var(--font-display);font-size:15px;line-height:1.6;min-height:100vh;}
+  body::before{content:'';position:fixed;inset:-12%;z-index:-1;pointer-events:none;background-image:radial-gradient(1100px 640px at 20% -10%, rgba(47,191,113,0.09), transparent 62%);}
+  .ltr-inline{direction:ltr;unicode-bidi:isolate;white-space:nowrap;}
+  .ltr{direction:ltr;unicode-bidi:isolate;}
+  a{color:#6FA8C9;}
+  button{font-family:inherit;cursor:pointer;}
+  button:focus-visible, a:focus-visible{outline:2px solid var(--green);outline-offset:2px;}
+
+  .topbar{position:sticky;top:0;z-index:60;background:rgba(9,15,12,0.82);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border-bottom:1px solid var(--glass-border);}
+  .topbar-inner{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:9px 16px;}
+  .brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--text);}
+  .brand-word{font-family:var(--font-serif);font-weight:700;font-size:16px;}
+  .brand-word .accent{color:var(--green);}
+  .brand-badge{font-family:var(--font-mono);font-size:9px;font-weight:600;letter-spacing:.08em;color:#9BE8C0;background:rgba(47,191,113,0.14);border:1px solid rgba(47,191,113,0.3);border-radius:5px;padding:2px 5px 1px;line-height:1;text-transform:uppercase;align-self:center;}
+  .top-actions{margin-inline-start:auto;display:flex;align-items:center;gap:8px;}
+  .lang-toggle{font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:5px 12px;min-height:28px;transition:color .15s var(--ease), border-color .15s var(--ease);}
+  .lang-toggle:hover{color:var(--green);border-color:var(--glass-border-bright);}
+  .back-link{font-size:12.5px;color:var(--text-dim);text-decoration:none;border:1px solid var(--glass-border);border-radius:var(--r-sm);padding:6px 12px;transition:color .15s var(--ease), border-color .15s var(--ease);}
+  .back-link:hover{color:var(--green);border-color:var(--glass-border-bright);}
+  @media (max-width:560px){ .back-link.plans{display:none;} }
+
+  .wrap{max-width:1120px;margin:0 auto;padding:34px 16px 64px;display:grid;grid-template-columns:216px 1fr;gap:30px;align-items:start;}
+  @media (max-width:820px){ .wrap{grid-template-columns:1fr;} .side{position:static;max-height:none;} }
+  .side{position:sticky;top:60px;display:flex;flex-direction:column;gap:1px;max-height:calc(100vh - 76px);overflow-y:auto;padding-bottom:12px;}
+  .side a{display:block;text-decoration:none;color:var(--text-faint);font-size:12.5px;font-weight:500;padding:6px 11px;border-radius:8px;border:1px solid transparent;transition:color .15s var(--ease), background .15s var(--ease);}
+  .side a:hover{color:var(--green);background:rgba(255,255,255,0.03);}
+  .side a.active{color:var(--green);background:var(--green-dim);}
+  .side .cap{font-family:var(--font-mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-faint);opacity:.65;padding:14px 11px 5px;}
+  .side .cap:first-child{padding-top:0;}
+
+  .doc{min-width:0;}
+  .doc h1{font-family:var(--font-serif);font-size:32px;margin:0 0 6px;font-weight:700;background:linear-gradient(95deg, var(--text) 30%, var(--green) 80%, var(--green-bright));-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .doc .lede{color:var(--text-soft);font-size:14.5px;margin:0 0 28px;max-width:64ch;}
+  .sec{background:linear-gradient(165deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015));border:1px solid var(--glass-border);border-radius:var(--r-lg);padding:22px 24px;margin-bottom:16px;scroll-margin-top:72px;}
+  .sec h2{display:flex;align-items:center;gap:9px;font-size:18px;margin:0 0 6px;font-weight:700;}
+  .sec h2 .hicon{width:26px;height:26px;border-radius:8px;background:var(--green-dim);border:1px solid var(--glass-border-bright);display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .sec h3{font-size:13px;font-family:var(--font-mono);letter-spacing:.04em;color:var(--green-bright);margin:18px 0 8px;font-weight:600;}
+  .sec p{margin:0 0 11px;font-size:13.5px;color:var(--text-soft);}
+  .sec p:last-child{margin-bottom:0;}
+  .sec .lede{margin:2px 0 14px;color:var(--text-soft);font-size:13.5px;}
+  .sec ol, .sec ul{margin:0 0 12px;padding-inline-start:20px;display:flex;flex-direction:column;gap:7px;font-size:13.5px;color:var(--text-soft);}
+  .sec ol{gap:9px;}
+  .sec b{color:var(--text);font-weight:600;}
+  .sec code{font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,0.06);border:1px solid var(--glass-border);border-radius:5px;padding:1px 6px;color:var(--green-bright);direction:ltr;unicode-bidi:isolate;}
+  .kbd{font-family:var(--font-mono);font-size:11px;background:rgba(255,255,255,0.06);border:1px solid var(--glass-border);border-radius:6px;padding:1px 7px;color:var(--text);}
+  .code{direction:ltr;text-align:left;font-family:var(--font-mono);font-size:12px;background:rgba(3,8,5,0.6);border:1px solid var(--glass-border);border-radius:var(--r-md);padding:13px 15px;color:var(--green-bright);overflow-x:auto;margin:0 0 12px;line-height:1.7;white-space:pre;}
+  .tagrow{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px;}
+  .tag{font-family:var(--font-mono);font-size:10px;padding:3px 10px;border-radius:99px;border:1px solid var(--glass-border);color:var(--text-soft);}
+  .tag.warn{color:var(--warn);border-color:rgba(232,179,60,0.4);}
+  .tag.err{color:var(--error);border-color:rgba(229,97,90,0.4);}
+  .tag.ok{color:var(--green);border-color:var(--glass-border-bright);}
+  .tag.info{color:var(--info);border-color:rgba(111,168,201,0.4);}
+
+  /* rule catalog */
+  .rgroup{margin-top:6px;}
+  .rule{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid rgba(255,255,255,0.05);}
+  .rule:first-of-type{border-top:none;}
+  .rid{font-family:var(--font-mono);font-size:10.5px;font-weight:600;text-align:center;padding:2px 0;border-radius:6px;border:1px solid var(--glass-border);color:var(--text-soft);direction:ltr;}
+  .rid.s{color:var(--info);border-color:rgba(111,168,201,0.4);background:rgba(111,168,201,0.08);}
+  .rid.r{color:var(--error);border-color:rgba(229,97,90,0.4);background:rgba(229,97,90,0.08);}
+  .rid.a{color:var(--warn);border-color:rgba(232,179,60,0.4);background:rgba(232,179,60,0.08);}
+  .rid.t{color:var(--green);border-color:var(--glass-border-bright);background:var(--green-dim);}
+  .rule .rtext{font-size:13px;color:var(--text-soft);line-height:1.55;}
+  .rule .rtext b{color:var(--text);}
+
+  /* comparison table */
+  .cmp{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:13px;}
+  .cmp th, .cmp td{text-align:start;padding:9px 12px;border-bottom:1px solid var(--glass-border);color:var(--text-soft);}
+  .cmp thead th{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-faint);}
+  .cmp thead th.pro{color:var(--green);}
+  .cmp td:first-child{color:var(--text);}
+  .cmp td.c{text-align:center;font-family:var(--font-mono);}
+  .cmp .yes{color:var(--green);} .cmp .no{color:var(--text-faint);}
+
+  /* callout */
+  .callout{display:flex;gap:12px;align-items:flex-start;background:rgba(232,179,60,0.06);border:1px solid rgba(232,179,60,0.3);border-radius:var(--r-md);padding:13px 15px;margin:4px 0 12px;font-size:13px;color:var(--text-soft);line-height:1.6;}
+  .callout.ok{background:var(--green-dim);border-color:var(--glass-border-bright);}
+  .callout .ci{flex:0 0 auto;margin-top:1px;}
+  .callout b{color:var(--text);}
+
+  .faq details{border:1px solid var(--glass-border);border-radius:var(--r-md);background:rgba(255,255,255,0.02);margin-bottom:8px;overflow:hidden;}
+  .faq summary{cursor:pointer;padding:13px 16px;font-size:14px;font-weight:600;color:var(--text);list-style:none;display:flex;align-items:center;gap:10px;}
+  .faq summary::-webkit-details-marker{display:none;}
+  .faq summary .chev{margin-inline-start:auto;color:var(--text-faint);transition:transform .2s var(--ease);}
+  .faq details[open] summary .chev{transform:rotate(180deg);color:var(--green);}
+  .faq details .a{margin:0;padding:0 16px 15px;font-size:13px;color:var(--text-soft);line-height:1.75;}
+
+  footer{grid-column:1/-1;margin-top:24px;padding-top:16px;border-top:1px dashed var(--glass-border);text-align:center;color:var(--text-faint);font-size:11.5px;line-height:1.8;}
+  footer a{color:var(--text-dim);}
+  .copyright{margin-top:8px;font-family:var(--font-mono);font-size:10px;letter-spacing:.04em;color:var(--text-faint);opacity:.8;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="home.html">
+      <svg width="26" height="26" viewBox="0 0 44 44" fill="none">
+        <rect x="3" y="3" width="38" height="38" rx="12" fill="rgba(47,191,113,0.12)" stroke="rgba(47,191,113,0.55)" stroke-width="1.6"></rect>
+        <line x1="13.5" y1="21.5" x2="13.5" y2="33" stroke="#2FBF71" stroke-width="1.6" stroke-linecap="round"></line><rect x="11" y="24" width="5" height="7" rx="1.4" fill="#2FBF71"></rect><line x1="22" y1="15" x2="22" y2="31" stroke="#2FBF71" stroke-width="1.6" stroke-linecap="round"></line><rect x="19.5" y="18.5" width="5" height="9" rx="1.4" fill="#2FBF71"></rect><line x1="30.5" y1="9.5" x2="30.5" y2="26.5" stroke="#9BE8C0" stroke-width="1.6" stroke-linecap="round"></line><rect x="28" y="12" width="5" height="10" rx="1.4" fill="#9BE8C0"></rect>
+      </svg>
+      <span class="brand-word">Pine<span class="accent">Check</span></span><span class="brand-badge" aria-label="Pine Script v6">v6</span>
+    </a>
+    <div class="top-actions">
+      <button class="lang-toggle" id="langToggle" title="English / עברית">EN</button>
+      <a class="back-link plans" href="pricing.html" data-en="Plans">תוכניות</a>
+      <a class="back-link" href="index.html" data-en="← Back to the app">→ חזרה לאפליקציה</a>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <nav class="side" id="sideNav">
+    <span class="cap" data-en="Getting started">התחלה</span>
+    <a href="#overview" data-en="Overview">סקירה כללית</a>
+    <a href="#start" data-en="Quick start">התחלה מהירה</a>
+    <a href="#demo" data-en="Video walkthrough">סרטון הדגמה</a>
+    <span class="cap" data-en="Reference">רפרנס</span>
+    <a href="#checks" data-en="The 41 checks">41 הבדיקות</a>
+    <a href="#edge" data-en="Edge assessment">הערכת יתרון</a>
+    <a href="#tester" data-en="Strategy Tester">Strategy Tester</a>
+    <a href="#patterns" data-en="Pattern scanner">סורק הדפוסים</a>
+    <a href="#inputs" data-en="Inputs & Properties">קלטים ומאפיינים</a>
+    <a href="#csv" data-en="CSV format">פורמט CSV</a>
+    <a href="#shortcuts" data-en="Shortcuts">קיצורי דרך</a>
+    <span class="cap" data-en="Good to know">כדאי לדעת</span>
+    <a href="#plans" data-en="Free vs Pro">Free מול Pro</a>
+    <a href="#limits" data-en="Limitations">מגבלות</a>
+    <a href="#privacy" data-en="Privacy">פרטיות</a>
+    <a href="#faq" data-en="FAQ">שאלות נפוצות</a>
+  </nav>
+
+  <div class="doc">
+    <h1 data-en="PineCheck Documentation">התיעוד של PineCheck</h1>
+    <p class="lede" data-en="A complete reference to everything the platform does — and, just as important, exactly where its limits are. PineCheck is a pre-flight checker for TradingView Pine Script® v6: it runs entirely in your browser and never uploads your code.">רפרנס מלא לכל מה שהפלטפורמה עושה — ולא פחות חשוב, בדיוק איפה עוברים הגבולות שלה. PineCheck הוא בודק טרום-הרצה ל-Pine Script® v6 של TradingView: הכל רץ בדפדפן שלך, והקוד לעולם לא נשלח לשרת.</p>
+
+    <section class="sec" id="overview">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M7 10.2l2.2 2.2 4-4.4" stroke="#2FBF71" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="Overview">סקירה כללית</span></h2>
+      <p data-en="PineCheck brings four tools together so you can catch what a rushed backtest hides — before it costs you real money on a live chart:">PineCheck מאחד ארבעה כלים כדי לתפוס את מה שבקטסט חפוז מסתיר — לפני שזה עולה לך כסף אמיתי על גרף חי:</p>
+      <ul>
+        <li data-en="<b>Validator</b> — 41 deterministic static checks for v6 syntax, repainting, alerts and strategy realism, each linked to the exact line.">‏<b>ולידטור</b> — 41 בדיקות סטטיות דטרמיניסטיות לתחביר v6, ריפיינטינג, התראות ומציאותיות אסטרטגיה, כל אחת מקושרת לשורה המדויקת.</li>
+        <li data-en="<b>Strategy Tester</b> — a cost-aware backtest simulator with synced price & equity charts and TradingView-style fills.">‏<b>Strategy Tester</b> — סימולטור בקטסט מודע-עלויות עם גרפי מחיר ו-Equity מסונכרנים ומילויים בסגנון TradingView.</li>
+        <li data-en="<b>Edge assessment</b> — a full strategy-backtest-review pass: breakeven math, sample size, look-ahead/repaint contamination cross-checked against the Validator, cost realism, and a Monte Carlo trade-order robustness check.">‏<b>הערכת יתרון</b> — מעבר מלא בסגנון strategy-backtest-review: מתמטיקת נקודת איזון, גודל מדגם, בדיקת זיהום מול הולידטור לזיהומי עתיד/ריפיינטינג, מציאותיות עלויות, ובדיקת עמידות Monte Carlo על סדר העסקאות.</li>
+        <li data-en="<b>Pattern scanner</b> — detects recurring candlestick patterns and measures their forward edge, descriptively.">‏<b>סורק דפוסים</b> — מזהה דפוסי נרות חוזרים ומודד את היתרון שלהם קדימה, באופן תיאורי.</li>
+      </ul>
+      <div class="callout ok"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#2FBF71" stroke-width="1.4"/><path d="M5 8.2l2 2 4-4.4" stroke="#2FBF71" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="Everything is local and free to start. There is nothing to install and no account required to run your first check."><b>הכל מקומי וחינם להתחלה.</b> אין מה להתקין ואין צורך בחשבון כדי להריץ את הבדיקה הראשונה.</span></div>
+    </section>
+
+    <section class="sec" id="start">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5 3.5v13l10-6.5z" fill="#2FBF71"/></svg></span><span data-en="Quick start">התחלה מהירה</span></h2>
+      <ol>
+        <li data-en="Open the app and paste a Pine Script v6 strategy or indicator into the <b>Check</b> tab — or press <b>Load example</b> to try a ready-made one.">פתח את האפליקציה והדבק אסטרטגיה או אינדיקטור Pine Script v6 בטאב <b>הבדיקה</b> — או לחץ <b>טען דוגמה</b> כדי לנסות מוכן.</li>
+        <li data-en="Press <b>Run check</b>. The 41 rules produce a readiness score and grouped, line-linked findings.">לחץ <b>הרץ בדיקה</b>. 41 הכללים מפיקים ציון מוכנות וממצאים מקובצים ומקושרים לשורה.</li>
+        <li data-en="Move to the <b>Tester</b> tab, pick a demo regime (or upload a CSV on Pro) and run a backtest.">עבור לטאב <b>הטסטר</b>, בחר משטר דמו (או העלה CSV ב-Pro) והרץ בקטסט.</li>
+        <li data-en="The <b>Performance</b> tab auto-fills from the run, and the <b>Patterns</b> tab scans the same data for candlestick edges.">טאב <b>הביצועים</b> מתמלא אוטומטית מההרצה, וטאב <b>הדפוסים</b> סורק את אותה דאטה לחיפוש יתרון בדפוסי נרות.</li>
+      </ol>
+      <p data-en="Tip: <span class='kbd ltr-inline'>⌘⏎</span> (or <span class='kbd ltr-inline'>Ctrl+↵</span>) runs the check straight from the editor."><b>טיפ:</b> <span class="kbd ltr-inline">⌘⏎</span> (או <span class="kbd ltr-inline">Ctrl+↵</span>) מריץ בדיקה ישירות מהעורך.</p>
+    </section>
+
+    <section class="sec" id="demo">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="2.5" y="4" width="15" height="12" rx="2.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M8.5 8v4l3.5-2z" fill="#2FBF71"/></svg></span><span data-en="Video walkthrough">סרטון הדגמה</span></h2>
+      <p class="lede" data-en="Paste → check → backtest → verdict → patterns, in one minute. Drag the player's scrubber to move through it at your own pace.">הדבק → בדיקה → בקטסט → הכרעה → דפוסים, בדקה אחת. גרור את הסקראבר של הנגן כדי לנוע בקצב שלך.</p>
+      <div style="position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;border:1px solid var(--glass-border-bright);border-radius:14px;overflow:hidden;background:#050806;box-shadow:0 30px 60px -30px rgba(0,0,0,0.8);">
+        <iframe src="demo.html" title="PineCheck demo" loading="lazy" allow="fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>
+      </div>
+    </section>
+
+    <section class="sec" id="checks">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M4 10.5l3.5 3.5 8.5-9" stroke="#2FBF71" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="The 41 checks">41 הבדיקות</span></h2>
+      <p class="lede" data-en="Every rule is deterministic and grounded in the official v6 migration guide and the repaint / alerts skills — never generic folklore. Findings carry a severity (error / warning / info) and, where possible, a line number and a suggested fix.">כל כלל דטרמיניסטי ומבוסס על מדריך המעבר הרשמי ל-v6 וה-skills של ריפיינטינג/התראות — לא פולקלור כללי. לכל ממצא יש חומרה (שגיאה / אזהרה / מידע), ובמידת האפשר מספר שורה והצעת תיקון.</p>
+      <div class="tagrow"><span class="tag info">S — Syntax &amp; structure</span><span class="tag err">R — Repainting</span><span class="tag warn">A — Alerts</span><span class="tag ok">T — Strategy realism</span></div>
+
+      <div class="rgroup">
+        <h3 data-en="Syntax &amp; structure — S0–S23">מבנה ותחביר — S0–S23</h3>
+        <div class="rule"><span class="rid s">S0</span><span class="rtext" data-en="Unbalanced parentheses — likely a syntax error that blocks compilation.">סוגריים לא מאוזנים — ככל הנראה שגיאת תחביר שתחסום קומפילציה.</span></div>
+        <div class="rule"><span class="rid s">S1</span><span class="rtext" data-en="Missing <b>//@version=6</b> as the first non-empty line.">חסר <b>//@version=6</b> כשורה הראשונה שאינה ריקה.</span></div>
+        <div class="rule"><span class="rid s">S2</span><span class="rtext" data-en="More than one //@version tag in the file.">יותר מתג //@version אחד בקובץ.</span></div>
+        <div class="rule"><span class="rid s">S3</span><span class="rtext" data-en="No indicator(), strategy() or library() entry point.">אין נקודת כניסה indicator()‏, strategy()‏ או library().</span></div>
+        <div class="rule"><span class="rid s">S4</span><span class="rtext" data-en="More than one entry-point call — only one is allowed.">יותר מקריאת נקודת-כניסה אחת — מותרת רק אחת.</span></div>
+        <div class="rule"><span class="rid s">S5</span><span class="rtext" data-en="<b>bool = na</b> is illegal in v6 — a bool is always true/false.">‏<b>bool = na</b> אסור ב-v6 — bool הוא תמיד true/false.</span></div>
+        <div class="rule"><span class="rid s">S6</span><span class="rtext" data-en="Bare-variable if condition — verify it is a real bool, not a number.">תנאי if עם משתנה בודד — ודא שהוא bool אמיתי, לא מספר.</span></div>
+        <div class="rule"><span class="rid s">S7</span><span class="rtext" data-en="Integer-literal division now returns a fraction (5/2 = 2.5); wrap with int().">חלוקת מספרים שלמים מחזירה שבר (5/2 = 2.5); עטוף ב-int().</span></div>
+        <div class="rule"><span class="rid s">S8</span><span class="rtext" data-en="[] applied directly to a UDT field — use (obj[n]).field instead.">‏[] ישירות על שדה UDT — השתמש ב-(obj[n]).field במקום.</span></div>
+        <div class="rule"><span class="rid s">S9</span><span class="rtext" data-en="[] history on a constant or literal — not allowed in v6.">היסטוריית [] על קבוע או literal — אסור ב-v6.</span></div>
+        <div class="rule"><span class="rid s">S10</span><span class="rtext" data-en="The removed <b>when</b> parameter on strategy orders — gate with if instead.">פרמטר <b>when</b> שהוסר בפקודות אסטרטגיה — עטוף ב-if במקום.</span></div>
+        <div class="rule"><span class="rid s">S11</span><span class="rtext" data-en="The removed <b>transp</b> parameter — bake transparency into color.new().">פרמטר <b>transp</b> שהוסר — הטמע שקיפות ב-color.new().</span></div>
+        <div class="rule"><span class="rid s">S12</span><span class="rtext" data-en="linewidth = 0 is invalid; the minimum is 1.">‏linewidth = 0 לא חוקי; המינימום הוא 1.</span></div>
+        <div class="rule"><span class="rid s">S13</span><span class="rtext" data-en="timeframe.period compared to a single letter (&quot;D&quot;) — it always has a multiplier (&quot;1D&quot;).">השוואת timeframe.period לאות בודדת (&quot;D&quot;) — תמיד יש מכפיל (&quot;1D&quot;).</span></div>
+        <div class="rule"><span class="rid s">S14</span><span class="rtext" data-en="Stateful ta.* called outside global scope (inside if / ternary / after and-or) — can corrupt its history.">פונקציית ta.* עם מצב שנקראת מחוץ ל-scope גלובלי — עלולה לשבש את ההיסטוריה שלה.</span></div>
+        <div class="rule"><span class="rid s">S15</span><span class="rtext" data-en="Unmanaged drawing objects (label/line/box) — v6 caps at 500; delete or set max_*_count.">אובייקטי ציור לא מנוהלים — v6 מגביל ל-500; מחק או הגדר max_*_count.</span></div>
+        <div class="rule"><span class="rid s">S16</span><span class="rtext" data-en="strategy.* used inside an indicator() script — will not compile.">שימוש ב-strategy.* בתוך סקריפט indicator() — לא יתקמפל.</span></div>
+        <div class="rule"><span class="rid s">S17</span><span class="rtext" data-en="Nested request.*() while dynamic_requests = false.">‏request.*() בתוך scope מקונן כש-dynamic_requests = false.</span></div>
+        <div class="rule"><span class="rid s">S18</span><span class="rtext" data-en="strategy.entry with both stop and limit (STP LMT) — may not fill on a gap.">‏strategy.entry עם stop ו-limit יחד (STP LMT) — עלול לא להתמלא בפער.</span></div>
+        <div class="rule"><span class="rid s">S19</span><span class="rtext" data-en="A for-loop &quot;to&quot; bound that is a call — it is re-evaluated every iteration.">גבול ה-to של for שהוא קריאה — מחושב מחדש בכל איטרציה.</span></div>
+        <div class="rule"><span class="rid s">S20</span><span class="rtext" data-en="Comparing to na with == / != instead of na() — the result is itself na.">השוואה ל-na עם == / != במקום na() — התוצאה עצמה na.</span></div>
+        <div class="rule"><span class="rid s">S21</span><span class="rtext" data-en="A number used directly as a bool condition (if bar_index) — no implicit cast in v6.">מספר שמשמש ישירות כתנאי bool (if bar_index) — אין המרה אוטומטית ב-v6.</span></div>
+        <div class="rule"><span class="rid s">S22</span><span class="rtext" data-en="More than ~64 plot/plotshape/plotchar/plotcandle/plotbar/plotarrow calls in one script.">יותר מכ-64 קריאות plot/plotshape/plotchar/plotcandle/plotbar/plotarrow בסקריפט אחד.</span></div>
+        <div class="rule"><span class="rid s">S23</span><span class="rtext" data-en="More than ~40 unique request.*() calls in one script.">יותר מכ-40 קריאות request.*() ייחודיות בסקריפט אחד.</span></div>
+      </div>
+
+      <div class="rgroup">
+        <h3 data-en="Repainting &amp; future-data leaks — R1–R8">ריפיינטינג ודליפות מידע עתידי — R1–R8</h3>
+        <div class="rule"><span class="rid r">R1</span><span class="rtext" data-en="lookahead_on without a closed-bar reference — an explicit read of the future.">‏lookahead_on ללא הפניה לבר סגור — קריאה מפורשת של העתיד.</span></div>
+        <div class="rule"><span class="rid r">R2</span><span class="rtext" data-en="No barstate.isconfirmed anywhere — the top reason a signal differs live vs backtest.">אין barstate.isconfirmed בשום מקום — הסיבה השכיחה שסיגנל שונה בלייב מול בקטסט.</span></div>
+        <div class="rule"><span class="rid r">R3</span><span class="rtext" data-en="ta.pivothigh / ta.pivotlow are inherently delayed — do not treat the latest pivot as tradable.">‏ta.pivothigh / ta.pivotlow מתעכבים מטבעם — אל תתייחס לפיבוט האחרון כניתן למסחר.</span></div>
+        <div class="rule"><span class="rid r">R4</span><span class="rtext" data-en="calc_on_every_tick = true — history and live will not match.">‏calc_on_every_tick = true — היסטוריה ולייב לא יתאמו.</span></div>
+        <div class="rule"><span class="rid r">R5</span><span class="rtext" data-en="Synthetic chart data (Heikin-Ashi / Renko…) with a strategy — the broker fills at the real price.">דאטה סינתטי (Heikin-Ashi / Renko…) עם אסטרטגיה — הברוקר ממלא במחיר האמיתי.</span></div>
+        <div class="rule"><span class="rid r">R6</span><span class="rtext" data-en="varip intrabar state — behaves differently on history vs live and can repaint.">מצב varip תוך-ברי — מתנהג שונה בהיסטוריה מול לייב ועלול לרפיינט.</span></div>
+        <div class="rule"><span class="rid r">R7</span><span class="rtext" data-en="process_orders_on_close = true — fills at the signal bar close and flatters the backtest.">‏process_orders_on_close = true — מילוי בסגירת בר הסיגנל שמייפה את הבקטסט.</span></div>
+        <div class="rule"><span class="rid r">R8</span><span class="rtext" data-en="Drawings deleted and redrawn without a barstate gate — historical markers shift (cosmetic repaint).">ציורים נמחקים ומצוירים מחדש בלי שער barstate — סמנים היסטוריים זזים (ריפיינט קוסמטי).</span></div>
+      </div>
+
+      <div class="rgroup">
+        <h3 data-en="Alerts &amp; webhooks — A1–A6">התראות ו-Webhooks — A1–A6</h3>
+        <div class="rule"><span class="rid a">A1</span><span class="rtext" data-en="{{ }} placeholders inside a programmatic alert() — they only work in alertcondition().">תבניות {{ }} בתוך alert() תכנותי — עובדות רק ב-alertcondition().</span></div>
+        <div class="rule"><span class="rid a">A2</span><span class="rtext" data-en="No alert.freq_once_per_bar_close — the alert may fire on an intrabar flicker.">אין alert.freq_once_per_bar_close — ההתראה עלולה להישלח על ריצוד תוך-ברי.</span></div>
+        <div class="rule"><span class="rid a">A3</span><span class="rtext" data-en="Alert JSON built by hand — verify it is valid and has every field the receiver expects.">‏JSON להתראה שנבנה ביד — ודא שהוא תקין ומכיל כל שדה שהצד השני מצפה לו.</span></div>
+        <div class="rule"><span class="rid a">A4</span><span class="rtext" data-en="alert.freq_all fires on every tick — unsafe for order automation.">‏alert.freq_all נשלח בכל טיק — לא בטוח לאוטומציית פקודות.</span></div>
+        <div class="rule"><span class="rid a">A5</span><span class="rtext" data-en="alertcondition() inside a strategy() — prefer alert() so alerts track actual trades.">‏alertcondition() בתוך strategy() — עדיף alert() כדי שההתראות יסתנכרנו עם העסקאות.</span></div>
+        <div class="rule"><span class="rid a">A6</span><span class="rtext" data-en="Single-braced JSON inside str.format in alert() — the webhook payload will be malformed; double the braces ({{ }}).">‏JSON עם סוגריים בודדים בתוך str.format ב-alert() — ה-webhook יישלח שבור; יש להכפיל סוגריים ({{ }}).</span></div>
+      </div>
+
+      <div class="rgroup">
+        <h3 data-en="Strategy realism — T1–T3">מציאותיות אסטרטגיה — T1–T3</h3>
+        <div class="rule"><span class="rid t">T1</span><span class="rtext" data-en="strategy() without commission — results look more optimistic than reality.">‏strategy() ללא עמלה — התוצאות אופטימיות מהמציאות.</span></div>
+        <div class="rule"><span class="rid t">T2</span><span class="rtext" data-en="strategy() without slippage — market/stop fills look unrealistically perfect.">‏strategy() ללא slippage — מילויי market/stop נראים מושלמים לא ריאלית.</span></div>
+        <div class="rule"><span class="rid t">T3</span><span class="rtext" data-en="No explicit margin_long / margin_short — the v6 default (100) is sane, but set it to document intent.">אין margin_long / margin_short מפורש — ברירת v6 (100) תקינה, אך הגדר כדי לתעד כוונה.</span></div>
+      </div>
+
+      <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="A clean report means &quot;nothing from this list was found&quot; — it never means the strategy has an edge, and it is not a full compiler. The full catalog is also one click away from the app's Check tab."><b>דוח נקי</b> אומר &quot;לא נמצא דבר מהרשימה&quot; — לא שלאסטרטגיה יש יתרון, וזה לא קומפיילר מלא. הקטלוג המלא גם לחיצה אחת מטאב הבדיקה באפליקציה.</span></div>
+    </section>
+
+    <section class="sec" id="tester">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="3" y="11" width="3" height="6" rx="0.6" fill="#2FBF71"/><rect x="8.5" y="6.5" width="3" height="10.5" rx="0.6" fill="#2FBF71"/><rect x="14" y="3" width="3" height="14" rx="0.6" fill="#2FBF71"/></svg></span><span data-en="Strategy Tester — how it works">Strategy Tester — איך זה עובד</span></h2>
+      <p class="lede" data-en="A transparent broker emulator that follows TradingView's documented order semantics. It is an approximation, not the official Strategy Tester — every skipped or approximated construct is listed in the run's transparency box.">אמולטור ברוקר שקוף שעוקב אחר סמנטיקת הפקודות המתועדת של TradingView. זהו קירוב, לא ה-Strategy Tester הרשמי — כל קונסטרוקציה שמדולגת או מקורבת מופיעה בקופסת השקיפות של ההרצה.</p>
+      <h3 data-en="Symbol search &amp; shared data source">חיפוש סמל ומקור נתונים משותף</h3>
+      <ul>
+        <li data-en="The <b>Symbol</b> field is a searchable combobox over 140+ tickers — stocks, ETFs, crypto, forex and indices. Type a ticker or a company name, use the arrow keys, or enter any symbol freely.">שדה <b>הסמל</b> הוא תיבת חיפוש מעל 140+ טיקרים — מניות, קרנות סל, קריפטו, מט&quot;ח ומדדים. הקלד טיקר או שם חברה, נווט עם מקשי החצים, או הזן כל סמל חופשי.</li>
+        <li data-en="The chosen symbol is <b>shared</b> across the Strategy Tester, Chart and Pattern scanner, so all three stay on the same instrument.">הסמל הנבחר <b>משותף</b> בין ה-Strategy Tester, הגרף וסורק הדפוסים, כך ששלושתם נשארים על אותו נכס.</li>
+        <li data-en="The series is synthetic and labelled with the symbol — a realistic simulation for testing your logic, not live market data. The Demo badge on every chart says so.">הסדרה סינתטית ומתויגת בסמל — סימולציה מציאותית לבדיקת הלוגיקה שלך, לא נתוני שוק חיים. תג ה-Demo על כל גרף מציין זאת.</li>
+      </ul>
+      <h3 data-en="Order fills">מילוי פקודות</h3>
+      <ul>
+        <li data-en="Market orders fill at the <b>next bar's open</b> — or the same bar's close when <code>process_orders_on_close</code> is set.">פקודות market מתמלאות ב<b>פתיחת הבר הבא</b> — או בסגירת אותו בר כש-<code>process_orders_on_close</code> מוגדר.</li>
+        <li data-en="Stop / limit orders are checked <b>intrabar</b> along TradingView's path heuristic: a green bar walks O→L→H→C, a red bar O→H→L→C.">פקודות stop / limit נבדקות <b>תוך-ברית</b> לפי היוריסטיקת המסלול: בר ירוק O→L→H→C, בר אדום O→H→L→C.</li>
+        <li data-en="Trailing stops, partial exits, reversals and pyramiding (up to the declared limit) are all simulated.">טריילינג-סטופ, יציאות חלקיות, היפוכים ו-pyramiding (עד הגבול המוגדר) — כולם מסומלצים.</li>
+      </ul>
+      <h3 data-en="Costs & position sizing">עלויות וגודל פוזיציה</h3>
+      <ul>
+        <li data-en="Commission is read from strategy(): percent, cash per contract, or cash per order. Slippage is applied in ticks against you.">העמלה נקראת מ-strategy(): אחוז, מזומן לחוזה, או מזומן לפקודה. ה-slippage מוחל בטיקים לרעתך.</li>
+        <li data-en="Quantity follows default_qty_type — fixed contracts, cash, or percent of equity.">הכמות עוקבת אחר default_qty_type — חוזים קבועים, מזומן, או אחוז מההון.</li>
+      </ul>
+      <h3 data-en="Reported metrics">מדדים מדווחים</h3>
+      <p data-en="Net profit, gross profit/loss, profit factor, win rate, average trade, largest win/loss, max run-up and drawdown, and an approximate Sharpe and Sortino from bar-to-bar equity returns — all split into All / Long / Short.">רווח נקי, רווח/הפסד ברוטו, profit factor, אחוז הצלחה, עסקה ממוצעת, הזכייה/הפסד הגדולים, run-up ו-drawdown מקסימליים, ו-Sharpe/Sortino מקורבים מתשואות ה-Equity — הכל מפוצל ל-All / Long / Short.</p>
+    </section>
+
+    <section class="sec" id="edge">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="3" y="12" width="3.2" height="5" rx="0.6" fill="#2FBF71"/><rect x="8.4" y="7.5" width="3.2" height="9.5" rx="0.6" fill="#2FBF71"/><rect x="13.8" y="3" width="3.2" height="14" rx="0.6" fill="#2FBF71"/></svg></span><span data-en="Edge assessment — how the Performance tab thinks">הערכת יתרון — איך טאב הביצועים חושב</span></h2>
+      <p class="lede" data-en="No code involved — this tab evaluates whether numbers (yours, or auto-filled from the Strategy Tester) actually point to an edge. It follows the same six-point review a careful human would run before trusting a backtest.">לא בודק קוד — הטאב הזה מעריך אם מספרים (שלכם, או שהתמלאו אוטומטית מה-Strategy Tester) בכלל מעידים על יתרון. הוא עוקב אחרי אותה בדיקה בת שישה סעיפים שאדם קפדני היה מריץ לפני שהוא סומך על בקטסט.</p>
+      <ol>
+        <li data-en="<b>Entry vs. money management.</b> A strong exit/risk framework can carry a mediocre entry in-sample. Test a flat &quot;enter on signal, exit after N bars&quot; version to isolate whether the entry itself has an edge.">‏<b>כניסה מול ניהול כסף.</b> מסגרת יציאה/סיכון חזקה יכולה לגרור כניסה בינונית בתוך-מדגם. בדקו גרסה שטוחה של &quot;כניסה על הסיגנל, יציאה אחרי N ברים&quot; כדי לבודד אם לכניסה עצמה יש יתרון.</li>
+        <li data-en="<b>Breakeven math.</b> For reward:risk R, breakeven win rate = 1 / (1 + R). The calculator compares your actual win rate to that line, with margin.">‏<b>מתמטיקת נקודת איזון.</b> עבור יחס סיכוי:סיכון R, אחוז ההצלחה בנקודת האיזון הוא 1/(1+R). המחשבון משווה את אחוז ההצלחה בפועל מול הקו הזה, עם מרווח.</li>
+        <li data-en="<b>Sample size.</b> Under ~30 trades is anecdote; 100+ is a starting point — ideally spread across a few market regimes, not one trending year.">‏<b>גודל מדגם.</b> פחות מ-30 עסקאות זו אנקדוטה; 100+ זו נקודת התחלה — רצוי פרוסה על כמה משטרי שוק, לא שנה מגמתית אחת.</li>
+        <li data-en="<b>Contamination.</b> The Red flags panel re-runs the Validator on your Check-tab script and surfaces any repaint/look-ahead findings (R1–R6) directly here — the most common way a great backtest is fiction.">‏<b>זיהום.</b> פאנל הדגלים האדומים מריץ מחדש את הולידטור על הסקריפט בטאב הבדיקה וחושף כאן ישירות כל ממצא ריפיינטינג/מידע עתידי (R1–R6) — הדרך הנפוצה ביותר שבה בקטסט מעולה הוא בדיון.</li>
+        <li data-en="<b>Cost & fill realism.</b> The commission/slippage checkbox feeds straight into the verdict — a strategy profitable at zero cost and underwater at realistic cost has no edge.">‏<b>מציאותיות עלויות ומילויים.</b> תיבת הסימון עמלה/slippage מוזנת ישירות להכרעה — אסטרטגיה רווחית בעלות אפס ומפסידה בעלות ריאלית — אין לה יתרון.</li>
+        <li data-en="<b>Robustness.</b> When a Strategy Tester run with 10+ trades is loaded, a 300-run Monte Carlo reshuffles the trade order and reports the resulting max-drawdown range — a tight range means the edge doesn't live on lucky sequencing.">‏<b>עמידות.</b> כשקיימת הרצת Strategy Tester עם 10+ עסקאות, סימולציית Monte Carlo בת 300 הרצות מערבבת את סדר העסקאות ומדווחת את טווח ה-drawdown המקסימלי המתקבל — טווח צר אומר שהיתרון לא חי על סידור עסקאות בר-מזל.</li>
+      </ol>
+      <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="This methodology mirrors the strategy-backtest-review skill this tool is built on — a straight, technically grounded second opinion, not a hype machine."><b>המתודולוגיה כאן</b> משקפת את ה-skill strategy-backtest-review שעליו הכלי נבנה — חוות דעת שנייה ישרה ומבוססת טכנית, לא מכונת התלהבות.</span></div>
+    </section>
+
+    <section class="sec" id="patterns">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="4" y="7" width="2.4" height="5" rx="0.5" fill="#2FBF71"/><rect x="9" y="4.5" width="2.4" height="8" rx="0.5" fill="#2FBF71"/><circle cx="14.5" cy="13" r="2.6" stroke="#9BE8C0" stroke-width="1.3"/><line x1="16.4" y1="14.9" x2="18" y2="16.5" stroke="#9BE8C0" stroke-width="1.4" stroke-linecap="round"/></svg></span><span data-en="Pattern scanner">סורק הדפוסים</span></h2>
+      <p class="lede" data-en="Scans the loaded series for 19 classic candlestick patterns and recurring 3-bar shape sequences, marks each occurrence on the chart, and measures its average return a chosen number of bars forward.">סורק את הסדרה הטעונה ל-19 דפוסי נרות קלאסיים ורצפים חוזרים של 3 נרות, מסמן כל מופע על הגרף, ומודד את התשואה הממוצעת שלו מספר ברים קדימה שתבחר.</p>
+      <ul>
+        <li data-en="Patterns are ranked by expectancy in their own direction, with hit-rate and sample size shown for each.">הדפוסים מדורגים לפי תוחלת בכיוון שלהם, עם אחוז פגיעה וגודל מדגם לכל אחד.</li>
+        <li data-en="Detection is strictly causal — it never looks at future bars. Only the forward-return measurement uses later bars.">הזיהוי סיבתי לחלוטין — לעולם לא מסתכל על ברים עתידיים. רק מדידת התשואה קדימה משתמשת בברים מאוחרים יותר.</li>
+        <li data-en="Click a row to filter the chart to that pattern; click a sequence to jump to its first occurrence.">לחץ שורה כדי לסנן את הגרף לאותו דפוס; לחץ רצף כדי לקפוץ למופע הראשון שלו.</li>
+      </ul>
+      <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="Pattern statistics are in-sample and descriptive — they describe past data on this series, not a prediction. This is not investment advice."><b>שים לב:</b> סטטיסטיקת הדפוסים היא בתוך-מדגם ותיאורית — היא מתארת עבר על הסדרה הזו, לא תחזית. אין זה ייעוץ השקעות.</span></div>
+    </section>
+
+    <section class="sec" id="inputs">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><line x1="3" y1="6" x2="17" y2="6" stroke="#2FBF71" stroke-width="1.5"/><line x1="3" y1="13.5" x2="17" y2="13.5" stroke="#2FBF71" stroke-width="1.5"/><circle cx="12.5" cy="6" r="2.2" fill="#0C1310" stroke="#2FBF71" stroke-width="1.5"/><circle cx="7" cy="13.5" r="2.2" fill="#0C1310" stroke="#2FBF71" stroke-width="1.5"/></svg></span><span data-en="Inputs & Properties">קלטים ומאפיינים</span></h2>
+      <p data-en="Every <code>input.*()</code> call in your script becomes a live control in the <b>Inputs</b> pane — sliders, numbers, toggles and dropdowns. Changing one re-runs the backtest instantly, so you can tune parameters without touching code.">כל קריאת <code>input.*()</code> בסקריפט הופכת לפקד חי בלשונית <b>הקלטים</b> — סליידרים, מספרים, מתגים ותפריטים. שינוי מריץ את הבקטסט מחדש מיד, כך שאפשר לכוון פרמטרים בלי לגעת בקוד.</p>
+      <p data-en="The <b>Properties</b> pane reads initial capital, quantity, commission, slippage and pyramiding straight from your <code>strategy()</code> declaration — and lets you override any of them for the run.">לשונית <b>המאפיינים</b> קוראת הון התחלתי, כמות, עמלה, slippage ו-pyramiding ישירות מהצהרת <code>strategy()</code> — ומאפשרת לעקוף כל אחד מהם להרצה.</p>
+    </section>
+
+    <section class="sec" id="csv">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5 3h7l3 3v11H5z" stroke="#2FBF71" stroke-width="1.4" stroke-linejoin="round" fill="none"/><path d="M12 3v3h3" stroke="#2FBF71" stroke-width="1.4" fill="none"/></svg></span><span data-en="CSV format (Pro)">פורמט CSV (Pro)</span></h2>
+      <p data-en="On Pro you can upload real OHLC candles and backtest on your own data — still entirely in your browser. Columns are auto-detected from the header (comma, semicolon or tab separated):">ב-Pro אפשר להעלות נרות OHLC אמיתיים ולהריץ בקטסט על הדאטה שלך — עדיין לגמרי בדפדפן. העמודות מזוהות אוטומטית מהכותרת (מופרד בפסיק, נקודה-פסיק או טאב):</p>
+      <div class="code">time,open,high,low,close,volume
+1719800000,61250.5,61410.0,61022.3,61388.1,1520
+1719803600,61388.1,61502.7,61180.4,61240.9,1333</div>
+      <ul>
+        <li data-en="<code>time</code> accepts unix seconds, unix milliseconds, or an ISO date string. volume is optional."><code>time</code> מקבל שניות יוניקס, מילי-שניות יוניקס, או תאריך ISO. ‏volume אופציונלי.</li>
+        <li data-en="At least 20 valid rows are required; duplicates and out-of-order rows are cleaned automatically.">נדרשות לפחות 20 שורות תקינות; כפילויות ושורות לא ממוינות מטופלות אוטומטית.</li>
+        <li data-en="The timeframe is inferred from the median gap between rows, and the run is capped at 20,000 bars.">הטיים-פריים מוסק מהמרווח החציוני בין השורות, וההרצה מוגבלת ל-20,000 ברים.</li>
+      </ul>
+    </section>
+
+    <section class="sec" id="shortcuts">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="2.5" y="5" width="15" height="10" rx="2" stroke="#2FBF71" stroke-width="1.4"/><line x1="5.5" y1="8" x2="5.5" y2="8.1" stroke="#2FBF71" stroke-width="1.6" stroke-linecap="round"/><line x1="9" y1="8" x2="9" y2="8.1" stroke="#2FBF71" stroke-width="1.6" stroke-linecap="round"/><line x1="6" y1="11.5" x2="11" y2="11.5" stroke="#2FBF71" stroke-width="1.4" stroke-linecap="round"/></svg></span><span data-en="Keyboard shortcuts & tips">קיצורי דרך וטיפים</span></h2>
+      <ul>
+        <li data-en="<span class='kbd ltr-inline'>⌘⏎</span> / <span class='kbd ltr-inline'>Ctrl+↵</span> — run the check from anywhere in the editor."><span class="kbd ltr-inline">⌘⏎</span> / <span class="kbd ltr-inline">Ctrl+↵</span> — הרצת בדיקה מכל מקום בעורך.</li>
+        <li data-en="Clicking a finding's line badge jumps the editor to that line; clicking a trade row focuses the chart on that trade.">לחיצה על תג השורה של ממצא קופצת לשורה בעורך; לחיצה על שורת עסקה ממקדת את הגרף עליה.</li>
+        <li data-en="The language toggle (top-right) and your Free/Pro state persist locally between visits.">מתג השפה (למעלה) ומצב ה-Free/Pro נשמרים מקומית בין ביקורים.</li>
+      </ul>
+    </section>
+
+    <section class="sec" id="plans">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M10 2.5l6 2.5v4.5c0 4-2.7 6.7-6 8-3.3-1.3-6-4-6-8V5z" stroke="#2FBF71" stroke-width="1.4" stroke-linejoin="round" fill="none"/></svg></span><span data-en="Free vs Pro">Free מול Pro</span></h2>
+      <table class="cmp">
+        <thead><tr><th data-en="Capability">יכולת</th><th>Free</th><th class="pro">Pro</th></tr></thead>
+        <tbody>
+          <tr><td data-en="Static checks">בדיקות סטטיות</td><td class="c yes">41</td><td class="c yes">41</td></tr>
+          <tr><td data-en="Backtest bars per run">ברי בקטסט להרצה</td><td class="c">1,000</td><td class="c yes">20,000</td></tr>
+          <tr><td data-en="Data source">מקור נתונים</td><td class="c" data-en="Demo regimes">משטרי דמו</td><td class="c yes" data-en="+ real CSV">+ CSV אמיתי</td></tr>
+          <tr><td data-en="Saved scripts">סקריפטים שמורים</td><td class="c">3</td><td class="c yes" data-en="Unlimited">ללא הגבלה</td></tr>
+          <tr><td data-en="Multi-seed robustness">הרצות multi-seed</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td data-en="Branded PDF export">ייצוא PDF ממותג</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+          <tr><td data-en="Bilingual UI (EN/HE)">ממשק דו-לשוני</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+        </tbody>
+      </table>
+      <p><a href="pricing.html" data-en="See plans &amp; pricing →">לתוכניות ומחירים ←</a></p>
+    </section>
+
+    <section class="sec" id="limits">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#E8B33C" stroke-width="1.5"/><path d="M10 6v5M10 13.5v.2" stroke="#E8B33C" stroke-width="1.7" stroke-linecap="round"/></svg></span><span data-en="Limitations — read this">מגבלות — חשוב לקרוא</span></h2>
+      <p data-en="PineCheck is deliberately honest about what it cannot do:">PineCheck כן אומר בבירור מה הוא לא יכול לעשות:</p>
+      <ul>
+        <li data-en="It is <b>not a compiler</b>. General syntax errors outside the 41 rules can slip through — always compile in the Pine Editor too.">הוא <b>לא קומפיילר</b>. שגיאות תחביר כלליות שמחוץ ל-41 הכללים עלולות לחמוק — תמיד קמפל גם ב-Pine Editor.</li>
+        <li data-en="The backtest is a documented <b>approximation</b>: real fills, gaps, spreads and liquidity differ from any simulation.">הבקטסט הוא <b>קירוב</b> מתועד: מילויים אמיתיים, פערים, מרווחים ונזילות שונים מכל סימולציה.</li>
+        <li data-en="It <b>cannot judge whether your idea has an edge</b> — only whether the numbers you have clear break-even, in-sample.">הוא <b>לא שופט אם לרעיון שלך יש יתרון</b> — רק אם המספרים שיש לך עוברים את נקודת האיזון, בתוך-מדגם.</li>
+        <li data-en="Nothing here is financial, investment or trading advice.">שום דבר כאן אינו ייעוץ פיננסי, השקעות או מסחר.</li>
+      </ul>
+    </section>
+
+    <section class="sec" id="privacy">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M10 2.5l6 2.5v4.5c0 4-2.7 6.7-6 8-3.3-1.3-6-4-6-8V5z" stroke="#2FBF71" stroke-width="1.4" stroke-linejoin="round" fill="none"/><path d="M7.5 10l1.8 1.8 3.4-3.8" stroke="#2FBF71" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="Privacy">פרטיות</span></h2>
+      <p data-en="Your code never leaves the browser. Every check, backtest, pattern scan and saved script runs and persists locally on your machine — there is no server upload and no tracking or advertising cookies. The profile on the welcome screen is a local identity, not a cloud account, and clearing your browser storage removes it.">הקוד שלך לעולם לא עוזב את הדפדפן. כל בדיקה, בקטסט, סריקת דפוסים וסקריפט שמור רצים ונשמרים מקומית אצלך — אין העלאה לשרת ואין עוגיות מעקב או פרסום. הפרופיל במסך הכניסה הוא זיהוי מקומי, לא חשבון ענן, וניקוי אחסון הדפדפן מסיר אותו.</p>
+    </section>
+
+    <section class="sec faq" id="faq">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M8 8a2 2 0 113.2 1.6c-.7.5-1.2.9-1.2 1.7M10 13.6v.1" stroke="#2FBF71" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg></span><span data-en="Frequently asked questions">שאלות נפוצות</span></h2>
+      <details open><summary><span data-en="Which Pine version is supported?">איזו גרסת Pine נתמכת?</span><span class="chev">⌄</span></summary><p class="a" data-en="Pine Script v6 specifically. The checks target v6 syntax and its differences from v5, and the interpreter supports ta.*, strategy.*, inputs and a practical subset of the language.">‏Pine Script v6 באופן ספציפי. הבדיקות מכוונות לתחביר v6 ולהבדלים מ-v5, והמפרש תומך ב-ta.*, strategy.*, קלטים ותת-קבוצה מעשית של השפה.</p></details>
+      <details><summary><span data-en="Is the backtest the same as TradingView's?">הבקטסט זהה לזה של TradingView?</span><span class="chev">⌄</span></summary><p class="a" data-en="No — it is a transparent approximation. Fills follow TradingView's documented bar-path logic, and every skipped or approximated construct is listed in the run report. For a final result, run in TradingView itself.">לא — זהו קירוב שקוף. המילויים עוקבים אחר לוגיקת מסלול-הבר המתועדת, וכל דילוג/קירוב מופיע בדוח ההרצה. לתוצאה סופית — הרץ ב-TradingView עצמו.</p></details>
+      <details><summary><span data-en="Does my code get uploaded anywhere?">הקוד שלי מועלה לאנשהו?</span><span class="chev">⌄</span></summary><p class="a" data-en="Never. Everything runs locally in your browser; there is no server component to send code to.">אף פעם. הכל רץ מקומית בדפדפן; אין רכיב שרת לשלוח אליו קוד.</p></details>
+      <details><summary><span data-en="Can I cancel Pro anytime?">אפשר לבטל Pro מתי שרוצים?</span><span class="chev">⌄</span></summary><p class="a" data-en="Yes — Pro is monthly with no commitment, and you keep Free forever with all your locally saved work. (Billing goes live at launch; today Pro is a demo toggle.)">כן — Pro חודשי בלי התחייבות, ונשארים על Free לתמיד עם כל העבודה השמורה מקומית. (החיוב יעלה בהשקה; היום Pro הוא מתג דמו.)</p></details>
+    </section>
+
+    <footer>
+      <span data-en="PineCheck — a static checking tool and an approximation of the Strategy Tester. Not a substitute for real runs in TradingView, and not financial advice.">PineCheck — כלי בדיקה סטטית וקירוב ל-Strategy Tester. לא מחליף הרצה אמיתית ב-TradingView, ואינו ייעוץ פיננסי.</span><br>
+      <a href="https://www.tradingview.com/" target="_blank" rel="noopener" data-en="Open TradingView ↗">פתח את TradingView ↗</a> · <a href="index.html" data-en="Open the app">פתח את האפליקציה</a> · <a href="pricing.html" data-en="Plans &amp; pricing">תוכניות ומחירים</a>
+      <div class="copyright">© 2026 PineCheck</div>
+    </footer>
+  </div>
+</div>
+
+<script>
+(function(){
+  const KEY = 'pinecheck.lang';
+  const els = Array.prototype.slice.call(document.querySelectorAll('[data-en]'));
+  els.forEach(el => el.setAttribute('data-he', el.innerHTML));
+  const btn = document.getElementById('langToggle');
+  let lang = null;
+  try { lang = localStorage.getItem(KEY); } catch(e){}
+  if (lang !== 'he' && lang !== 'en'){
+    lang = ((navigator.language || 'en').toLowerCase().indexOf('he') === 0) ? 'he' : 'en';
+  }
+  function apply(l){
+    lang = l;
+    document.documentElement.setAttribute('lang', l);
+    document.documentElement.setAttribute('dir', l === 'he' ? 'rtl' : 'ltr');
+    els.forEach(el => { el.innerHTML = el.getAttribute(l === 'en' ? 'data-en' : 'data-he'); });
+    btn.textContent = l === 'he' ? 'EN' : 'עב';
+    try { localStorage.setItem(KEY, l); } catch(e){}
+  }
+  apply(lang);
+  btn.addEventListener('click', () => apply(lang === 'he' ? 'en' : 'he'));
+
+  // scroll-spy: highlight the active section in the sidebar
+  var links = Array.prototype.slice.call(document.querySelectorAll('.side a'));
+  var map = {};
+  links.forEach(function(a){ var id = a.getAttribute('href').slice(1); map[id] = a; });
+  var spy = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if (e.isIntersecting){
+        links.forEach(function(x){ x.classList.remove('active'); });
+        if (map[e.target.id]) map[e.target.id].classList.add('active');
+      }
+    });
+  }, { rootMargin: '-40% 0px -55% 0px' });
+  document.querySelectorAll('section.sec[id]').forEach(function(s){ spy.observe(s); });
+})();
+</script>
+</body>
+</html>

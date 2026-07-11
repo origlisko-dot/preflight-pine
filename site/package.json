@@ -1,0 +1,9 @@
+{
+  "name": "pinecheck",
+  "version": "2.0.0",
+  "private": true,
+  "description": "PineCheck - CI for Pine Script v6 (validator, approximate strategy tester, patterns, edge assessment)",
+  "scripts": {
+    "start": "npx --yes serve . -l ${PORT:-3000}"
+  }
+}
