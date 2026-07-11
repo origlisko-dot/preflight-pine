@@ -3015,11 +3015,11 @@ function buildCrossMarkers(data, fast, slow){
 function chartSkeletonHTML(){
   return '<div class="chart-loading"><div class="skeleton-wrap" style="width:80%;"><div class="skeleton-bar" style="height:180px;"></div><div class="skeleton-bar" style="width:40%;height:10px;"></div></div></div>';
 }
-function chartEmptyHTML(msgHe, msgEn){
+function chartEmptyHTML(msgHe, msgEn, hintHe, hintEn){
   return '<div class="chart-empty">'
     + '<span class="chart-empty-icon" aria-hidden="true">◇</span>'
     + '<span class="chart-empty-msg">' + L(msgHe, msgEn) + '</span>'
-    + '<span class="chart-empty-hint">' + L('טיפ: בחרו DEMO בשדה הסמל כדי לראות תמיד נתוני הדגמה זמינים', 'Tip: pick DEMO in the symbol field to always see available demo data') + '</span>'
+    + (hintHe ? '<span class="chart-empty-hint">' + L(hintHe, hintEn) + '</span>' : '')
     + '</div>';
 }
 
@@ -3027,7 +3027,7 @@ function renderPriceChart(tf, fastPeriod, slowPeriod){
   const container = document.getElementById('priceChart');
   if (!container) return;
   if (typeof LightweightCharts === 'undefined'){
-    container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.');
+    container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.', 'רעננו את הדף כשהחיבור חוזר כדי לראות את הגרף', 'Refresh the page once the connection is back to see the chart');
     return;
   }
   /* show the shimmer skeleton for a beat, then build the chart — gives the tab
@@ -3106,7 +3106,7 @@ function renderPriceChartFromRun(run){
   const container = document.getElementById('priceChart');
   if (!container) return;
   if (typeof LightweightCharts === 'undefined'){
-    container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.');
+    container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.', 'רעננו את הדף כשהחיבור חוזר כדי לראות את הגרף', 'Refresh the page once the connection is back to see the chart');
     return;
   }
   /* setTimeout (not requestAnimationFrame) — see renderPriceChart for why. */
