@@ -33,6 +33,9 @@
     --violet:#B49BD9;
     --font-display:'Heebo','Frank Ruhl Libre',system-ui,-apple-system,sans-serif;
     --font-serif:'GFS Didot','Didot','Frank Ruhl Libre',serif;
+    /* Hebrew-coherent serif: Frank Ruhl Libre covers Hebrew AND Latin, so mixed-script
+       headings render in ONE family instead of Didot-Latin + Frank-Ruhl-Hebrew clash. */
+    --font-serif-he:'Frank Ruhl Libre','GFS Didot',serif;
     --font-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
     --r-lg:16px;
     --r-md:12px;
@@ -136,7 +139,7 @@
   .splash-logo{margin-bottom:14px;filter:drop-shadow(0 0 14px rgba(47,191,113,0.4));animation:logoBreathe 4.5s ease-in-out infinite;}
   .splash-word{font-family:var(--font-serif);font-weight:700;font-size:18px;letter-spacing:.005em;color:var(--text);margin-bottom:18px;}
   .splash-word .accent{color:var(--gold);font-weight:600;}
-  .splash-h1{font-family:var(--font-serif);font-size:22px;margin:0 0 8px;font-weight:700;background:linear-gradient(95deg, var(--text) 25%, var(--gold) 80%, #E8D4A8);-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .splash-h1{font-family:var(--font-serif-he);font-size:22px;margin:0 0 8px;font-weight:700;background:linear-gradient(95deg, var(--text) 25%, var(--gold) 80%, #E8D4A8);-webkit-background-clip:text;background-clip:text;color:transparent;}
   .splash-sub{color:var(--text-dim);font-size:13px;margin:0 0 22px;line-height:1.6;}
   .splash-tabs{display:flex;gap:4px;background:rgba(0,0,0,0.25);border-radius:999px;padding:4px;margin-bottom:16px;}
   .splash-tab{flex:1;background:transparent;border:none;color:var(--text-faint);font-size:12px;font-weight:600;padding:8px 10px;border-radius:999px;transition:background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);}
@@ -184,7 +187,7 @@
   header{padding:8px 4px 18px;position:relative;overflow:hidden;}
   header.header-slim{padding:8px 4px;min-height:56px;}
   h1{
-    font-family:var(--font-serif);
+    font-family:var(--font-serif-he);
     font-size:25px;margin:0 0 6px;font-weight:700;letter-spacing:-.005em;
     background:linear-gradient(95deg, var(--text) 25%, var(--gold) 80%, #E8D4A8);
     -webkit-background-clip:text;background-clip:text;color:transparent;

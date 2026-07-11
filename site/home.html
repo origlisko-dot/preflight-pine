@@ -18,7 +18,7 @@
     --green:#2FBF71; --green-dim:rgba(47,191,113,0.14); --green-bright:#9BE8C0;
     --pass:#3FB97A; --warn:#E8B33C; --error:#E5615A; --info:#6FA8C9; --violet:#B49BD9;
     --font-display:'Heebo','Frank Ruhl Libre',system-ui,-apple-system,sans-serif;
-    --font-serif:'GFS Didot','Didot','Frank Ruhl Libre',serif;
+    --font-serif:'GFS Didot','Didot','Frank Ruhl Libre',serif; --font-serif-he:'Frank Ruhl Libre','GFS Didot',serif;
     --font-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
     --r-lg:16px; --r-md:12px; --r-sm:8px;
     --ease:cubic-bezier(.4,0,.2,1);
@@ -101,7 +101,7 @@
 
   /* ---------- hero ---------- */
   .hero{padding:40px 0 20px;text-align:center;}
-  .hero h1{font-family:var(--font-serif);font-size:56px;line-height:1.08;margin:0 auto 18px;max-width:15ch;font-weight:700;letter-spacing:-.01em;}
+  .hero h1{font-family:var(--font-serif-he);font-size:56px;line-height:1.08;margin:0 auto 18px;max-width:15ch;font-weight:700;letter-spacing:-.01em;}
   .hero h1 .g{background:linear-gradient(95deg, var(--green-bright), var(--green) 55%, #1E9C58);-webkit-background-clip:text;background-clip:text;color:transparent;}
   .hero-sub{font-size:17px;color:var(--text-dim);max-width:56ch;margin:0 auto 26px;line-height:1.65;}
   .hero-cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:22px;}
@@ -144,7 +144,7 @@
   /* ---------- section heading ---------- */
   .eyebrow{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--green);display:inline-flex;align-items:center;gap:8px;margin-bottom:12px;}
   .eyebrow::before{content:'';width:16px;height:1px;background:var(--green);opacity:.6;}
-  .sec-h{font-family:var(--font-serif);font-size:34px;font-weight:700;letter-spacing:-.005em;margin:0 0 12px;line-height:1.15;}
+  .sec-h{font-family:var(--font-serif-he);font-size:34px;font-weight:700;letter-spacing:-.005em;margin:0 0 12px;line-height:1.15;}
   .sec-lede{font-size:15px;color:var(--text-dim);max-width:60ch;margin:0;}
   .sec-pad{padding:64px 0;}
   .center{text-align:center;}
@@ -237,7 +237,7 @@
 
   /* ---------- final cta ---------- */
   .finalcta{text-align:center;border:1px solid var(--glass-border-bright);border-radius:var(--r-lg);background:radial-gradient(700px 260px at 50% 0%, rgba(47,191,113,0.13), rgba(255,255,255,0.015) 70%);padding:50px 30px;margin:8px 0 0;}
-  .finalcta h2{font-family:var(--font-serif);font-size:34px;font-weight:700;margin:0 0 10px;}
+  .finalcta h2{font-family:var(--font-serif-he);font-size:34px;font-weight:700;margin:0 0 10px;}
   .finalcta p{font-size:15px;color:var(--text-dim);margin:0 0 22px;}
 
   /* ---------- footer ---------- */

@@ -18,7 +18,7 @@
     --green:#2FBF71; --green-dim:rgba(47,191,113,0.14); --green-bright:#9BE8C0;
     --warn:#E8B33C; --error:#E5615A; --info:#6FA8C9; --violet:#B49BD9;
     --font-display:'Heebo','Frank Ruhl Libre',system-ui,sans-serif;
-    --font-serif:'GFS Didot','Didot','Frank Ruhl Libre',serif;
+    --font-serif:'GFS Didot','Didot','Frank Ruhl Libre',serif; --font-serif-he:'Frank Ruhl Libre','GFS Didot',serif;
     --font-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
     --r-lg:16px; --r-md:12px; --r-sm:8px;
     --ease:cubic-bezier(.4,0,.2,1);
@@ -57,7 +57,7 @@
   .side .cap:first-child{padding-top:0;}
 
   .doc{min-width:0;}
-  .doc h1{font-family:var(--font-serif);font-size:32px;margin:0 0 6px;font-weight:700;background:linear-gradient(95deg, var(--text) 30%, var(--green) 80%, var(--green-bright));-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .doc h1{font-family:var(--font-serif-he);font-size:32px;margin:0 0 6px;font-weight:700;background:linear-gradient(95deg, var(--text) 30%, var(--green) 80%, var(--green-bright));-webkit-background-clip:text;background-clip:text;color:transparent;}
   .doc .lede{color:var(--text-soft);font-size:14.5px;margin:0 0 28px;max-width:64ch;}
   .sec{background:linear-gradient(165deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015));border:1px solid var(--glass-border);border-radius:var(--r-lg);padding:22px 24px;margin-bottom:16px;scroll-margin-top:72px;}
   .sec h2{display:flex;align-items:center;gap:9px;font-size:18px;margin:0 0 6px;font-weight:700;}
