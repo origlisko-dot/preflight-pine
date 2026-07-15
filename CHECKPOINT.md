@@ -1,0 +1,175 @@
+# PineCheck — CHECKPOINT
+
+> מסמך מצב מלא. נכתב מתוך הקבצים בפועל (לא מהזיכרון). מכסה: מה המוצר, כל דף, כל פיצ'ר, המנוע, מערכת העיצוב, ההיסטוריה, הפריסה, והלקחים.
+> **מיקום נוכחי:** `C:\claude.home\pinecheck` (הועבר מ-`OneDrive\Desktop\pinecheck`).
+> **תאריך:** 2026-07-13.
+
+---
+
+## 1. מה זה PineCheck
+
+כלי בדיקה **סטטי** ל-Pine Script v6 (שפת TradingView), עטוף כפלטפורמת SaaS. הרעיון: לפני שמעלים אינדיקטור/אסטרטגיה ל-TradingView Pine Editor ומריצים — מריצים אותו קודם דרך PineCheck ותופסים טעויות נפוצות. מטאפורה: "pre-flight checklist" לפני המראה.
+
+**מה זה כן:** linter/validator סטטי + מחשבן-שפיות לביצועים + סורק דפוסי נרות + גרף הדגמה.
+**מה זה לא:** לא מריץ Pine, לא מדמה עסקאות אמיתיות, לא backtester אמיתי, לא מחליף TradingView. הכל **קירוב שקוף** — כל קונסטרוקציה שמדולגת/מקורבת מופיעה בדוח.
+
+**עקרון אדריכלי-על:** קבצי HTML עצמאיים, **אפס תלויות רשת בזמן ריצה** (מלבד Google Fonts קוסמטי, ו-React/Babel לדמו בלבד). אין build step, אין backend, אין דאטהבייס. פריסה = הגשת קבצים סטטיים.
+
+**שפה:** אנגלית בלבד (החלטת מוצר 2026-07-11). מנגנון התרגום לעברית נשאר רדום בקוד אך נעול על אנגלית.
+
+---
+
+## 2. מבנה הקבצים (`site/`)
+
+| קובץ | גודל | שורות | תפקיד |
+|---|---|---|---|
+| `index.html` | 597KB | 6,619 | **האפליקציה** — כל הכלי (5 טאבים + מנוע 41 הכללים + ספריית הגרפים Lightweight Charts מוטמעת inline) |
+| `home.html` | 108KB | 1,097 | דף נחיתה שיווקי |
+| `docs.html` | 67KB | 474 | מדריך מלא + מדיניות פרטיות |
+| `login.html` | 31KB | 359 | מסך התחברות/הרשמה (זיהוי מקומי, לא אימות אמיתי) |
+| `pricing.html` | 26KB | 299 | תוכניות Free/Pro |
+| `demo.html` | 23KB | 390 | סרטון מוצר מונפש (React + animations.jsx) |
+| `animations.jsx` | 29KB | 779 | מנוע טיימליין לדמו (Stage/Sprite/easing) |
+| `tweaks-panel.jsx` | 24KB | 503 | פאנל כוונון עיצוב צף (React, אופציונלי) |
+| `package.json` / `railway.json` | — | — | קונפיג פריסה (`npx serve`) |
+
+**מפת ניווט בין הדפים:** home ↔ docs ↔ login ↔ pricing ↔ index (האפליקציה). כל הקישורים אומתו — אף אחד לא שבור.
+
+---
+
+## 3. האפליקציה (`index.html`) — 5 הטאבים
+
+ניווט: **דוק צף בסגנון iOS** בתחתית (3 טאבים ראשיים: Check / Tester / Chart) + **תפריט "More"** (2 משניים: Coverage / Library) + טאב Patterns. מסך פתיחה (splash) עם "כניסה מהירה" או "הגדרת פרופיל" (נשמר ב-localStorage בלבד, לא חשבון בענן).
+
+### 3.1 Check (Validator)
+עורך קוד עם **הדגשת תחביר אמיתית** (טוקנייזר עצמי — מילות מפתח בזהב, strings בענבר, מספרים, namespaces). כפתורים: Run check (⌘/Ctrl+Enter), Clear, Clean/Buggy example, Share link (קידוד ב-hash של URL), Save to library.
+פלט: באנר סטטוס, מד עגול 0-41 (readiness), פס התפלגות חומרה, כרטיסי ממצאים עם "קפוץ לשורה".
+**עוגן רגרסיה:** דוגמה בעייתית → **בדיוק 14 ממצאים** (7 שגיאות / 3 אזהרות / 4 הערות). דוגמה נקייה → 0.
+
+### 3.2 Tester
+**לא backtester אמיתי.** סימולציית בקטסט מקורבת: מקור נתונים (DEMO:MIXED/BULL/BEAR/RANGE/WILD או CSV), אופק, seed. פלט: כרטיסי סטטיסטיקה (Net/PF/Win%/Max DD), Equity + Buy&Hold מסונכרנים, טבלת עסקאות עם זברה, כותרת דביקה, צ'יפי Long↗/Short↘.
+
+### 3.3 Chart
+גרף אינטראקטיבי (Lightweight Charts™ מוטמע inline). **מחובר לסקריפט שבעורך** — סורק `ta.ema`/`ta.sma` וכו' ומצייר עם התקופות שנמצאו. **שלד shimmer** בטעינה + **מצב-ריק** דו-לשוני (נוסף 2026-07-11). תיוג ברור: הדגמה ויזואלית, לא נתוני מסחר אמיתיים.
+
+### 3.4 Patterns (שודרג 2026-07-11)
+סורק דפוסי נרות יפניים (19 דפוסים), מדרג לפי תוחלת קדימה. פיצ'רים שנוספו:
+- **כרטיס "How to read"** מתקפל — מסביר מופעים/פגיעה/תוחלת/יתרון.
+- **עוגן `/50`** בתא הפגיעה (סף המקריות).
+- **‏popover נגיש** (`pcInfoBtn`) בכותרות במקום `title`.
+- **ניווט מופעים** (`#paNav`) — צ'יפ `‹ 3/12 ›` + חיצים לקפיצה בין מופעי הדפוס על הגרף.
+- **חיצי ↑↓** בטבלאות (אקטיבציה Enter/Space דרך delegate גלובלי — **לא להוסיף handler מקומי**, גורם double-click).
+
+### 3.5 Coverage
+שקיפות: כל 41 הכללים ככרטיסים + רשימת "מה לא מכוסה".
+
+### 3.6 Library
+שמירה/טעינה/מחיקה מקומית (localStorage). השוואת גרסאות עם LCS diff עצמאי (ירוק=נוסף, אדום=הוסר).
+
+---
+
+## 4. מנוע הבדיקה — 41 כללים
+
+**טכניקה:** `maskLine()` ממסך strings/comments, `findCalls()` מחלץ קריאות פונקציה עם ספירת סוגריים מאוזנת. עובד על **טקסט + regex ממוקדים**, לא AST מלא. פונקציות מנוע (אל תיגע): `runAllChecks`, `maskLine`, `findCalls`, `paScan`, `stRun`.
+
+**41 כללים** בארבע קטגוריות:
+- **S0–S23** (24 תחביר): גרסה, נקודת כניסה, `bool=na`, חלוקת int, `[]` על UDT, פרמטרים שהוסרו ב-v6, `ta.*` stateful מקונן, `strategy.*` ב-`indicator()`, ועוד.
+- **R1–R8** (8 repaint): `lookahead_on` בלי offset, חוסר `barstate.isconfirmed`, עיכוב pivot, `calc_on_every_tick`, טיקר סינתטי + `strategy.entry`, ועוד.
+- **A1–A6** (6 alerts): placeholder `{{ }}` ב-`alert()`, חוסר `freq_once_per_bar_close`, JSON webhook.
+- **T1–T3** (3 strategy realism): חוסר עמלה/slippage/מרווח מפורש.
+
+> ⚠️ **המספר גדל מ-29→38→41** לאורך הפרויקט (המשתמש החליף קבצים מ-Claude Design תוך כדי). **41 הוא הנכון כרגע** (אומת מול המנוע החי). כל אזכור של 38/36/29 באתר = באג-שאריות.
+
+---
+
+## 5. מערכת העיצוב — "זכוכית שחורה" + דפוסי SaaS
+
+**פלטה:** רקע כמעט-שחור (`#070C0A`), ירוק שמפניה (`#2FBF71`) כצבע דגל, צבעים סמנטיים (ירוק=עבר, כתום=אזהרה, אדום=שגיאה, כחול=מידע). זכוכית: `backdrop-filter blur` + גבולות שקופים.
+
+**טיפוגרפיה:** GFS Didot (וורדמארק לטיני), **Frank Ruhl Libre** (כותרות מעורבות עברית+לטינית דרך `--font-serif-he` — תיקן קלאש פונטים), Heebo (גוף), JetBrains Mono (קוד/מספרים).
+
+**טוקני תנועה:** `--ease-standard/-out/-spring`, `--dur-instant/fast/base/reveal/hero`. (spring easing + גרדיאנט בכותרות = **מכוון**, זהות "glass cockpit", לא AI-slop.)
+
+### דפוסי SaaS שהוזרקו (בהשראת qodo/zerve/kiro/stackgen, 2026-07-11/13)
+שפת עיצוב אחת על home + docs + login + pricing:
+- **`.codewin`** — חלון קוד אמיתי: עורך Pine עם הדגשת תחביר → פאנל ממצאים חי (R1/R3/A2/R2) + טבעת מוכנות 35/41. (ב-home hero וב-login aside.)
+- **`.statband`** — רצועת מטריקות רחבה (41 / 0 uploads / 19 patterns / <1s / v6). (home, docs, pricing.)
+- **`.surfaces`** — preview-tabs (Check/Tester/Chart/Patterns) עם **סמן עכבר מדומה** שעושה auto-tour; hover עוצר ומעביר שליטה. (home בלבד.) *לקח: IntersectionObserver לא אמין בחלונית preview — בדיקת `getBoundingClientRect` בתוך `setInterval` במקום.*
+- **`.bento`** — grid אסימטרי (תא-ענק + תאים תומכים). (home features, docs categories, pricing "what you get".)
+
+הרכיבים המשותפים מתועדים ב-`.superpowers/sdd/design-components.md`.
+
+---
+
+## 6. מסך התחברות ופרטיות
+
+**לא אימות אמיתי** (דורש backend). "זיהוי מקומי" הוגן: כניסה מהירה / פרופיל אופציונלי, נשמר ב-localStorage בלבד, גילוי כתוב בממשק. כל כפתורי OAuth/guest → פותחים את האפליקציה. login מקשר ל-`docs.html#privacy` (קיים ומלא: עיבוד מקומי, אפס העלאה, localStorage בלבד, אפס מעקב).
+
+---
+
+## 7. פריסה (Deployment)
+
+- **GitHub:** `origlisko-dot/preflight-pine`
+- **Railway:** פרויקט `0132eb33-6c8c-4963-9069-d7d1cf365ca8`, URL: `https://preflight-pine-production.up.railway.app`
+- **מנגנון:** `package.json` → `npx serve`, ‏auto-deploy מ-GitHub.
+- **מקומית:** `.claude/launch.json` מגדיר שרת "pinecheck" עם `autoPort:true` (הפורט 3457 מועדף, נופל לפורט פנוי).
+- ⚠️ **לא נדחף ל-GitHub/Railway בסבב הזה** — ממתין לאישור מפורש. git מקומי מסונכרן (12 commits).
+
+---
+
+## 8. היסטוריית העבודה (git — 12 commits מ-baseline)
+
+```
+192e22d Fix home.html: define missing --error/warn/info-dim tokens
+6e0fb13 Docs + Login: apply shared SaaS design language
+a87a2d9 Pricing page: apply shared SaaS design language
+ce1a832 Home redesign: SaaS patterns (qodo/zerve/kiro/stackgen)
+a472edf Fix pricing.html: restore from corruption (< to m) + English-only
+54e569f English-only product: lock language to EN
+c83d63e Typography: unify mixed-script headings (--font-serif-he)
+136a48b Chart empty state: contextually correct hint
+61765e5 Chart tab: real loading skeleton + empty state
+78b0041 docs: fix stale R1-R6 → R1-R8
+0e4563c Home: fix stray "36 checks" → 41
+8621942 Baseline: after Claude Design import + patterns upgrade
+```
+
+**סבבים עיקריים:**
+1. **ייבוא מ-Claude Design** — 6 דפים יובאו מפרויקט "Pine Script strategy tester interface", תוקנו רגרסיות (29→38→41, ‏R1-R6→R1-R8), animations.jsx חולץ (היה חסר ושבר את demo בשקט).
+2. **SDD finish-product** — 6 משימות על כל הדפים, סקירה סופית READY.
+3. **אנגלית בלבד** — נעילת lang, תרגום titles/meta.
+4. **טיפוגרפיה** — תיקון קלאש הפונטים.
+5. **Home redesign** — 4 רכיבי SaaS.
+6. **החלה על docs/login/pricing** — 3 subagents במקביל.
+7. **DO CHECKS** — ביקורת שיטתית, תוקן פגם טוקני `-dim` חסרים ב-home.
+
+---
+
+## 9. מצב אימות נוכחי (מאומת חי)
+
+- ✅ עוגן רגרסיה: 14 ממצאים בדוגמה הבעייתית.
+- ✅ קישורים חוצי-דפים: אפס שבורים.
+- ✅ מובייל 375px: אפס גלישה אופקית.
+- ✅ עברית גלויה: 0 בכל הדפים.
+- ✅ קונסול: נקי.
+- ✅ doctype/קורפציה: תקין בכל הקבצים.
+- ✅ 41 כללים עקבי בכל האתר.
+
+---
+
+## 10. לקחים קריטיים (למי שממשיך)
+
+1. **‏41 כללים, לא 38.** תמיד אמת מול המנוע החי (`grep` על rule IDs ב-index.html) — המשתמש מחליף קבצים מ-Claude Design בלי הודעה.
+2. **⚠️ קורפציה:** `pricing.html` הושחת פעם (כל `<`→`m`) — כנראה כתיבת hook מקבילה בזמן PowerShell `WriteAllText`. **לקבצי HTML: השתמש בכלי Edit, לא PowerShell WriteAllText.** תמיד אמת `<!DOCTYPE` אחרי כתיבה.
+3. **‏delegate גלובלי** ל-`tr[role="button"]` (Enter/Space) קיים ב-index — אל תוסיף handler מקומי לאקטיבציה.
+4. **`serve` בלי `-s`** — ה-flag מסתיר 404 (fallback), הסתיר את animations.jsx החסר.
+5. **חלונית ה-preview לא יציבה** — screenshot/navigate נתקעים; אמת דרך JS/סטטי כשצריך.
+6. **ביקור ראשון** (בלי פרופיל ב-localStorage) מפנה מ-index ל-home.
+
+---
+
+## 11. הצעדים הבאים האפשריים
+
+- דחיפה ל-GitHub/Railway (דורש אישור מפורש).
+- ליטוש ויזואלי נקודתי לפי מה שנראה בחלונית.
+- אימות render חי של תיקון ה-`-dim` בסשן נקי (התיקון עצמו ודאי — CSS-var טהור).
