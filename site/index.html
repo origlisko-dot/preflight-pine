@@ -839,7 +839,7 @@
       <rect class="spv-cursor" x="90" y="45" width="7" height="10" rx="1.5" fill="#2FBF71"></rect>
       <g class="spv-badge">
         <rect x="168" y="18" width="96" height="32" rx="16" fill="rgba(47,191,113,0.14)" stroke="rgba(47,191,113,0.5)" stroke-width="1.2"></rect>
-        <text x="203" y="39" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="600" fill="#9BE8C0">33/41</text>
+        <text x="203" y="39" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="600" fill="#9BE8C0">33/44</text>
         <path class="spv-check" d="M240 34 l5 5 l10 -11" fill="none" stroke="#9BE8C0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
       </g>
       <g class="spv-candle" style="animation-delay:.1s;"><line x1="28" y1="120" x2="28" y2="204" stroke="#3FB97A" stroke-width="1.6"></line><rect x="21" y="138" width="14" height="48" rx="2" fill="#3FB97A"></rect></g>
@@ -967,7 +967,7 @@
       </div>
 
       <div class="glass">
-        <div class="panel-head"><span class="panel-title">תוצאות</span><div style="display:flex;align-items:center;gap:8px;"><a class="btn small ghost" href="docs.html#checks" target="_blank" rel="noopener" style="text-decoration:none;">כל 41 הכללים ↗</a><button class="btn small ghost" id="copyReportBtn" style="display:none;">העתק דוח</button></div></div>
+        <div class="panel-head"><span class="panel-title">תוצאות</span><div style="display:flex;align-items:center;gap:8px;"><a class="btn small ghost" href="docs.html#checks" target="_blank" rel="noopener" style="text-decoration:none;">כל 44 הכללים ↗</a><button class="btn small ghost" id="copyReportBtn" style="display:none;">העתק דוח</button></div></div>
         <div id="statusBanner" class="status-banner idle" style="margin-top:14px;">
           <span class="dot"></span>
           <div><div class="headline">מחכה להרצה</div><div class="sub">הדבק קוד ולחץ "הרץ בדיקה"</div></div>
@@ -1805,6 +1805,51 @@ function runAllChecks(code){
     }
   })();
 
+  /* S24 — comparing to na with ==/!= : the comparison itself returns na, so the condition is never true */
+  maskedLines.forEach((ml, i) => {
+    if (/[=!]=\s*na\b/.test(ml) || /\bna\s*[=!]=/.test(ml)){
+      add(i + 1, 'error', 'syntax', 'S24',
+        L('השוואה ל-na עם == או != — התנאי לעולם לא יתקיים', 'Comparing to na with == or != — the condition can never be true'),
+        L('בהשוואה מול na התוצאה היא תמיד na (לא true), ולכן הענף לעולם לא ירוץ — בלי שגיאת קומפילציה. השתמש ב-na(x) לבדיקה או ב-nz(x) למילוי ערך.', 'Any comparison against na evaluates to na (never true), so the branch silently never runs — with no compile error. Use na(x) to test, or nz(x) to substitute a value.'),
+        'if na(x)');
+    }
+  });
+
+  /* S25 — bare v5 built-ins that were namespaced/renamed in v6 (skips user-defined functions) */
+  (function(){
+    const legacy = ['study', 'security', 'iff', 'crossover', 'crossunder', 'sma', 'ema', 'rsi', 'atr', 'highest', 'lowest'];
+    const userDefs = new Set();
+    maskedLines.forEach(ml => {
+      const dm = /^\s*([a-zA-Z_]\w*)\s*\([^)]*\)\s*=>/.exec(ml);
+      if (dm) userDefs.add(dm[1]);
+    });
+    const renames = { study: 'indicator', security: 'request.security', iff: 'ternary ?:', crossover: 'ta.crossover', crossunder: 'ta.crossunder', sma: 'ta.sma', ema: 'ta.ema', rsi: 'ta.rsi', atr: 'ta.atr', highest: 'ta.highest', lowest: 'ta.lowest' };
+    const seen = new Set();
+    maskedLines.forEach((ml, i) => {
+      legacy.forEach(name => {
+        if (userDefs.has(name) || seen.has(name)) return;
+        const re = new RegExp('(^|[^.\\w])' + name + '\\s*\\(');
+        if (re.test(ml)){
+          seen.add(name);
+          add(i + 1, 'error', 'syntax', 'S25',
+            L('קריאת v5 ללא namespace: ' + name + '() — שונתה ב-v6', 'v5-style call without a namespace: ' + name + '() — renamed in v6'),
+            L('ב-v6 הפונקציה ' + name + '() אינה קיימת כשם גלובלי — השם החדש הוא ' + renames[name] + '. השארת השם הישן תיכשל בקומפילציה עם "undeclared identifier".', 'In v6 the global ' + name + '() no longer exists — the replacement is ' + renames[name] + '. Keeping the old name fails compilation with "undeclared identifier".'),
+            renames[name].indexOf('(') === -1 && renames[name].indexOf(' ') === -1 ? renames[name] + '(...)' : null);
+        }
+      });
+    });
+  })();
+
+  /* S26 — plot*() inside a local (indented) scope: plots must live in global scope */
+  maskedLines.forEach((ml, i) => {
+    if (/^\s+plot(?:shape|char|candle|bar|arrow)?\s*\(/.test(ml)){
+      add(i + 1, 'error', 'syntax', 'S26',
+        L('קריאת plot*() בתוך scope מקומי (if/for/פונקציה) — חייבת להיות גלובלית', 'plot*() call inside a local scope (if/for/function) — must be global'),
+        L('ב-Pine כל קריאות ה-plot חייבות להופיע ב-scope הגלובלי; בתוך if/for/פונקציה הקומפילציה נכשלת. העבר את ה-plot החוצה והשתמש בתנאי בתוך הארגומנטים, למשל plot(cond ? val : na).', 'In Pine every plot call must appear in the global scope; inside if/for/functions compilation fails. Move the plot out and push the condition into its arguments, e.g. plot(cond ? val : na).'),
+        'plot(cond ? val : na)');
+    }
+  });
+
   return issues;
 }
 
@@ -2412,13 +2457,13 @@ function renderResults(issues){
 
   gaugeArea.style.display = 'flex';
   gaugeArea.innerHTML = '<div id="gaugeSvgHolder"></div><div id="distHolder" style="flex:1;min-width:160px;"></div>';
-  renderRadialGauge(document.getElementById('gaugeSvgHolder'), score, L('ציון מוכנות', 'Readiness score'), L('מבוסס על 41 כללים בלבד — לא קומפילציה אמיתית', 'Based on 41 rules only — not a real compile'));
+  renderRadialGauge(document.getElementById('gaugeSvgHolder'), score, L('ציון מוכנות', 'Readiness score'), L('מבוסס על 44 כללים בלבד — לא קומפילציה אמיתית', 'Based on 44 rules only — not a real compile'));
   renderDistBar(document.getElementById('distHolder'), summary.counts);
 
   copyReportBtn.style.display = issues.length ? 'inline-flex' : 'none';
 
   if (!issues.length){
-    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 41 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה טאב "כיסוי" למה זה לא בודק.', 'Nothing found from the 41-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See the Coverage tab for what is NOT checked.') + '</div>';
+    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 44 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה טאב "כיסוי" למה זה לא בודק.', 'Nothing found from the 44-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See the Coverage tab for what is NOT checked.') + '</div>';
     return;
   }
 
@@ -6692,7 +6737,7 @@ function stComputeMetrics(broker, data, props, runCfg){
     'עוד': 'More',
     'סמל': 'Symbol',
     'נשמר מקומית בדפדפן הזה בלבד — לא חשבון בענן.': 'Saved locally in this browser only — not a cloud account.',
-    'כל 41 הכללים ↗': 'All 41 rules ↗',
+    'כל 44 הכללים ↗': 'All 44 rules ↗',
     'כיסוי': 'Coverage',
     'התנתק': 'Sign out',
     'שדרוג ל-Pro': 'Upgrade to Pro',

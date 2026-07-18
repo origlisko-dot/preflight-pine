@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PineCheck — Docs</title>
-<meta name="description" content="PineCheck — full guide: quick start, the 41-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
+<meta name="description" content="PineCheck — full guide: quick start, the 44-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PineCheck">
 <meta property="og:title" content="PineCheck — Docs">
-<meta property="og:description" content="Full guide: quick start, the 41-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
+<meta property="og:description" content="Full guide: quick start, the 44-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -185,7 +185,7 @@
     <a href="#start" data-en="Quick start">התחלה מהירה</a>
     <a href="#demo" data-en="Video walkthrough">סרטון הדגמה</a>
     <span class="cap" data-en="Reference">רפרנס</span>
-    <a href="#checks" data-en="The 41 checks">41 הבדיקות</a>
+    <a href="#checks" data-en="The 44 checks">44 הבדיקות</a>
     <a href="#edge" data-en="Edge assessment">הערכת יתרון</a>
     <a href="#tester" data-en="Strategy Tester">Strategy Tester</a>
     <a href="#patterns" data-en="Pattern scanner">סורק הדפוסים</a>
@@ -206,7 +206,7 @@
 
     <div class="statband">
       <div class="statband-inner">
-        <div class="statcell"><div class="num">41</div><div class="lbl">deterministic checks</div></div>
+        <div class="statcell"><div class="num">44</div><div class="lbl">deterministic checks</div></div>
         <div class="statcell"><div class="num">0<span class="u"> </span></div><div class="lbl">uploads, runs in your browser</div></div>
         <div class="statcell"><div class="num">19</div><div class="lbl">candlestick patterns</div></div>
         <div class="statcell"><div class="num">&lt;1<span class="u">s</span></div><div class="lbl">from paste to verdict</div></div>
@@ -218,7 +218,7 @@
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M7 10.2l2.2 2.2 4-4.4" stroke="#2FBF71" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="Overview">סקירה כללית</span></h2>
       <p data-en="PineCheck brings four tools together so you can catch what a rushed backtest hides — before it costs you real money on a live chart:">PineCheck מאחד ארבעה כלים כדי לתפוס את מה שבקטסט חפוז מסתיר — לפני שזה עולה לך כסף אמיתי על גרף חי:</p>
       <ul>
-        <li data-en="<b>Validator</b> — 41 deterministic static checks for v6 syntax, repainting, alerts and strategy realism, each linked to the exact line.">‏<b>ולידטור</b> — 41 בדיקות סטטיות דטרמיניסטיות לתחביר v6, ריפיינטינג, התראות ומציאותיות אסטרטגיה, כל אחת מקושרת לשורה המדויקת.</li>
+        <li data-en="<b>Validator</b> — 44 deterministic static checks for v6 syntax, repainting, alerts and strategy realism, each linked to the exact line.">‏<b>ולידטור</b> — 44 בדיקות סטטיות דטרמיניסטיות לתחביר v6, ריפיינטינג, התראות ומציאותיות אסטרטגיה, כל אחת מקושרת לשורה המדויקת.</li>
         <li data-en="<b>Strategy Tester</b> — a cost-aware backtest simulator with synced price & equity charts and TradingView-style fills.">‏<b>Strategy Tester</b> — סימולטור בקטסט מודע-עלויות עם גרפי מחיר ו-Equity מסונכרנים ומילויים בסגנון TradingView.</li>
         <li data-en="<b>Edge assessment</b> — a full strategy-backtest-review pass: breakeven math, sample size, look-ahead/repaint contamination cross-checked against the Validator, cost realism, and a Monte Carlo trade-order robustness check.">‏<b>הערכת יתרון</b> — מעבר מלא בסגנון strategy-backtest-review: מתמטיקת נקודת איזון, גודל מדגם, בדיקת זיהום מול הולידטור לזיהומי עתיד/ריפיינטינג, מציאותיות עלויות, ובדיקת עמידות Monte Carlo על סדר העסקאות.</li>
         <li data-en="<b>Pattern scanner</b> — detects recurring candlestick patterns and measures their forward edge, descriptively.">‏<b>סורק דפוסים</b> — מזהה דפוסי נרות חוזרים ומודד את היתרון שלהם קדימה, באופן תיאורי.</li>
@@ -230,7 +230,7 @@
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5 3.5v13l10-6.5z" fill="#2FBF71"/></svg></span><span data-en="Quick start">התחלה מהירה</span></h2>
       <ol>
         <li data-en="Open the app and paste a Pine Script v6 strategy or indicator into the <b>Check</b> tab — or press <b>Load example</b> to try a ready-made one.">פתח את האפליקציה והדבק אסטרטגיה או אינדיקטור Pine Script v6 בטאב <b>הבדיקה</b> — או לחץ <b>טען דוגמה</b> כדי לנסות מוכן.</li>
-        <li data-en="Press <b>Run check</b>. The 41 rules produce a readiness score and grouped, line-linked findings.">לחץ <b>הרץ בדיקה</b>. 41 הכללים מפיקים ציון מוכנות וממצאים מקובצים ומקושרים לשורה.</li>
+        <li data-en="Press <b>Run check</b>. The 44 rules produce a readiness score and grouped, line-linked findings.">לחץ <b>הרץ בדיקה</b>. 44 הכללים מפיקים ציון מוכנות וממצאים מקובצים ומקושרים לשורה.</li>
         <li data-en="Move to the <b>Tester</b> tab, pick a demo regime (or upload a CSV on Pro) and run a backtest.">עבור לטאב <b>הטסטר</b>, בחר משטר דמו (או העלה CSV ב-Pro) והרץ בקטסט.</li>
         <li data-en="The <b>Performance</b> tab auto-fills from the run, and the <b>Patterns</b> tab scans the same data for candlestick edges.">טאב <b>הביצועים</b> מתמלא אוטומטית מההרצה, וטאב <b>הדפוסים</b> סורק את אותה דאטה לחיפוש יתרון בדפוסי נרות.</li>
       </ol>
@@ -246,14 +246,14 @@
     </section>
 
     <section class="sec" id="checks">
-      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M4 10.5l3.5 3.5 8.5-9" stroke="#2FBF71" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="The 41 checks">41 הבדיקות</span></h2>
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M4 10.5l3.5 3.5 8.5-9" stroke="#2FBF71" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="The 44 checks">44 הבדיקות</span></h2>
       <p class="lede" data-en="Every rule is deterministic and grounded in the official v6 migration guide and the repaint / alerts skills — never generic folklore. Findings carry a severity (error / warning / info) and, where possible, a line number and a suggested fix.">כל כלל דטרמיניסטי ומבוסס על מדריך המעבר הרשמי ל-v6 וה-skills של ריפיינטינג/התראות — לא פולקלור כללי. לכל ממצא יש חומרה (שגיאה / אזהרה / מידע), ובמידת האפשר מספר שורה והצעת תיקון.</p>
       <div class="bento">
         <div class="bcell feat tall">
           <div class="bic" style="background:var(--info-dim);border-color:rgba(111,168,201,0.4);"><svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M7 5L3 10l4 5M13 5l4 5-4 5" stroke="#6FA8C9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
           <h4>S — Syntax &amp; structure</h4>
           <div class="big">24</div>
-          <p>S0–S23 — v6 entry points, historical operators, drawing limits and script-size caps. The largest category, and the first line of defense before anything else runs.</p>
+          <p>S0–S26 — v6 entry points, historical operators, drawing limits and script-size caps. The largest category, and the first line of defense before anything else runs.</p>
           <div class="bfig">
             <div class="mock-row"><span class="mock-dot" style="background:var(--info);"></span><span style="flex:1;min-width:0;">Missing //@version=6 declaration</span><span class="pill" style="color:var(--info);background:var(--info-dim);">S1</span></div>
             <div class="mock-row" style="margin-bottom:0;"><span class="mock-dot" style="background:var(--info);"></span><span style="flex:1;min-width:0;">Stateful ta.* called outside global scope</span><span class="pill" style="color:var(--info);background:var(--info-dim);">S14</span></div>
@@ -279,7 +279,7 @@
         </div>
         <div class="bcell third">
           <div class="bic"><svg width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M7 10.2l2.2 2.2 4-4.4" stroke="#2FBF71" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <h4>41 checks, one pass</h4>
+          <h4>44 checks, one pass</h4>
           <div class="big">&lt;1<span style="font-size:16px;">s</span></div>
           <p>Every rule above runs together, entirely in your browser, before you ever open the Tester tab.</p>
         </div>
@@ -291,7 +291,7 @@
       </div>
 
       <div class="rgroup">
-        <h3 data-en="Syntax &amp; structure — S0–S23">מבנה ותחביר — S0–S23</h3>
+        <h3 data-en="Syntax &amp; structure — S0–S26">מבנה ותחביר — S0–S26</h3>
         <div class="rule"><span class="rid s">S0</span><span class="rtext" data-en="Unbalanced parentheses — likely a syntax error that blocks compilation.">סוגריים לא מאוזנים — ככל הנראה שגיאת תחביר שתחסום קומפילציה.</span></div>
         <div class="rule"><span class="rid s">S1</span><span class="rtext" data-en="Missing <b>//@version=6</b> as the first non-empty line.">חסר <b>//@version=6</b> כשורה הראשונה שאינה ריקה.</span></div>
         <div class="rule"><span class="rid s">S2</span><span class="rtext" data-en="More than one //@version tag in the file.">יותר מתג //@version אחד בקובץ.</span></div>
@@ -316,6 +316,9 @@
         <div class="rule"><span class="rid s">S21</span><span class="rtext" data-en="A number used directly as a bool condition (if bar_index) — no implicit cast in v6.">מספר שמשמש ישירות כתנאי bool (if bar_index) — אין המרה אוטומטית ב-v6.</span></div>
         <div class="rule"><span class="rid s">S22</span><span class="rtext" data-en="More than ~64 plot/plotshape/plotchar/plotcandle/plotbar/plotarrow calls in one script.">יותר מכ-64 קריאות plot/plotshape/plotchar/plotcandle/plotbar/plotarrow בסקריפט אחד.</span></div>
         <div class="rule"><span class="rid s">S23</span><span class="rtext" data-en="More than ~40 unique request.*() calls in one script.">יותר מכ-40 קריאות request.*() ייחודיות בסקריפט אחד.</span></div>
+        <div class="rule"><span class="rid s">S24</span><span class="rtext" data-en="Comparing to na with == or != — the condition can never be true; use na(x).">השוואה ל-na עם == או != — התנאי לעולם לא יתקיים; השתמש ב-na(x).</span></div>
+        <div class="rule"><span class="rid s">S25</span><span class="rtext" data-en="Bare v5 built-ins renamed in v6 (security, sma, crossover, iff…) — undeclared identifier.">קריאות v5 ללא namespace ששונו ב-v6 ‏(security, sma, crossover, iff…) — undeclared identifier.</span></div>
+        <div class="rule"><span class="rid s">S26</span><span class="rtext" data-en="plot*() inside a local scope (if/for/function) — plots must be global.">קריאת plot*() בתוך scope מקומי (if/for/פונקציה) — חייבת להיות גלובלית.</span></div>
       </div>
 
       <div class="rgroup">
@@ -432,7 +435,7 @@
       <table class="cmp">
         <thead><tr><th data-en="Capability">יכולת</th><th>Free</th><th class="pro">Pro</th></tr></thead>
         <tbody>
-          <tr><td data-en="Static checks">בדיקות סטטיות</td><td class="c yes">41</td><td class="c yes">41</td></tr>
+          <tr><td data-en="Static checks">בדיקות סטטיות</td><td class="c yes">44</td><td class="c yes">44</td></tr>
           <tr><td data-en="Backtest bars per run">ברי בקטסט להרצה</td><td class="c">1,000</td><td class="c yes">20,000</td></tr>
           <tr><td data-en="Data source">מקור נתונים</td><td class="c" data-en="Demo regimes">משטרי דמו</td><td class="c yes" data-en="+ real CSV">+ CSV אמיתי</td></tr>
           <tr><td data-en="Saved scripts">סקריפטים שמורים</td><td class="c">3</td><td class="c yes" data-en="Unlimited">ללא הגבלה</td></tr>
@@ -448,7 +451,7 @@
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#E8B33C" stroke-width="1.5"/><path d="M10 6v5M10 13.5v.2" stroke="#E8B33C" stroke-width="1.7" stroke-linecap="round"/></svg></span><span data-en="Limitations — read this">מגבלות — חשוב לקרוא</span></h2>
       <p data-en="PineCheck is deliberately honest about what it cannot do:">PineCheck כן אומר בבירור מה הוא לא יכול לעשות:</p>
       <ul>
-        <li data-en="It is <b>not a compiler</b>. General syntax errors outside the 41 rules can slip through — always compile in the Pine Editor too.">הוא <b>לא קומפיילר</b>. שגיאות תחביר כלליות שמחוץ ל-41 הכללים עלולות לחמוק — תמיד קמפל גם ב-Pine Editor.</li>
+        <li data-en="It is <b>not a compiler</b>. General syntax errors outside the 44 rules can slip through — always compile in the Pine Editor too.">הוא <b>לא קומפיילר</b>. שגיאות תחביר כלליות שמחוץ ל-44 הכללים עלולות לחמוק — תמיד קמפל גם ב-Pine Editor.</li>
         <li data-en="The backtest is a documented <b>approximation</b>: real fills, gaps, spreads and liquidity differ from any simulation.">הבקטסט הוא <b>קירוב</b> מתועד: מילויים אמיתיים, פערים, מרווחים ונזילות שונים מכל סימולציה.</li>
         <li data-en="It <b>cannot judge whether your idea has an edge</b> — only whether the numbers you have clear break-even, in-sample.">הוא <b>לא שופט אם לרעיון שלך יש יתרון</b> — רק אם המספרים שיש לך עוברים את נקודת האיזון, בתוך-מדגם.</li>
         <li data-en="Nothing here is financial, investment or trading advice.">שום דבר כאן אינו ייעוץ פיננסי, השקעות או מסחר.</li>

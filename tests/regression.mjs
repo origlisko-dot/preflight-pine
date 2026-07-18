@@ -5,9 +5,9 @@
  * Run:  node tests/regression.mjs
  *
  * Guards the invariants documented in CHECKPOINT.md:
- *   1. Engine defines exactly 41 unique rule IDs (S, R, A, T families).
- *   2. Buggy example produces exactly 14 findings (7 errors / 3 warnings / 4 notes).
- *   3. No stale rule counts (29/36/38 "checks") anywhere on the site.
+ *   1. Engine defines exactly 44 unique rule IDs (S, R, A, T families).
+ *   2. Buggy example produces exactly 14 findings (7 errors / 3 warnings / 4 info).
+ *   3. No stale rule counts (29/36/38/41 "checks") anywhere on the site.
  *   4. Every HTML page starts with <!DOCTYPE html> (corruption guard).
  *   5. No leftover bilingual marketing claims (product is English-only).
  */
@@ -36,8 +36,8 @@ const engineRegion = indexHtml.slice(Math.max(engineStart, 0), engineEnd > 0 ? e
 const ruleIds = new Set(
   [...engineRegion.matchAll(/,\s*'([SRAT]\d+)'\s*,/g)].map((m) => m[1])
 );
-if (ruleIds.size === 41) ok(`41 unique rule IDs (${[...ruleIds].sort().join(', ')})`);
-else fail(`expected 41 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].sort().join(', ')}`);
+if (ruleIds.size === 44) ok(`44 unique rule IDs (${[...ruleIds].sort().join(', ')})`);
+else fail(`expected 44 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].sort().join(', ')}`);
 
 /* ---------- 2. Engine execution: buggy example => 14 findings ---------- */
 console.log('[2] Buggy-example anchor (engine executed in sandbox)');
@@ -117,7 +117,7 @@ console.log('[3] Stale counts / claims across site pages');
 const htmlFiles = readdirSync(SITE).filter((f) => f.endsWith('.html'));
 for (const f of htmlFiles) {
   const text = readFileSync(join(SITE, f), 'utf8');
-  const stale = text.match(/\b(29|36|38)\s+(static\s+)?checks\b/gi);
+  const stale = text.match(/\b(29|36|38|41)\s+(static\s+)?checks\b/gi);
   if (stale) fail(`${f}: stale rule count: ${stale.join(', ')}`);
 
   /* ---------- 4. DOCTYPE / corruption guard ---------- */
