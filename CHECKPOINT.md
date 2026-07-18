@@ -44,7 +44,8 @@
 ### 3.1 Check (Validator)
 עורך קוד עם **הדגשת תחביר אמיתית** (טוקנייזר עצמי — מילות מפתח בזהב, strings בענבר, מספרים, namespaces). כפתורים: Run check (⌘/Ctrl+Enter), Clear, Clean/Buggy example, Share link (קידוד ב-hash של URL), Save to library.
 פלט: באנר סטטוס, מד עגול 0-41 (readiness), פס התפלגות חומרה, כרטיסי ממצאים עם "קפוץ לשורה".
-**עוגן רגרסיה:** דוגמה בעייתית → **בדיוק 14 ממצאים** (7 שגיאות / 3 אזהרות / 4 הערות). דוגמה נקייה → 0.
+**עוגן רגרסיה:** דוגמה בעייתית → **בדיוק 14 ממצאים** (7 error / 3 warning / 4 **info** — שם החומרה במנוע הוא `info`, לא "note"). דוגמה נקייה → 0.
+**אכיפה אוטומטית:** `node tests/regression.mjs` (zero-dep, 2026-07-18) — מריץ את `runAllChecks` האמיתי ב-vm sandbox ובודק: 41 rule IDs, עוגן 14 (7/3/4), clean=0 errors, DOCTYPE בכל דף (שומר קורפציה), אפס ספירות ישנות (29/36/38), אפס טענות bilingual.
 
 ### 3.2 Tester
 **לא backtester אמיתי.** סימולציית בקטסט מקורבת: מקור נתונים (DEMO:MIXED/BULL/BEAR/RANGE/WILD או CSV), אופק, seed. פלט: כרטיסי סטטיסטיקה (Net/PF/Win%/Max DD), Equity + Buy&Hold מסונכרנים, טבלת עסקאות עם זברה, כותרת דביקה, צ'יפי Long↗/Short↘.
@@ -168,8 +169,18 @@ c83d63e Typography: unify mixed-script headings (--font-serif-he)
 
 ---
 
-## 11. הצעדים הבאים האפשריים
+## 11. סבב 2026-07-18 — Truth pass + עוגני רגרסיה + OG
+
+- **טענות bilingual שקריות הוסרו** (המוצר אנגלית-בלבד): home statband "2 languages" → "19 candlestick patterns"; home pricing-card "bilingual UI" → "share links"; home FAQ → תשובה כנה "Not yet"; docs טבלת Free/Pro "Bilingual UI" → "Shareable check links".
+- **Piney נבדק — עובד** (בוט FAQ מקומי אמיתי: KB, chips, fallback). לא נגענו.
+- **`tests/regression.mjs` נוסף** — ראה §3.1. תפס בעצמו את ה-leftover ב-docs.
+- **OG + Twitter cards** נוספו לכל 6 הדפים (היו 0); demo.html קיבל גם description + favicon שחסרו.
+- **`.claude/launch.json` נוצר** — שרת "pinecheck", ‏`npx serve site -l 3000`.
+- ממצאי impeccable hook (gradient-text, spring easing, side-tab) סווגו מכוונים לפי §5 — לא שונו.
+
+## 12. הצעדים הבאים האפשריים
 
 - דחיפה ל-GitHub/Railway (דורש אישור מפורש).
 - ליטוש ויזואלי נקודתי לפי מה שנראה בחלונית.
-- אימות render חי של תיקון ה-`-dim` בסשן נקי (התיקון עצמו ודאי — CSS-var טהור).
+- אסטרטגיית 🟠: backtester אמיתי? חשבונות/תשלומים ל-Pro? הרחבת מנוע מעבר ל-41.
+- og:image (כרגע cards בלי תמונה — summary בלבד).
