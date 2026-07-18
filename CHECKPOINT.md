@@ -177,6 +177,9 @@ c83d63e Typography: unify mixed-script headings (--font-serif-he)
 - **OG + Twitter cards** נוספו לכל 6 הדפים (היו 0); demo.html קיבל גם description + favicon שחסרו.
 - **`.claude/launch.json` נוצר** — שרת "pinecheck", ‏`npx serve site -l 3000`.
 - ממצאי impeccable hook (gradient-text, spring easing, side-tab) סווגו מכוונים לפי §5 — לא שונו.
+- **מנוע הורחב ל-44 כללים** (S24 השוואת ==na, S25 קריאות v5 ללא namespace, S26 plot ב-scope מקומי). כל 74 אזכורי "41" באתר עודכנו ל-44; קטלוג docs עודכן (S0–S26); עוגן buggy נשאר 14 (הכללים החדשים לא יורים עליו). regression.mjs מצפה ל-44 ומתייחס ל-"41 checks" כספירה ישנה.
+- **⚠️ תגלית: §3.5 Coverage מיושן** — טאב Coverage לא קיים באפליקציה החיה (0 rule-cards, אין כפתור More); יש טאב **Performance** לא-מתועד. טאבים בפועל: Check/Tester/Chart/Performance/Patterns/Library. CSS של coverage נותר יתום. קטלוג הכללים המלא חי ב-docs.html#checks.
+- **Push עדיין חסום** — אין remote מוגדר (אבד במעבר מ-OneDrive); `git remote add` נחסם ע"י ה-permission classifier. להריץ ידנית: `git remote add origin https://github.com/origlisko-dot/preflight-pine.git && git push -u origin main`. זהירות: remote נדחף לאחרונה 2026-07-01 — לפני כל הקומיטים המקומיים.
 
 ## 12. הצעדים הבאים האפשריים
 
