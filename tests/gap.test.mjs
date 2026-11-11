@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { parseCsv, resolveColumns, parseTime, parseNumber } from '../site/gap/csv.js';
 import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
+import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
 
@@ -101,4 +102,72 @@ test('parseAlerts + alertNames: sample file', () => {
 test('resolveColumns: an earlier alias beats an earlier header', () => {
   const r = resolveColumns(['Date created', 'Time triggering'], { time: ['time', 'date'] }, ['time']);
   assert.deepEqual(r.map, { time: 1 });
+});
+
+/* ---------- match.js ---------- */
+
+const sample = () => {
+  const { slots, trades } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  const all = parseAlerts(parseCsv(fx('alerts-sample.csv'))).alerts;
+  const alerts = all.filter((a) => a.name === 'Trend Rider');
+  return { slots, trades, alerts, windowStart: alerts[0].t, windowEnd: all.at(-1).t };
+};
+const opts = (s, extra = {}) => ({ offsetSec: 10800, tolSec: 3600, windowStart: s.windowStart, windowEnd: s.windowEnd, entriesOnly: false, ...extra });
+const count = (arr, v) => arr.filter((x) => x === v).length;
+
+test('inferBarSeconds', () => {
+  assert.equal(inferBarSeconds(sample().slots), 3600);
+  assert.equal(inferBarSeconds([{ t: 0 }, { t: 5400 }, { t: 9000 }]), 1800);
+  assert.equal(inferBarSeconds([{ t: 100 }]), null);
+});
+
+test('detectOffset: finds UTC+3 on the sample', () => {
+  const s = sample();
+  assert.deepEqual(detectOffset(s.slots, s.alerts, 3600), { offsetSec: 10800, matched: 10, ambiguous: false });
+});
+
+test('detectOffset: refuses to guess with fewer than 3 matches', () => {
+  const r = detectOffset(
+    [{ t: 0, rows: 1, kinds: ['entry'], tradeNos: [1] }, { t: 7200, rows: 1, kinds: ['exit'], tradeNos: [1] }],
+    [{ t: 2 }, { t: 7202 }], 3600);
+  assert.equal(r.offsetSec, null);
+  assert.equal(r.ambiguous, true);
+});
+
+test('matchSlots: sample gives 10 matched, 2 ghosts, 1 phantom, 1 duplicate', () => {
+  const s = sample();
+  const m = matchSlots(s.slots, s.alerts, opts(s));
+  assert.equal(count(m.status, 'matched'), 10);
+  assert.deepEqual(m.status.slice(4, 6), ['ghost', 'ghost']);
+  assert.equal(m.phantoms.length, 1);
+  assert.equal(s.alerts[m.phantoms[0]].t, parseTime('2026-10-06 02:30:05'));
+  assert.equal(m.duplicates, 1);
+  assert.equal(m.slotAlerts[8].length, 2);
+  assert.equal(m.ignored, 0);
+});
+
+test('matchSlots: slots before the earliest alert are outside, not ghosts', () => {
+  const s = sample();
+  const late = s.alerts.filter((a) => a.t >= parseTime('2026-10-06 00:00:00'));
+  const m = matchSlots(s.slots, late, opts(s, { windowStart: late[0].t }));
+  assert.deepEqual(m.status.slice(0, 6), ['outside', 'outside', 'outside', 'outside', 'outside', 'outside']);
+  assert.equal(count(m.status, 'ghost'), 0);
+});
+
+test('matchSlots: files that do not overlap leave every slot outside', () => {
+  const s = sample();
+  const later = [{ t: parseTime('2026-11-01 00:00:00') }, { t: parseTime('2026-11-02 00:00:00') }];
+  const m = matchSlots(s.slots, later, opts(s, { windowStart: later[0].t, windowEnd: later[1].t }));
+  assert.equal(count(m.status, 'outside'), 12);
+  assert.equal(m.phantoms.length, 2);
+});
+
+test('matchSlots: entriesOnly drops exit slots and ignores their alerts', () => {
+  const s = sample();
+  const m = matchSlots(s.slots, s.alerts, opts(s, { entriesOnly: true }));
+  assert.equal(count(m.status, 'dropped'), 6);
+  assert.equal(count(m.status, 'matched'), 5);
+  assert.equal(count(m.status, 'ghost'), 1);
+  assert.equal(m.ignored, 5);
+  assert.equal(m.phantoms.length, 1);
 });
