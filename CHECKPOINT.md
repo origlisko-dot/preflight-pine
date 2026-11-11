@@ -2,7 +2,7 @@
 
 > מסמך מצב מלא. נכתב מתוך הקבצים בפועל (לא מהזיכרון). מכסה: מה המוצר, כל דף, כל פיצ'ר, המנוע, מערכת העיצוב, ההיסטוריה, הפריסה, והלקחים.
 > **מיקום נוכחי:** `C:\claude.home\pinecheck` (הועבר מ-`OneDrive\Desktop\pinecheck`).
-> **תאריך:** 2026-07-13.
+> **תאריך:** 2026-07-13. **עודכן מול הקוד:** 2026-11-11 (§2, §3, §4, §10, §11b).
 
 ---
 
@@ -23,29 +23,29 @@
 
 | קובץ | גודל | שורות | תפקיד |
 |---|---|---|---|
-| `index.html` | 597KB | 6,619 | **האפליקציה** — כל הכלי (5 טאבים + מנוע 41 הכללים + ספריית הגרפים Lightweight Charts מוטמעת inline) |
-| `home.html` | 108KB | 1,097 | דף נחיתה שיווקי |
-| `docs.html` | 67KB | 474 | מדריך מלא + מדיניות פרטיות |
-| `login.html` | 31KB | 359 | מסך התחברות/הרשמה (זיהוי מקומי, לא אימות אמיתי) |
-| `pricing.html` | 26KB | 299 | תוכניות Free/Pro |
-| `demo.html` | 23KB | 390 | סרטון מוצר מונפש (React + animations.jsx) |
-| `animations.jsx` | 29KB | 779 | מנוע טיימליין לדמו (Stage/Sprite/easing) |
-| `tweaks-panel.jsx` | 24KB | 503 | פאנל כוונון עיצוב צף (React, אופציונלי) |
+| `index.html` | 615KB | 7,004 | **האפליקציה** — כל הכלי (6 טאבים + מנוע 44 הכללים + ספריית הגרפים Lightweight Charts מוטמעת inline) |
+| `home.html` | 111KB | 1,166 | דף נחיתה שיווקי |
+| `docs.html` | 70KB | 518 | מדריך מלא + מדיניות פרטיות |
+| `login.html` | 33KB | 395 | מסך התחברות/הרשמה (זיהוי מקומי, לא אימות אמיתי) |
+| `pricing.html` | 27KB | 321 | תוכניות Free/Pro |
+| `demo.html` | 24KB | 409 | סרטון מוצר מונפש (React + animations.jsx) |
+| `animations.jsx` | 29KB | 856 | מנוע טיימליין לדמו (Stage/Sprite/easing) |
+| `tweaks-panel.jsx` | 25KB | 541 | פאנל כוונון עיצוב צף (React, אופציונלי) |
 | `package.json` / `railway.json` | — | — | קונפיג פריסה (`npx serve`) |
 
 **מפת ניווט בין הדפים:** home ↔ docs ↔ login ↔ pricing ↔ index (האפליקציה). כל הקישורים אומתו — אף אחד לא שבור.
 
 ---
 
-## 3. האפליקציה (`index.html`) — 5 הטאבים
+## 3. האפליקציה (`index.html`) — 6 הטאבים
 
-ניווט: **דוק צף בסגנון iOS** בתחתית (3 טאבים ראשיים: Check / Tester / Chart) + **תפריט "More"** (2 משניים: Coverage / Library) + טאב Patterns. מסך פתיחה (splash) עם "כניסה מהירה" או "הגדרת פרופיל" (נשמר ב-localStorage בלבד, לא חשבון בענן).
+ניווט: **topbar דביק** עם שישה טאבים בשורה אחת: Check / Tester / Chart / Performance / Patterns / Library (מחלקות ה-CSS עדיין נקראות `.dock-*` — שם היסטורי; הדוק הצף ותפריט "More" הוסרו). מסך פתיחה (splash) עם "כניסה מהירה" או "הגדרת פרופיל" (נשמר ב-localStorage בלבד, לא חשבון בענן).
 
 ### 3.1 Check (Validator)
 עורך קוד עם **הדגשת תחביר אמיתית** (טוקנייזר עצמי — מילות מפתח בזהב, strings בענבר, מספרים, namespaces). כפתורים: Run check (⌘/Ctrl+Enter), Clear, Clean/Buggy example, Share link (קידוד ב-hash של URL), Save to library.
-פלט: באנר סטטוס, מד עגול 0-41 (readiness), פס התפלגות חומרה, כרטיסי ממצאים עם "קפוץ לשורה".
+פלט: באנר סטטוס, מד מוכנות 0–100 (100 פחות 20 לשגיאה, 8 לאזהרה, 2 ל-info), פס התפלגות חומרה, כרטיסי ממצאים עם "קפוץ לשורה".
 **עוגן רגרסיה:** דוגמה בעייתית → **בדיוק 14 ממצאים** (7 error / 3 warning / 4 **info** — שם החומרה במנוע הוא `info`, לא "note"). דוגמה נקייה → 0.
-**אכיפה אוטומטית:** `node tests/regression.mjs` (zero-dep, 2026-07-18) — מריץ את `runAllChecks` האמיתי ב-vm sandbox ובודק: 41 rule IDs, עוגן 14 (7/3/4), clean=0 errors, DOCTYPE בכל דף (שומר קורפציה), אפס ספירות ישנות (29/36/38), אפס טענות bilingual.
+**אכיפה אוטומטית:** `node tests/regression.mjs` (zero-dep, 2026-07-18) — מריץ את `runAllChecks` האמיתי ב-vm sandbox ובודק: 44 rule IDs, עוגן 14 (7/3/4), clean=0 errors, S2 יורה על תג גרסה כפול, DOCTYPE בכל דף (שומר קורפציה), אפס ספירות ישנות (29/36/38/41), אפס טענות bilingual, וכרטיסי הקטגוריות ב-docs תואמים לספירת המנוע (S/R/A/T).
 
 ### 3.2 Tester
 **לא backtester אמיתי.** סימולציית בקטסט מקורבת: מקור נתונים (DEMO:MIXED/BULL/BEAR/RANGE/WILD או CSV), אופק, seed. פלט: כרטיסי סטטיסטיקה (Net/PF/Win%/Max DD), Equity + Buy&Hold מסונכרנים, טבלת עסקאות עם זברה, כותרת דביקה, צ'יפי Long↗/Short↘.
@@ -61,25 +61,26 @@
 - **ניווט מופעים** (`#paNav`) — צ'יפ `‹ 3/12 ›` + חיצים לקפיצה בין מופעי הדפוס על הגרף.
 - **חיצי ↑↓** בטבלאות (אקטיבציה Enter/Space דרך delegate גלובלי — **לא להוסיף handler מקומי**, גורם double-click).
 
-### 3.5 Coverage
-שקיפות: כל 41 הכללים ככרטיסים + רשימת "מה לא מכוסה".
+### 3.5 Performance (Edge Assessment)
+מחשבון שפיות: קלטים trades / win rate / avg win / avg loss → R ratio, breakeven (‎100/(1+R)‎), מרווח מעל breakeven, expectancy, ופסק-דין. מתמלא אוטומטית מהריצה האחרונה בטסטר. Red Flags מוצלבים מול הוולידטור (ממצאי repaint), ו-Monte Carlo של 300 ערבובי סדר-עסקאות ל-drawdown (דורש 10+ עסקאות, לא seeded).
+> טאב **Coverage** שתואר כאן בעבר לא קיים באפליקציה. ה-CSS שלו (`.rule-card`, `.coverage-intro` וכו') נותר יתום; קטלוג הכללים המלא חי ב-`docs.html#checks`.
 
 ### 3.6 Library
 שמירה/טעינה/מחיקה מקומית (localStorage). השוואת גרסאות עם LCS diff עצמאי (ירוק=נוסף, אדום=הוסר).
 
 ---
 
-## 4. מנוע הבדיקה — 41 כללים
+## 4. מנוע הבדיקה — 44 כללים
 
 **טכניקה:** `maskLine()` ממסך strings/comments, `findCalls()` מחלץ קריאות פונקציה עם ספירת סוגריים מאוזנת. עובד על **טקסט + regex ממוקדים**, לא AST מלא. פונקציות מנוע (אל תיגע): `runAllChecks`, `maskLine`, `findCalls`, `paScan`, `stRun`.
 
-**41 כללים** בארבע קטגוריות:
-- **S0–S23** (24 תחביר): גרסה, נקודת כניסה, `bool=na`, חלוקת int, `[]` על UDT, פרמטרים שהוסרו ב-v6, `ta.*` stateful מקונן, `strategy.*` ב-`indicator()`, ועוד.
+**44 כללים** בארבע קטגוריות:
+- **S0–S26** (27 תחביר): גרסה, נקודת כניסה, `bool=na`, חלוקת int, `[]` על UDT, פרמטרים שהוסרו ב-v6, `ta.*` stateful מקונן, `strategy.*` ב-`indicator()`, ועוד.
 - **R1–R8** (8 repaint): `lookahead_on` בלי offset, חוסר `barstate.isconfirmed`, עיכוב pivot, `calc_on_every_tick`, טיקר סינתטי + `strategy.entry`, ועוד.
 - **A1–A6** (6 alerts): placeholder `{{ }}` ב-`alert()`, חוסר `freq_once_per_bar_close`, JSON webhook.
 - **T1–T3** (3 strategy realism): חוסר עמלה/slippage/מרווח מפורש.
 
-> ⚠️ **המספר גדל מ-29→38→41** לאורך הפרויקט (המשתמש החליף קבצים מ-Claude Design תוך כדי). **41 הוא הנכון כרגע** (אומת מול המנוע החי). כל אזכור של 38/36/29 באתר = באג-שאריות.
+> ⚠️ **המספר גדל מ-29→38→41** לאורך הפרויקט (המשתמש החליף קבצים מ-Claude Design תוך כדי). **44 הוא הנכון כרגע** (אומת מול המנוע החי 2026-11-11; המסלול המלא: 29→38→41→44). כל אזכור של 41/38/36/29 באתר = באג-שאריות.
 
 ---
 
@@ -154,18 +155,18 @@ c83d63e Typography: unify mixed-script headings (--font-serif-he)
 - ✅ עברית גלויה: 0 בכל הדפים.
 - ✅ קונסול: נקי.
 - ✅ doctype/קורפציה: תקין בכל הקבצים.
-- ✅ 41 כללים עקבי בכל האתר.
+- ✅ 44 כללים עקבי בכל האתר.
 
 ---
 
 ## 10. לקחים קריטיים (למי שממשיך)
 
-1. **‏41 כללים, לא 38.** תמיד אמת מול המנוע החי (`grep` על rule IDs ב-index.html) — המשתמש מחליף קבצים מ-Claude Design בלי הודעה.
+1. **‏44 כללים, לא 41/38.** תמיד אמת מול המנוע החי (`grep` על rule IDs ב-index.html) — המשתמש מחליף קבצים מ-Claude Design בלי הודעה.
 2. **⚠️ קורפציה:** `pricing.html` הושחת פעם (כל `<`→`m`) — כנראה כתיבת hook מקבילה בזמן PowerShell `WriteAllText`. **לקבצי HTML: השתמש בכלי Edit, לא PowerShell WriteAllText.** תמיד אמת `<!DOCTYPE` אחרי כתיבה.
 3. **‏delegate גלובלי** ל-`tr[role="button"]` (Enter/Space) קיים ב-index — אל תוסיף handler מקומי לאקטיבציה.
 4. **`serve` בלי `-s`** — ה-flag מסתיר 404 (fallback), הסתיר את animations.jsx החסר.
 5. **חלונית ה-preview לא יציבה** — screenshot/navigate נתקעים; אמת דרך JS/סטטי כשצריך.
-6. **ביקור ראשון** (בלי פרופיל ב-localStorage) מפנה מ-index ל-home.
+6. **ביקור ראשון** (בלי פרופיל ב-localStorage) מציג את ה-splash בתוך `index.html`. אין הפניה ל-home — `index.html` לא מפנה ל-`home.html` בשום מקום; ההפניה היחידה היא Sign out → `login.html`.
 
 ---
 
@@ -181,9 +182,18 @@ c83d63e Typography: unify mixed-script headings (--font-serif-he)
 - **⚠️ תגלית: §3.5 Coverage מיושן** — טאב Coverage לא קיים באפליקציה החיה (0 rule-cards, אין כפתור More); יש טאב **Performance** לא-מתועד. טאבים בפועל: Check/Tester/Chart/Performance/Patterns/Library. CSS של coverage נותר יתום. קטלוג הכללים המלא חי ב-docs.html#checks.
 - **Push עדיין חסום** — אין remote מוגדר (אבד במעבר מ-OneDrive); `git remote add` נחסם ע"י ה-permission classifier. להריץ ידנית: `git remote add origin https://github.com/origlisko-dot/preflight-pine.git && git push -u origin main`. זהירות: remote נדחף לאחרונה 2026-07-01 — לפני כל הקומיטים המקומיים.
 
+## 11b. סבב 2026-11-11 — קריאה מלאה של הקוד + 4 תיקונים
+
+- **S2 תוקן** — הכלל חיפש `//@version` ב-`maskedFull`, שבו הערות כבר ממוסכות, ולכן לא ירה אף פעם (43 כללים פעילים בפועל, לא 44). עכשיו סופר שורות גולמיות שמתחילות בתג. עוגן 14 לא השתנה.
+- **docs.html** — כרטיס Syntax הציג 24 (שארית מספירת 41); תוקן ל-27 (S0–S26).
+- **pricing.html** — "Bilingual EN/HE" ברשימת Free הוחלף ב-"Shareable check links" (המוצר אנגלית-בלבד).
+- **regression.mjs** — שלוש בדיקות חדשות שנכשלו לפני התיקונים: S2 יורה (ולא יורה על תג בתוך מחרוזת), כרטיסי docs מול ספירת המנוע, ו-"Bilingual EN/HE".
+- **המסמך הזה** — §2 (מספרי שורות), §3 (topbar, 6 טאבים, Performance במקום Coverage), §4 (44), §10 (אין הפניה ל-home).
+- **חשדות פתוחים מקריאת הקוד, לא אומתו בהרצה:** memo של קריאות בפרשן מתעלם מאיטרציות לולאה (~4259); כללי `strategy.exit` לא נמחקים בסגירת פוזיציה; S20/S24 כפולים על `== na`; חותמות זמן של נתוני הדמו נגזרות מ-`Date.now()`; `buildReportText` ו-`fmtDate` מפיקים עברית; React/ReactDOM/Babel נטענים מ-unpkg בכל כניסה עבור פאנל Tweaks שלא מוצג.
+
 ## 12. הצעדים הבאים האפשריים
 
 - דחיפה ל-GitHub/Railway (דורש אישור מפורש).
 - ליטוש ויזואלי נקודתי לפי מה שנראה בחלונית.
-- אסטרטגיית 🟠: backtester אמיתי? חשבונות/תשלומים ל-Pro? הרחבת מנוע מעבר ל-41.
+- אסטרטגיית 🟠: backtester אמיתי? חשבונות/תשלומים ל-Pro? הרחבת מנוע מעבר ל-44.
 - og:image (כרגע cards בלי תמונה — summary בלבד).

@@ -10,6 +10,8 @@
  *   3. No stale rule counts (29/36/38/41 "checks") anywhere on the site.
  *   4. Every HTML page starts with <!DOCTYPE html> (corruption guard).
  *   5. No leftover bilingual marketing claims (product is English-only).
+ *   6. docs.html category cards (S/R/A/T) show the engine's real per-family counts.
+ *   7. S2 actually fires on a duplicate //@version tag (and not on one in a string).
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -108,6 +110,14 @@ try {
   const cleanErrors = clean.filter((i) => i.severity === 'error').length;
   if (cleanErrors === 0) ok(`clean sample: 0 errors (${clean.length} total findings)`);
   else fail(`clean sample produced ${cleanErrors} errors`);
+
+  // S2: a second //@version line is a comment, so the rule must look at the raw
+  // lines — comment-masked text never contains the tag.
+  const hasS2 = (src) => sandbox.runAllChecks(src).some((i) => i.ruleId === 'S2');
+  if (hasS2('//@version=6\n//@version=5\nindicator("Dup", overlay = true)\nplot(close)\n')) ok('S2 fires on a duplicate //@version tag');
+  else fail('S2 did not fire on a script with two //@version tags');
+  if (!hasS2('//@version=6\nindicator("Str", overlay = true)\nlabelText = "//@version=5"\nplot(close)\n')) ok('S2 ignores //@version inside a string literal');
+  else fail('S2 fired on //@version inside a string literal');
 } catch (e) {
   fail('engine execution failed: ' + e.message);
 }
@@ -124,10 +134,21 @@ for (const f of htmlFiles) {
   if (!/^\s*<!doctype html/i.test(text)) fail(`${f}: missing <!DOCTYPE html> at top (corruption?)`);
 
   /* ---------- 5. Bilingual marketing claims ---------- */
-  const bilingual = text.match(/fully bilingual|languages, RTL|bilingual UI/gi);
+  const bilingual = text.match(/fully bilingual|languages, RTL|bilingual UI|bilingual EN\/HE/gi);
   if (bilingual) fail(`${f}: leftover bilingual claim: ${bilingual.join(', ')}`);
 }
 if (failures.length === 0) ok(`${htmlFiles.length} pages: no stale counts, valid DOCTYPE, no bilingual claims`);
+
+/* ---------- 6. Docs category cards match the engine ---------- */
+console.log('[4] Docs category counts vs engine');
+const docsHtml = readFileSync(join(SITE, 'docs.html'), 'utf8');
+for (const family of ['S', 'R', 'A', 'T']) {
+  const engineCount = [...ruleIds].filter((id) => id[0] === family).length;
+  const card = docsHtml.match(new RegExp(`<h4>${family} — [^<]*</h4>\\s*<div class="big">(\\d+)</div>`));
+  if (!card) fail(`docs.html: category card for ${family} not found`);
+  else if (Number(card[1]) === engineCount) ok(`docs card ${family}: ${card[1]}`);
+  else fail(`docs.html: card ${family} shows ${card[1]}, engine defines ${engineCount}`);
+}
 
 /* ---------- summary ---------- */
 console.log('');

@@ -1495,7 +1495,8 @@ function runAllChecks(code){
         '//@version=6');
     }
   }
-  const versionMatches = maskedFull.match(/\/\/@version\s*=\s*\d+/g) || [];
+  /* raw lines, not maskedFull: the tag is a comment, so masking blanks it out */
+  const versionMatches = rawLines.filter(l => /^\s*\/\/\s*@version\s*=\s*\d+/.test(l));
   if (versionMatches.length > 1){
     add(1, 'warning', 'syntax', 'S2', L('נמצא יותר מתג //@version אחד', 'More than one //@version tag found'), L('ודא שיש תג גרסה יחיד, בשורה הראשונה בלבד.', 'Keep a single version tag, on the first line only.'));
   }
