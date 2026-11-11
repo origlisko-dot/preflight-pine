@@ -37,9 +37,9 @@
 
 ---
 
-## 3. האפליקציה (`index.html`) — 6 הטאבים
+## 3. האפליקציה (`index.html`) — 7 הטאבים
 
-ניווט: **topbar דביק** עם שישה טאבים בשורה אחת: Check / Tester / Chart / Performance / Patterns / Library (מחלקות ה-CSS עדיין נקראות `.dock-*` — שם היסטורי; הדוק הצף ותפריט "More" הוסרו). מסך פתיחה (splash) עם "כניסה מהירה" או "הגדרת פרופיל" (נשמר ב-localStorage בלבד, לא חשבון בענן).
+ניווט: **topbar דביק** עם שבעה טאבים בשורה אחת: Check / Tester / Chart / Performance / Reality / Patterns / Library (מחלקות ה-CSS עדיין נקראות `.dock-*` — שם היסטורי; הדוק הצף ותפריט "More" הוסרו). מסך פתיחה (splash) עם "כניסה מהירה" או "הגדרת פרופיל" (נשמר ב-localStorage בלבד, לא חשבון בענן).
 
 ### 3.1 Check (Validator)
 עורך קוד עם **הדגשת תחביר אמיתית** (טוקנייזר עצמי — מילות מפתח בזהב, strings בענבר, מספרים, namespaces). כפתורים: Run check (⌘/Ctrl+Enter), Clear, Clean/Buggy example, Share link (קידוד ב-hash של URL), Save to library.
@@ -67,6 +67,17 @@
 
 ### 3.6 Library
 שמירה/טעינה/מחיקה מקומית (localStorage). השוואת גרסאות עם LCS diff עצמאי (ירוק=נוסף, אדום=הוסר).
+
+### 3.7 Reality (Reality Gap, נוסף 2026-11-11)
+המשתמש מעלה שני קבצים שייצא מ-TradingView — **יומן התראות (CSV)** ו-**רשימת עסקאות (CSV)** — ומקבל דוח: אילו סיגנלים מהבקטסט נורו בלייב ואילו לא. הכול רץ בדפדפן, שום קובץ לא נשלח.
+- **משבצת (slot)** = חותמת זמן אחת בבקטסט. **ghost** = משבצת בלי התראה. **phantom** = התראה בלי משבצת. **duplicate** = יותר התראות משורות במשבצת.
+- המדד המרכזי: **Ghost P&L** — הרווח שהבקטסט מציג מעסקאות שלא נורו בלייב.
+- אם יש סקריפט בעורך, הדוח מריץ `runAllChecks` ומציג את כללי R1/R2/R4/R5/R6/R7 (לפער) ו-A2/A4 (לכפילויות) עם קפיצה לשורה.
+- **הקוד לא ב-`index.html`**: מודולי ES תחת `site/gap/` — `csv.js`, `parse-trades.js`, `parse-alerts.js`, `match.js`, `report.js` (טהורים, נבדקים ב-Node) ו-`ui.js` (היחיד שנוגע ב-DOM). ב-`index.html` יש רק markup ו-CSS.
+- **בדיקות:** `node --test tests/gap.test.mjs` (24 בדיקות, קובצי דוגמה ב-`tests/fixtures/gap/`).
+- **לא מאומת:** מבנה קובצי הייצוא האמיתיים. שמות העמודות נשענים על טבלאות כינויים (`TRADE_ALIASES`, `ALERT_ALIASES`) עם מיפוי ידני כגיבוי. זוג הקבצים האמיתי הראשון צריך להפוך לקובץ דוגמה.
+- **החלטות פתוחות:** ספי פסק הדין (`THRESHOLDS` ב-`report.js`), וכתובת רשימת ההמתנה (`GAP_WAITLIST_URL` ב-`ui.js`, ריק = השורה מוסתרת).
+- מסמכים: `docs/superpowers/specs/2026-11-11-reality-gap-report-design.md`, `docs/superpowers/plans/2026-11-11-reality-gap-report.md`.
 
 ---
 

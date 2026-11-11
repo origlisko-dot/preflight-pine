@@ -5,7 +5,8 @@ handoff (source design bundle lives in `../project/`). It's a self-contained
 static site — no backend, no build step.
 
 ## Pages
-- `index.html` — the app (Check / Tester / Chart / Performance / Patterns / Library)
+- `index.html` — the app (Check / Tester / Chart / Performance / Reality / Patterns / Library)
+- `gap/*.js` — ES modules for the Reality tab (live alerts vs backtest trades); tested with `node --test ../tests/gap.test.mjs`
 - `home.html` — marketing landing
 - `login.html` · `pricing.html` · `docs.html` · `demo.html` — surrounding site
 - `tweaks-panel.jsx` — optional CDN-React tweaks panel (app works without it)
