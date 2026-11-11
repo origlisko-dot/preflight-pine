@@ -112,11 +112,13 @@ slot (so a reversal is one slot with two rows).
    editable. With fewer than 2 slots there is nothing to infer and the user must choose.
    Tolerance = one bar on either side of the slot time, minimum 60 s.
 4. **Detect time offset.** Try offsets from −12 h to +14 h in 30-minute steps applied to
-   slot times; keep the one with the most matched slots. Neighbouring offsets usually tie
-   on count (tolerance is a whole bar), so ties are broken by the smallest total delay
-   between slots and their alerts. Do not guess, and ask the user to choose, when the best
-   offset matches fewer than 3 slots, or when an offset farther than one tolerance from
-   the best matches at least as many slots.
+   slot times; keep the one with the most **tight** matches — slots whose first alert is
+   within a few minutes (one twentieth of a bar, clamped to 60–300 s). A whole-bar
+   tolerance cannot tell offsets apart: on a strategy that trades every few bars, an
+   offset hours away still lands every alert within one bar of some slot. Ties are broken
+   by the smallest total delay. Do not guess, and ask the user to choose, when the best
+   offset has fewer than 3 tight matches, or when an offset farther than one tolerance
+   from the best has at least as many.
 5. **Window.** Compare only inside `[earliest selected alert, latest alert in the whole
    log]`. Slots outside are counted separately as "outside live window" and excluded from
    every metric.

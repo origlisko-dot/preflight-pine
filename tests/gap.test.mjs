@@ -9,6 +9,7 @@ import { parseCsv, resolveColumns, parseTime, parseNumber } from '../site/gap/cs
 import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
+import { buildReport, selectCauses, summaryText } from '../site/gap/report.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
 
@@ -170,4 +171,70 @@ test('matchSlots: entriesOnly drops exit slots and ignores their alerts', () => 
   assert.equal(count(m.status, 'ghost'), 1);
   assert.equal(m.ignored, 5);
   assert.equal(m.phantoms.length, 1);
+});
+
+/* ---------- report.js ---------- */
+
+const sampleReport = () => {
+  const s = sample();
+  return buildReport(s.slots, s.trades, s.alerts, matchSlots(s.slots, s.alerts, opts(s)), 10800);
+};
+
+test('buildReport: sample numbers', () => {
+  const r = sampleReport();
+  assert.equal(r.matched, 10);
+  assert.equal(r.ghost, 2);
+  assert.equal(r.phantom, 1);
+  assert.equal(r.duplicates, 1);
+  assert.equal(r.outsideWindow, 0);
+  assert.ok(Math.abs(r.matchRate - 10 / 13) < 1e-9);
+  assert.equal(r.ghostPnl, 200);
+  assert.ok(Math.abs(r.ghostPnlShare - 200 / 480) < 1e-9);
+  assert.equal(r.ghostExits, 1);
+  assert.equal(r.medianDelaySec, 2);
+  assert.equal(r.verdict, 'severe');
+  assert.equal(r.rows.length, 13);
+  assert.equal(r.rows.filter((x) => x.status === 'duplicate').length, 1);
+  assert.equal(r.rows.filter((x) => x.kind === 'alert').length, 1);
+  assert.deepEqual(r.rows[0], { t: parseTime('2026-10-05 07:00'), kind: 'entry', tradeNos: [1], status: 'matched', alerts: 1, delaySec: 2 });
+});
+
+test('buildReport: verdict ladder', () => {
+  const slot = (t) => ({ t, rows: 1, kinds: ['entry'], tradeNos: [1] });
+  const mk = (n, ghosts) => {
+    const slots = Array.from({ length: n }, (_, i) => slot(i * 3600));
+    const status = slots.map((_, i) => (i < ghosts ? 'ghost' : 'matched'));
+    const alerts = slots.map((s) => ({ t: s.t + 1 }));
+    const slotAlerts = slots.map((_, i) => (i < ghosts ? [] : [i]));
+    return buildReport(slots, [], alerts, { status, slotAlerts, phantoms: [], duplicates: 0, ignored: 0 }, 0).verdict;
+  };
+  assert.equal(mk(9, 0), 'insufficient');
+  assert.equal(mk(20, 0), 'clean');
+  assert.equal(mk(20, 1), 'minor');        // 19/20 = 0.95
+  assert.equal(mk(20, 4), 'significant');  // 16/20 = 0.80
+  assert.equal(mk(20, 5), 'severe');       // 15/20 = 0.75
+});
+
+test('buildReport: no P&L column and non-positive net', () => {
+  const slots = [{ t: 0, rows: 1, kinds: ['entry'], tradeNos: [1] }];
+  const m = { status: ['ghost'], slotAlerts: [[]], phantoms: [], duplicates: 0, ignored: 0 };
+  assert.equal(buildReport(slots, [{ no: 1, entrySlot: 0, exitSlot: null, pnl: null }], [], m, 0).ghostPnl, null);
+  const r = buildReport(slots, [{ no: 1, entrySlot: 0, exitSlot: null, pnl: -50 }], [], m, 0);
+  assert.equal(r.ghostPnl, -50);
+  assert.equal(r.ghostPnlShare, null);
+});
+
+test('selectCauses: picks rule families by observation', () => {
+  const f = [{ ruleId: 'R1' }, { ruleId: 'A4' }, { ruleId: 'S7' }, { ruleId: 'R3' }];
+  assert.deepEqual(selectCauses({ ghost: 1, phantom: 0, duplicates: 0 }, f), { repaint: [{ ruleId: 'R1' }], alerts: [] });
+  assert.deepEqual(selectCauses({ ghost: 0, phantom: 0, duplicates: 2 }, f), { repaint: [], alerts: [{ ruleId: 'A4' }] });
+  assert.deepEqual(selectCauses({ ghost: 0, phantom: 0, duplicates: 0 }, f), { repaint: [], alerts: [] });
+});
+
+test('summaryText: headline and key numbers', () => {
+  const s = sample();
+  const txt = summaryText(sampleReport(), { alertNames: ['Trend Rider'], barSec: 3600, offsetSec: 10800, windowStart: s.windowStart, windowEnd: s.windowEnd });
+  assert.equal(txt.split('\n')[0], 'PineCheck Reality Gap — Severe gap');
+  assert.ok(txt.includes('76.9%'));
+  assert.ok(txt.includes('Trend Rider'));
 });
