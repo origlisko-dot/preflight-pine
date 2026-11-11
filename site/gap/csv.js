@@ -64,13 +64,17 @@ const norm = (s) => String(s).toLowerCase().trim().replace(/\s+/g, ' ');
 /**
  * Map logical fields to column indexes. A header matches an alias when it
  * equals it or starts with it plus a space ("Price USDT" matches "price").
+ * Aliases are tried in order, so list the most specific first: with
+ * ['time', 'date'], "Time triggering" wins over an earlier "Date created".
  */
 export function resolveColumns(headers, aliases, required, overrides = {}) {
   const normed = headers.map(norm);
   const map = {};
   for (const [field, names] of Object.entries(aliases)) {
-    const idx = normed.findIndex((h) => names.some((a) => h === a || h.startsWith(a + ' ')));
-    if (idx !== -1) map[field] = idx;
+    for (const a of names) {
+      const idx = normed.findIndex((h) => h === a || h.startsWith(a + ' '));
+      if (idx !== -1) { map[field] = idx; break; }
+    }
   }
   for (const [field, idx] of Object.entries(overrides)) {
     if (Number.isInteger(idx) && idx >= 0 && idx < headers.length) map[field] = idx;
