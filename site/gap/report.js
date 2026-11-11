@@ -127,6 +127,7 @@ export function buildReport(slots, trades, alerts, match, offsetSec) {
     duplicates: match.duplicates,
     outsideWindow,
     ignored: match.ignored,
+    alertsOutside: match.alertsOutside ?? 0,
     matchRate, ghostPnl, ghostPnlShare, ghostExits,
     medianDelaySec: median(delays),
     verdict: verdictOf(matched, ghost, phantom, matchRate),

@@ -50,7 +50,7 @@ function selectedAlerts() {
 
 function getMatchInputs() {
   const alerts = selectedAlerts();
-  if (!state.slots || !state.alertsAll || !alerts.length) return null;
+  if (!state.slots || !state.slots.length || !state.alertsAll || !alerts.length) return null;
   if (!state.barSec || state.offsetSec === null) return null;
   return {
     slots: state.slots, trades: state.trades, alerts,
@@ -107,6 +107,11 @@ function applyFile(key) {
     for (const field of r.missing) if (!f.mapFields.includes(field)) f.mapFields.push(field);
     clearParsed(key);
     setStatus(key, 'Columns not recognised. Map them below.', false);
+  } else if (!(key === 'alerts' ? r.alerts : r.slots).length) {
+    /* Parsed, but nothing usable: say so instead of offering Compare on an empty set. */
+    clearParsed(key);
+    $(f.ids.err).textContent = 'No readable rows in this file: every row has an unreadable date or type.';
+    setStatus(key, 'Drop a file here or click to browse', false);
   } else {
     const skipped = r.skipped;
     const read = f.csv.rows.length - skipped;
@@ -242,8 +247,10 @@ function reportHtml(report) {
     + '</div>';
 
   const notes = [];
-  if (report.outsideWindow) notes.push(report.outsideWindow + ' backtest signals fall outside the live window and were not compared.');
-  if (report.ignored) notes.push(report.ignored + ' exit alerts ignored (entries-only mode).');
+  const fall = (n, noun) => n + ' ' + noun + (n === 1 ? ' falls' : 's fall');
+  if (report.outsideWindow) notes.push(fall(report.outsideWindow, 'backtest signal') + ' outside the live window and ' + (report.outsideWindow === 1 ? 'was' : 'were') + ' not compared.');
+  if (report.ignored) notes.push(report.ignored + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
+  if (report.alertsOutside) notes.push(fall(report.alertsOutside, 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
   if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
 
   html += causesHtml(report);
@@ -271,21 +278,24 @@ function compare() {
     windowStart: inp.windowStart, windowEnd: inp.windowEnd, entriesOnly: inp.entriesOnly,
   });
   const report = buildReport(inp.slots, inp.trades, inp.alerts, match, inp.offsetSec);
-  const out = $('gapOut');
-  out.hidden = false;
 
+  /* Build the markup first and only then reveal it, so a failure here can
+     never leave an older report on screen. */
+  let html;
   if (report.matched + report.ghost === 0) {
     const day = (t) => fmtUtc(t).slice(0, 16);
     lastReport = null;
-    out.innerHTML = '<div class="verdict-box">These two files do not overlap in time. Alerts: '
+    html = '<div class="verdict-box">These two files do not overlap in time. Alerts: '
       + day(inp.alerts[0].t) + ' – ' + day(inp.alerts[inp.alerts.length - 1].t) + ' UTC. Backtest: '
       + day(inp.slots[0].t - inp.offsetSec) + ' – ' + day(inp.slots[inp.slots.length - 1].t - inp.offsetSec) + ' UTC.</div>';
-    return;
+  } else {
+    lastReport = report;
+    lastMeta = { alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd };
+    html = reportHtml(report);
   }
-
-  lastReport = report;
-  lastMeta = { alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd };
-  out.innerHTML = reportHtml(report);
+  const out = $('gapOut');
+  out.innerHTML = html;
+  out.hidden = false;
 }
 
 function onOutClick(e) {

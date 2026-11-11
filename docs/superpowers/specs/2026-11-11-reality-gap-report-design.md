@@ -120,8 +120,17 @@ slot (so a reversal is one slot with two rows).
    offset has fewer than 3 tight matches, or when an offset farther than one tolerance
    from the best has at least as many.
 5. **Window.** Compare only inside `[earliest selected alert, latest alert in the whole
-   log]`. Slots outside are counted separately as "outside live window" and excluded from
-   every metric.
+   log]`. The window opens at the slot the earliest alert belongs to, not a bar earlier:
+   the slot before it was never logged in a truncated export and must not become a ghost.
+   Slots outside are counted separately as "outside live window" and excluded from every
+   metric. Symmetrically, alerts from before or after the backtest's own date range
+   (limited chart history, an older export) are counted as "outside backtest range" and
+   are not phantoms.
+
+   Amended 2026-11-12 after the whole-branch review, together with: date-only cells are
+   read as midnight (daily charts); P&L parsing handles `-$40`, `(40)` and decimal commas;
+   percent columns never stand in for the amount column; a file with no readable row is
+   an error, not an empty comparison.
 6. **Match.** Each alert attaches to the nearest slot within tolerance; otherwise it is a
    phantom. Then per slot:
    - 0 alerts → **ghost**

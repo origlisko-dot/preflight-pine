@@ -72,7 +72,8 @@ export function resolveColumns(headers, aliases, required, overrides = {}) {
   const map = {};
   for (const [field, names] of Object.entries(aliases)) {
     for (const a of names) {
-      const idx = normed.findIndex((h) => h === a || h.startsWith(a + ' '));
+      /* percent columns ("Profit %") never stand in for the amount column */
+      const idx = normed.findIndex((h) => !h.includes('%') && (h === a || h.startsWith(a + ' ')));
       if (idx !== -1) { map[field] = idx; break; }
     }
   }
@@ -82,16 +83,17 @@ export function resolveColumns(headers, aliases, required, overrides = {}) {
   return { map, missing: required.filter((f) => !(f in map)) };
 }
 
-const TIME_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/;
+const TIME_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /**
  * Epoch seconds, or NaN. A value with no zone keeps its wall clock (read as
- * UTC); a value with Z or a numeric offset is converted to UTC.
+ * UTC); a value with Z or a numeric offset is converted to UTC. A date with
+ * no time (daily charts) is midnight.
  */
 export function parseTime(s) {
   const m = TIME_RE.exec(String(s ?? '').trim());
   if (!m) return NaN;
-  const [y, mo, d, h, mi, se] = [m[1], m[2], m[3], m[4], m[5], m[6] || 0].map(Number);
+  const [y, mo, d, h, mi, se] = [m[1], m[2], m[3], m[4] || 0, m[5] || 0, m[6] || 0].map(Number);
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 59) return NaN;
   let t = Date.UTC(y, mo - 1, d, h, mi, se) / 1000;
   const zone = m[7];
@@ -103,8 +105,29 @@ export function parseTime(s) {
   return t;
 }
 
-/** "−1,234.50 USDT" → -1234.5. NaN when nothing numeric remains. */
+/**
+ * "−1,234.50 USDT" → -1234.5. NaN when nothing numeric remains.
+ * Negative when a minus sits anywhere before the digits ("-$40") or the
+ * value is in parentheses. With both "." and "," present the later one is
+ * the decimal separator; a lone "," is a thousands separator only in the
+ * 1,234 / 1,234,567 shape, otherwise a decimal comma.
+ */
 export function parseNumber(s) {
-  const m = String(s ?? '').replace(/−/g, '-').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
-  return m ? Number(m[0]) : NaN;
+  const str = String(s ?? '').replace(/−/g, '-').trim();
+  const m = str.match(/\d[\d.,]*/);
+  if (!m) return NaN;
+  const negative = /^\(.*\)$/.test(str) || str.slice(0, m.index).includes('-');
+  let num = m[0].replace(/[.,]+$/, '');
+  const lastDot = num.lastIndexOf('.');
+  const lastComma = num.lastIndexOf(',');
+  if (lastDot !== -1 && lastComma !== -1) {
+    const dec = lastDot > lastComma ? '.' : ',';
+    num = num.split(dec === '.' ? ',' : '.').join('').replace(dec, '.');
+  } else if (lastComma !== -1) {
+    num = /^\d{1,3}(,\d{3})+$/.test(num) ? num.replace(/,/g, '') : num.replace(',', '.');
+  } else if (num.indexOf('.') !== lastDot) {
+    num = num.replace(/\./g, '');
+  }
+  const value = Number(num);
+  return Number.isNaN(value) ? NaN : negative ? -value : value;
 }

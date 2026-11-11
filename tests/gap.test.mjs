@@ -160,7 +160,8 @@ test('matchSlots: files that do not overlap leave every slot outside', () => {
   const later = [{ t: parseTime('2026-11-01 00:00:00') }, { t: parseTime('2026-11-02 00:00:00') }];
   const m = matchSlots(s.slots, later, opts(s, { windowStart: later[0].t, windowEnd: later[1].t }));
   assert.equal(count(m.status, 'outside'), 12);
-  assert.equal(m.phantoms.length, 2);
+  assert.equal(m.phantoms.length, 0);
+  assert.equal(m.alertsOutside, 2);
 });
 
 test('matchSlots: entriesOnly drops exit slots and ignores their alerts', () => {
@@ -237,4 +238,51 @@ test('summaryText: headline and key numbers', () => {
   assert.equal(txt.split('\n')[0], 'PineCheck Reality Gap — Severe gap');
   assert.ok(txt.includes('76.9%'));
   assert.ok(txt.includes('Trend Rider'));
+});
+
+/* ---------- fixes from the whole-branch review ---------- */
+
+const hourly = (n, from = 0) => Array.from({ length: n }, (_, i) => ({ t: (from + i) * 3600, rows: 1, kinds: ['entry'], tradeNos: [i + 1] }));
+const plain = (alerts, extra = {}) => ({ offsetSec: 0, tolSec: 3600, windowStart: alerts[0].t, windowEnd: alerts.at(-1).t, entriesOnly: false, ...extra });
+
+test('parseNumber: sign and decimal-separator variants', () => {
+  assert.equal(parseNumber('-$40.00'), -40);
+  assert.equal(parseNumber('(40)'), -40);
+  assert.equal(parseNumber('− 1,234.50'), -1234.5);
+  assert.equal(parseNumber('120,50'), 120.5);
+  assert.equal(parseNumber('1.234,50'), 1234.5);
+  assert.equal(parseNumber('1,234'), 1234);
+  assert.equal(parseNumber('1,234,567.8'), 1234567.8);
+});
+
+test('parseTime: a date-only cell is midnight', () => {
+  assert.equal(parseTime('2026-10-05'), 1791158400);
+});
+
+test('resolveColumns: a percent column never matches', () => {
+  assert.deepEqual(resolveColumns(['Profit %', 'Profit USD'], { pnl: ['profit'] }, []).map, { pnl: 1 });
+});
+
+test('matchSlots: a truncated log with zero-delay alerts leaves no false ghost', () => {
+  const slots = hourly(14);
+  const alerts = slots.slice(3).map((s) => ({ t: s.t }));
+  const m = matchSlots(slots, alerts, plain(alerts));
+  assert.deepEqual(m.status.slice(0, 3), ['outside', 'outside', 'outside']);
+  assert.equal(count(m.status, 'ghost'), 0);
+  assert.equal(count(m.status, 'matched'), 11);
+});
+
+test('matchSlots: alerts outside the backtest date range are not phantoms', () => {
+  const slots = hourly(5, 100);
+  const alerts = [{ t: 10 * 3600 }, { t: 50 * 3600 }, ...slots.map((s) => ({ t: s.t + 2 })), { t: 200 * 3600 }];
+  const m = matchSlots(slots, alerts, plain(alerts));
+  assert.equal(m.phantoms.length, 0);
+  assert.equal(m.alertsOutside, 3);
+  assert.equal(count(m.status, 'matched'), 5);
+});
+
+test('buildReport: carries alertsOutside through', () => {
+  const slots = hourly(1);
+  const m = { status: ['matched'], slotAlerts: [[0]], phantoms: [], duplicates: 0, ignored: 0, alertsOutside: 3 };
+  assert.equal(buildReport(slots, [], [{ t: 1 }], m, 0).alertsOutside, 3);
 });

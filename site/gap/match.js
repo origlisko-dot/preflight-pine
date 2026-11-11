@@ -29,16 +29,40 @@ export function matchSlots(slots, alerts, opts) {
   const slotAlerts = slots.map(() => []);
   const inWindow = [];
 
+  /* The live window opens at the slot the earliest alert belongs to (or at
+     that alert, if it belongs to none). A fixed one-bar margin before the
+     earliest alert would pull in the slot just before it — which a truncated
+     log never recorded — and report it as a ghost. */
+  let lower = windowStart;
+  {
+    let lo = 0;
+    let hi = utc.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (utc[mid] < windowStart) lo = mid + 1; else hi = mid; }
+    let bestDist = Infinity;
+    for (const k of [lo - 1, lo]) {
+      if (k < 0 || k >= utc.length) continue;
+      const dist = Math.abs(windowStart - utc[k]);
+      if (dist < bestDist && dist <= tolSec) { bestDist = dist; lower = Math.min(windowStart, utc[k]); }
+    }
+  }
+
   for (let i = 0; i < slots.length; i++) {
-    if (utc[i] < windowStart - tolSec || utc[i] > windowEnd) { status[i] = 'outside'; continue; }
+    if (utc[i] < lower || utc[i] > windowEnd) { status[i] = 'outside'; continue; }
     status[i] = entriesOnly && !slots[i].kinds.includes('entry') ? 'dropped' : 'ghost';
     inWindow.push(i);
   }
 
+  /* Alerts from before or after the backtest's own date range say nothing
+     about it (limited chart history, an older export): not phantoms. */
+  const rangeStart = utc.length ? utc[0] - tolSec : -Infinity;
+  const rangeEnd = utc.length ? utc[utc.length - 1] + tolSec : Infinity;
+
   const phantoms = [];
   let ignored = 0;
+  let alertsOutside = 0;
   for (let a = 0; a < alerts.length; a++) {
     const t = alerts[a].t;
+    if (t < rangeStart || t > rangeEnd) { alertsOutside++; continue; }
     let lo = 0;
     let hi = inWindow.length;
     while (lo < hi) {
@@ -66,7 +90,7 @@ export function matchSlots(slots, alerts, opts) {
       duplicates += Math.max(0, n - slots[i].rows);
     }
   }
-  return { status, slotAlerts, phantoms, duplicates, ignored };
+  return { status, slotAlerts, phantoms, duplicates, ignored, alertsOutside };
 }
 
 /**
