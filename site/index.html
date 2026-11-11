@@ -718,6 +718,47 @@
   .pc-upgrade-msg{margin:0 0 18px;font-size:13px;color:var(--text-dim);line-height:1.7;}
   .pc-upgrade-row{display:flex;gap:8px;flex-wrap:wrap;}
   .pc-upgrade-row .btn{text-decoration:none;}
+
+  /* ===== Reality Gap tab (gap/ui.js) — tokens only, no entrance animations ===== */
+  #panel-reality [hidden]{display:none!important;}
+  .gap-intro{color:var(--text-dim);font-size:13px;margin:0 0 14px;}
+  .gap-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+  .gap-drop{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px dashed var(--glass-border);border-radius:var(--r-md);background:var(--glass);cursor:pointer;transition:border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);}
+  .gap-drop:hover, .gap-drop.is-over{border-color:var(--glass-border-bright);background:var(--gold-dim);}
+  .gap-drop:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+  .gap-drop b{font-size:13.5px;color:var(--text);}
+  .gap-hint{font-size:11.5px;color:var(--text-faint);font-family:var(--font-mono);}
+  .gap-status{font-size:12px;color:var(--text-dim);margin-top:6px;}
+  .gap-ok{color:var(--pass);}
+  .gap-err{font-size:12px;color:var(--error);}
+  .gap-err:empty{display:none;}
+  .gap-map{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:10px 12px;margin-bottom:12px;border:1px solid var(--glass-border);border-radius:var(--r-md);background:var(--warn-dim);}
+  .gap-map-title{flex-basis:100%;font-size:12px;color:var(--text-dim);}
+  .gap-picker{display:flex;flex-direction:column;gap:6px;border:1px solid var(--glass-border);border-radius:var(--r-md);padding:10px 12px;margin:0 0 12px;min-width:0;}
+  .gap-picker legend{font-size:12px;color:var(--text-dim);padding:0 6px;}
+  .gap-picker label, .gap-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer;overflow-wrap:anywhere;}
+  .gap-picker label span{color:var(--text-faint);font-family:var(--font-mono);font-size:11.5px;}
+  .gap-settings{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px;}
+  .gap-check{min-height:38px;}
+  .gap-note{font-size:10.5px;color:var(--text-faint);}
+  .gap-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px;}
+  .gap-card-k{font-size:11px;color:var(--text-dim);}
+  .gap-card-v{font-family:var(--font-mono);font-size:19px;color:var(--text);margin-top:4px;}
+  .gap-card-sub{font-size:11px;color:var(--text-faint);font-family:var(--font-mono);}
+  .gap-h{font-size:13px;font-weight:600;color:var(--text);margin:18px 0 8px;}
+  .gap-cause{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:9px 12px;margin-bottom:6px;border:1px solid var(--glass-border);border-radius:var(--r-sm);background:var(--glass);font-size:13px;}
+  .gap-cause-id{font-family:var(--font-mono);font-size:11.5px;color:var(--gold);}
+  .gap-cause-title{flex:1;min-width:160px;color:var(--text);}
+  .gap-list{margin:6px 0 0;padding-inline-start:18px;color:var(--text-dim);font-size:13px;line-height:1.7;}
+  .gap-filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:18px 0 8px;}
+  .gap-filters .btn[aria-pressed="true"]{border-color:var(--glass-border-bright);background:var(--gold-dim);color:var(--text);}
+  .gap-spacer{flex:1;}
+  .gap-status-matched{color:var(--pass);}
+  .gap-status-duplicate{color:var(--warn);}
+  .gap-status-ghost, .gap-status-phantom{color:var(--error);}
+  .gap-waitlist{font-size:12.5px;margin-top:10px;color:var(--text-dim);}
+  .gap-waitlist a{color:var(--gold);}
+  @media (max-width:700px){ .gap-grid{grid-template-columns:1fr;} }
 </style>
 <style id="tweakSkin">
   /* ===== Tweaks skin =====
@@ -891,6 +932,10 @@
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="3" y="12" width="3.2" height="5" rx="0.6" fill="currentColor"></rect><rect x="8.4" y="7.5" width="3.2" height="9.5" rx="0.6" fill="currentColor"></rect><rect x="13.8" y="3" width="3.2" height="14" rx="0.6" fill="currentColor"></rect></svg>
         <span class="dock-label">ביצועים</span>
       </button>
+      <button class="dock-btn" id="dockTabReality" data-tab="reality" role="tab" aria-selected="false" aria-controls="panel-reality">
+        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><polyline points="2.5,13.5 7,8.5 10.5,11.5 17.5,4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></polyline><polyline points="2.5,16.5 7,13.5 10.5,15.5 17.5,11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 2.4"></polyline></svg>
+        <span class="dock-label">Reality</span>
+      </button>
       <button class="dock-btn" id="dockTabPatterns" data-tab="patterns" role="tab" aria-selected="false" aria-controls="panel-patterns">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="2.4" y="6" width="2.6" height="5" rx="0.5" fill="currentColor"></rect><line x1="3.7" y1="4.2" x2="3.7" y2="6" stroke="currentColor" stroke-width="1"></line><line x1="3.7" y1="11" x2="3.7" y2="12.8" stroke="currentColor" stroke-width="1"></line><rect x="7.1" y="4.5" width="2.6" height="4" rx="0.5" fill="currentColor"></rect><line x1="8.4" y1="3" x2="8.4" y2="4.5" stroke="currentColor" stroke-width="1"></line><line x1="8.4" y1="8.5" x2="8.4" y2="10" stroke="currentColor" stroke-width="1"></line><circle cx="13.4" cy="12.4" r="3.2" stroke="currentColor" stroke-width="1.3"></circle><line x1="15.7" y1="14.7" x2="17.6" y2="16.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></line></svg>
         <span class="dock-label">דפוסים</span>
@@ -1034,6 +1079,49 @@
           <div id="edgeFlagsRisk" class="edge-flags"></div>
           <div class="edge-section-h"><svg class="esh-ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2.6" stroke="currentColor" stroke-width="1.4"></rect><circle cx="5.6" cy="5.6" r="1" fill="currentColor"></circle><circle cx="10.4" cy="5.6" r="1" fill="currentColor"></circle><circle cx="8" cy="8" r="1" fill="currentColor"></circle><circle cx="5.6" cy="10.4" r="1" fill="currentColor"></circle><circle cx="10.4" cy="10.4" r="1" fill="currentColor"></circle></svg><span>עמידות — Monte Carlo (ערבוב סדר העסקאות)</span><i class="esh-rule"></i></div>
           <div id="edgeFlagsRobust" class="edge-flags"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== TAB: REALITY GAP (logic lives in gap/*.js) ===== -->
+  <section class="tab-panel" id="panel-reality" data-panel="reality" role="tabpanel" aria-labelledby="dockTabReality" data-screen-label="Reality Gap" hidden>
+    <div class="glass">
+      <div class="panel-head"><span class="panel-title">Reality Gap: did live match the backtest?</span></div>
+      <div class="panel-body">
+        <p class="gap-intro">Export two files from TradingView and drop them here. Nothing is uploaded.</p>
+        <div class="gap-grid">
+          <div class="gap-drop" id="gapAlertsDrop" role="button" tabindex="0" aria-describedby="gapAlertsStatus">
+            <input type="file" id="gapAlertsFile" accept=".csv,text/csv" hidden>
+            <b>Alerts log CSV</b>
+            <span class="gap-hint">Alerts panel → Log → Export</span>
+            <span class="gap-status" id="gapAlertsStatus">Drop a file here or click to browse</span>
+            <span class="gap-err" id="gapAlertsErr" role="alert"></span>
+          </div>
+          <div class="gap-drop" id="gapTradesDrop" role="button" tabindex="0" aria-describedby="gapTradesStatus">
+            <input type="file" id="gapTradesFile" accept=".csv,text/csv" hidden>
+            <b>List of trades CSV</b>
+            <span class="gap-hint">Strategy Tester → List of trades → Export</span>
+            <span class="gap-status" id="gapTradesStatus">Drop a file here or click to browse</span>
+            <span class="gap-err" id="gapTradesErr" role="alert"></span>
+          </div>
+        </div>
+        <div class="gap-map" id="gapAlertsMap" hidden></div>
+        <div class="gap-map" id="gapTradesMap" hidden></div>
+        <fieldset class="gap-picker" id="gapAlertPicker" hidden></fieldset>
+        <div class="gap-settings">
+          <div class="st-field"><label for="gapBarSel">Bar size</label><select id="gapBarSel"></select></div>
+          <div class="st-field"><label for="gapOffsetSel">Trades file time zone <span class="gap-note" id="gapOffsetNote"></span></label><select id="gapOffsetSel"></select></div>
+          <label class="gap-check"><input type="checkbox" id="gapEntriesOnly"> My alert fires on entries only</label>
+          <button class="btn primary" id="gapCompareBtn" disabled>Compare</button>
+        </div>
+        <div id="gapOut" hidden></div>
+        <div class="st-note" id="gapLimits">
+          A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.<br>
+          Only the last 30 days and the last 100 triggers per alert are available.<br>
+          Works for strategies only; indicators have no trade list.<br>
+          Files are read in the browser and never uploaded.<br>
+          Descriptive, not advice.
         </div>
       </div>
     </div>
@@ -6974,6 +7062,7 @@ window.TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   window.applyPreflightTweaks(window.TWEAK_DEFAULTS);
 })();
 </script>
+<script type="module" src="gap/ui.js"></script>
 <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>

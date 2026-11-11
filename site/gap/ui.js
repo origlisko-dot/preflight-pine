@@ -1,0 +1,348 @@
+/* Reality Gap — DOM wiring for the Reality tab. The only gap/ module that touches the DOM.
+   Files are read with File.text() and never leave the page: no fetch, no XHR. */
+import { parseCsv } from './csv.js';
+import { parseTrades } from './parse-trades.js';
+import { parseAlerts, alertNames } from './parse-alerts.js';
+import { TIMEFRAMES, inferBarSeconds, matchSlots, detectOffset } from './match.js';
+import {
+  buildReport, selectCauses, summaryText,
+  VERDICT_TEXT, NON_CODE_CAUSES, THRESHOLDS, fmtUtc, fmtOffset, fmtBar,
+} from './report.js';
+
+/* Form that collects "keep my history" interest. Empty = the line stays hidden. */
+const GAP_WAITLIST_URL = '';
+
+const $ = (id) => document.getElementById(id);
+/* Everything that comes out of a user's file goes through this before innerHTML. */
+const esc = (s) => window.escapeHtml(String(s ?? ''));
+
+const state = {
+  slots: null, trades: null, tradesSkipped: 0,
+  alertsAll: null, alertsSkipped: 0,
+  names: [], selectedNames: new Set(),
+  barSec: null, offsetSec: null, entriesOnly: false,
+};
+
+/* One entry per input file: its parser, DOM ids, and the labels for manual column mapping. */
+const FILES = {
+  alerts: {
+    ids: { drop: 'gapAlertsDrop', file: 'gapAlertsFile', status: 'gapAlertsStatus', err: 'gapAlertsErr', map: 'gapAlertsMap' },
+    parse: parseAlerts,
+    labels: { time: 'trigger time', name: 'alert name' },
+    csv: null, overrides: {}, mapFields: [],
+  },
+  trades: {
+    ids: { drop: 'gapTradesDrop', file: 'gapTradesFile', status: 'gapTradesStatus', err: 'gapTradesErr', map: 'gapTradesMap' },
+    parse: parseTrades,
+    labels: { tradeNo: 'trade number', type: 'type (entry / exit)', time: 'date and time' },
+    csv: null, overrides: {}, mapFields: [],
+  },
+};
+
+let lastReport = null;
+let lastMeta = null;
+
+/* ---------- inputs ---------- */
+
+function selectedAlerts() {
+  return state.alertsAll ? state.alertsAll.filter((a) => state.selectedNames.has(a.name)) : [];
+}
+
+function getMatchInputs() {
+  const alerts = selectedAlerts();
+  if (!state.slots || !state.alertsAll || !alerts.length) return null;
+  if (!state.barSec || state.offsetSec === null) return null;
+  return {
+    slots: state.slots, trades: state.trades, alerts,
+    barSec: state.barSec, offsetSec: state.offsetSec, entriesOnly: state.entriesOnly,
+    windowStart: alerts[0].t, windowEnd: state.alertsAll[state.alertsAll.length - 1].t,
+    alertNames: [...state.selectedNames],
+  };
+}
+
+/* Any input change invalidates the report on screen. */
+function inputsChanged() {
+  $('gapOut').hidden = true;
+  $('gapCompareBtn').disabled = !getMatchInputs();
+}
+
+function setStatus(key, text, ok) {
+  const el = $(FILES[key].ids.status);
+  el.textContent = text;
+  el.classList.toggle('gap-ok', !!ok);
+}
+
+function clearParsed(key) {
+  if (key === 'alerts') {
+    state.alertsAll = null; state.names = []; state.selectedNames = new Set();
+    $('gapAlertPicker').hidden = true;
+  } else {
+    state.slots = null; state.trades = null;
+  }
+}
+
+function loadText(key, text) {
+  const f = FILES[key];
+  $(f.ids.err).textContent = '';
+  f.csv = null; f.overrides = {}; f.mapFields = [];
+  $(f.ids.map).hidden = true;
+  clearParsed(key);
+  try {
+    const csv = parseCsv(text);
+    if (!csv.headers.length || !csv.rows.length) throw new Error('This file has no data rows.');
+    f.csv = csv;
+  } catch (e) {
+    $(f.ids.err).textContent = e instanceof RangeError ? 'This file has more than 50,000 rows.' : e.message;
+    setStatus(key, 'Drop a file here or click to browse', false);
+    inputsChanged();
+    return;
+  }
+  applyFile(key);
+}
+
+function applyFile(key) {
+  const f = FILES[key];
+  const r = f.parse(f.csv, f.overrides);
+  if (!r.ok) {
+    for (const field of r.missing) if (!f.mapFields.includes(field)) f.mapFields.push(field);
+    clearParsed(key);
+    setStatus(key, 'Columns not recognised. Map them below.', false);
+  } else {
+    const skipped = r.skipped;
+    const read = f.csv.rows.length - skipped;
+    const rowsWord = (n) => n + (n === 1 ? ' row' : ' rows');
+    setStatus(key, rowsWord(read) + ' read' + (skipped ? ', ' + rowsWord(skipped) + ' skipped (unreadable date or type)' : ''), true);
+    if (key === 'alerts') {
+      state.alertsAll = r.alerts; state.alertsSkipped = skipped;
+      state.names = alertNames(r.alerts);
+      state.selectedNames = new Set(state.names.length === 1 ? [state.names[0].name] : []);
+      renderPicker();
+    } else {
+      state.slots = r.slots; state.trades = r.trades; state.tradesSkipped = skipped;
+      state.barSec = inferBarSeconds(r.slots);
+      $('gapBarSel').value = state.barSec ? String(state.barSec) : '';
+    }
+  }
+  renderMapping(key);
+  autoOffset();
+  inputsChanged();
+}
+
+function renderMapping(key) {
+  const f = FILES[key];
+  const box = $(f.ids.map);
+  if (!f.mapFields.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const options = (field) => '<option value="">Choose…</option>' + f.csv.headers.map((h, i) =>
+    '<option value="' + i + '"' + (f.overrides[field] === i ? ' selected' : '') + '>' + esc(h || '(column ' + (i + 1) + ')') + '</option>').join('');
+  box.innerHTML = '<span class="gap-map-title">Some columns were not recognised. Pick the column for each field.</span>'
+    + f.mapFields.map((field) =>
+      '<div class="st-field"><label for="gapMap_' + key + '_' + field + '">' + esc(f.labels[field] || field) + '</label>'
+      + '<select id="gapMap_' + key + '_' + field + '" data-field="' + field + '">' + options(field) + '</select></div>').join('');
+  box.hidden = false;
+}
+
+function renderPicker() {
+  const box = $('gapAlertPicker');
+  box.innerHTML = '<legend>Which alerts belong to this strategy?</legend>' + state.names.map((n, i) =>
+    '<label><input type="checkbox" data-idx="' + i + '"' + (state.selectedNames.has(n.name) ? ' checked' : '') + '> '
+    + esc(n.name || '(no name)')
+    + ' <span>· ' + n.count + ' triggers' + (n.tickers.length ? ' · ' + esc(n.tickers.join(', ')) : '') + '</span></label>').join('');
+  box.hidden = false;
+}
+
+/* Re-detect the trades file's time zone whenever the data it depends on changes. */
+function autoOffset() {
+  const note = $('gapOffsetNote');
+  const alerts = selectedAlerts();
+  if (!state.slots || !alerts.length || !state.barSec) { note.textContent = ''; note.className = 'gap-note'; return; }
+  const d = detectOffset(state.slots, alerts, state.barSec);
+  if (d.offsetSec === null) {
+    state.offsetSec = null;
+    $('gapOffsetSel').value = '';
+    note.textContent = 'Could not detect the time zone of the trades file — choose it.';
+    note.className = 'gap-note gap-err';
+  } else {
+    state.offsetSec = d.offsetSec;
+    $('gapOffsetSel').value = String(d.offsetSec);
+    note.textContent = 'detected';
+    note.className = 'gap-note gap-ok';
+  }
+}
+
+function wireDrop(key) {
+  const f = FILES[key];
+  const zone = $(f.ids.drop);
+  const input = $(f.ids.file);
+  const take = (file) => { if (file) file.text().then((text) => loadText(key, text)); };
+  zone.addEventListener('click', (e) => { if (e.target !== input) input.click(); });
+  zone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+  });
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('is-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('is-over'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('is-over');
+    take(e.dataTransfer && e.dataTransfer.files[0]);
+  });
+  input.addEventListener('change', () => { take(input.files[0]); input.value = ''; });
+  $(f.ids.map).addEventListener('change', (e) => {
+    const field = e.target.getAttribute('data-field');
+    if (!field) return;
+    if (e.target.value === '') delete f.overrides[field]; else f.overrides[field] = Number(e.target.value);
+    applyFile(key);
+  });
+}
+
+/* ---------- report ---------- */
+
+const pct = (x) => (x * 100).toFixed(1) + '%';
+const card = (label, value, sub) => '<div class="stat-card"><div class="gap-card-k">' + label + '</div><div class="gap-card-v">' + value
+  + '</div>' + (sub ? '<div class="gap-card-sub">' + sub + '</div>' : '') + '</div>';
+const secs = (n) => (n === null ? '—' : (Number.isInteger(n) ? n : n.toFixed(1)) + ' s');
+
+function causesHtml(report) {
+  if (report.ghost + report.phantom + report.duplicates === 0) return '';
+  const head = '<div class="gap-h">Likely causes in your script</div>';
+  const code = ($('codeInput') ? $('codeInput').value : '').trim();
+  if (!code) return head + '<div class="st-note">Paste your script in the Check tab to see which lines can cause this gap.</div>';
+  const causes = selectCauses(report, window.runAllChecks(code));
+  const list = [...causes.repaint, ...causes.alerts];
+  if (!list.length) {
+    return head + '<div class="st-note">No rule in your script explains this gap. Check the non-code causes:</div>'
+      + '<ul class="gap-list">' + NON_CODE_CAUSES.map((c) => '<li>' + c + '</li>').join('') + '</ul>';
+  }
+  return head + list.map((f) => '<div class="gap-cause"><span class="gap-cause-id">' + esc(f.ruleId) + '</span>'
+    + '<span class="gap-cause-title">' + esc(f.title) + '</span>'
+    + (f.line ? '<button class="btn small" data-gap-line="' + Number(f.line) + '">Line ' + Number(f.line) + '</button>' : '')
+    + '</div>').join('');
+}
+
+function reportHtml(report) {
+  const tone = report.verdict === 'clean' ? ' good' : (report.verdict === 'significant' || report.verdict === 'severe') ? ' bad' : '';
+  let html = '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
+    + report.matched + ' of ' + (report.matched + report.ghost) + ' backtest signals fired live. '
+    + report.ghost + ' never fired, ' + report.phantom + ' fired live and are missing from the backtest.'
+    + (report.verdict === 'insufficient' ? ' Fewer than ' + THRESHOLDS.minSlots + ' signals in the live window — treat this as a preview.' : '')
+    + '</div>';
+
+  if (GAP_WAITLIST_URL) {
+    html += '<div class="gap-waitlist"><a href="' + esc(GAP_WAITLIST_URL) + '" target="_blank" rel="noopener">'
+      + 'TradingView deletes this log after 30 days. Want PineCheck to keep it?</a></div>';
+  }
+
+  html += '<div class="gap-cards">'
+    + card('Match rate', report.matchRate === null ? '—' : pct(report.matchRate))
+    + card('Ghost signals', report.ghost, 'in backtest, never fired')
+    + card('Phantom alerts', report.phantom, 'fired, not in backtest')
+    + card('Duplicate alerts', report.duplicates)
+    + (report.ghostPnl === null ? '' : card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
+      (report.ghostPnlShare === null ? '' : pct(report.ghostPnlShare) + ' of net · ') + 'from trades that never fired'))
+    + card('Median delay', secs(report.medianDelaySec))
+    + '</div>';
+
+  const notes = [];
+  if (report.outsideWindow) notes.push(report.outsideWindow + ' backtest signals fall outside the live window and were not compared.');
+  if (report.ignored) notes.push(report.ignored + ' exit alerts ignored (entries-only mode).');
+  if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
+
+  html += causesHtml(report);
+
+  html += '<div class="gap-filters" role="group" aria-label="Filter events">'
+    + ['all', 'ghost', 'phantom', 'duplicate'].map((f) =>
+      '<button class="btn ghost small" data-gap-filter="' + f + '" aria-pressed="' + (f === 'all') + '">'
+      + f[0].toUpperCase() + f.slice(1) + '</button>').join('')
+    + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
+
+  html += '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
+    + '<th>Time (UTC)</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
+    + report.rows.map((r) => '<tr data-status="' + r.status + '"><td>' + fmtUtc(r.t) + '</td><td>' + r.kind + '</td><td>'
+      + (r.tradeNos.length ? r.tradeNos.join(', ') : '—') + '</td><td class="gap-status-' + r.status + '">' + r.status + '</td><td>'
+      + r.alerts + '</td><td>' + secs(r.delaySec) + '</td></tr>').join('')
+    + '</tbody></table></div>';
+  return html;
+}
+
+function compare() {
+  const inp = getMatchInputs();
+  if (!inp) return;
+  const match = matchSlots(inp.slots, inp.alerts, {
+    offsetSec: inp.offsetSec, tolSec: Math.max(60, inp.barSec),
+    windowStart: inp.windowStart, windowEnd: inp.windowEnd, entriesOnly: inp.entriesOnly,
+  });
+  const report = buildReport(inp.slots, inp.trades, inp.alerts, match, inp.offsetSec);
+  const out = $('gapOut');
+  out.hidden = false;
+
+  if (report.matched + report.ghost === 0) {
+    const day = (t) => fmtUtc(t).slice(0, 16);
+    lastReport = null;
+    out.innerHTML = '<div class="verdict-box">These two files do not overlap in time. Alerts: '
+      + day(inp.alerts[0].t) + ' – ' + day(inp.alerts[inp.alerts.length - 1].t) + ' UTC. Backtest: '
+      + day(inp.slots[0].t - inp.offsetSec) + ' – ' + day(inp.slots[inp.slots.length - 1].t - inp.offsetSec) + ' UTC.</div>';
+    return;
+  }
+
+  lastReport = report;
+  lastMeta = { alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd };
+  out.innerHTML = reportHtml(report);
+}
+
+function onOutClick(e) {
+  const lineBtn = e.target.closest('[data-gap-line]');
+  if (lineBtn) { window.jumpToLine(Number(lineBtn.getAttribute('data-gap-line'))); return; }
+
+  const filterBtn = e.target.closest('[data-gap-filter]');
+  if (filterBtn) {
+    const want = filterBtn.getAttribute('data-gap-filter');
+    for (const b of $('gapOut').querySelectorAll('[data-gap-filter]')) b.setAttribute('aria-pressed', String(b === filterBtn));
+    for (const tr of $('gapOut').querySelectorAll('tbody tr')) tr.hidden = want !== 'all' && tr.getAttribute('data-status') !== want;
+    return;
+  }
+
+  const copyBtn = e.target.closest('#gapCopyBtn');
+  if (copyBtn && lastReport) {
+    const flash = (text) => { copyBtn.textContent = text; setTimeout(() => { copyBtn.textContent = 'Copy summary'; }, 1500); };
+    navigator.clipboard.writeText(summaryText(lastReport, lastMeta)).then(() => flash('Copied'), () => flash('Copy failed'));
+  }
+}
+
+/* ---------- init ---------- */
+
+function init() {
+  if (!$('panel-reality')) return;
+
+  $('gapBarSel').innerHTML = '<option value="">Choose…</option>'
+    + TIMEFRAMES.map((s) => '<option value="' + s + '">' + fmtBar(s) + '</option>').join('');
+  let offsets = '<option value="">Choose…</option>';
+  for (let off = -43200; off <= 50400; off += 1800) offsets += '<option value="' + off + '">' + fmtOffset(off) + '</option>';
+  $('gapOffsetSel').innerHTML = offsets;
+
+  wireDrop('alerts');
+  wireDrop('trades');
+
+  $('gapAlertPicker').addEventListener('change', (e) => {
+    const idx = e.target.getAttribute('data-idx');
+    if (idx === null) return;
+    const name = state.names[Number(idx)].name;
+    if (e.target.checked) state.selectedNames.add(name); else state.selectedNames.delete(name);
+    autoOffset();
+    inputsChanged();
+  });
+  $('gapBarSel').addEventListener('change', (e) => {
+    state.barSec = e.target.value === '' ? null : Number(e.target.value);
+    autoOffset();
+    inputsChanged();
+  });
+  $('gapOffsetSel').addEventListener('change', (e) => {
+    state.offsetSec = e.target.value === '' ? null : Number(e.target.value);
+    $('gapOffsetNote').textContent = '';
+    $('gapOffsetNote').className = 'gap-note';
+    inputsChanged();
+  });
+  $('gapEntriesOnly').addEventListener('change', (e) => { state.entriesOnly = e.target.checked; inputsChanged(); });
+  $('gapCompareBtn').addEventListener('click', compare);
+  $('gapOut').addEventListener('click', onOutClick);
+}
+
+init();

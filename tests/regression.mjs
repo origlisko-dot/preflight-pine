@@ -150,6 +150,13 @@ for (const family of ['S', 'R', 'A', 'T']) {
   else fail(`docs.html: card ${family} shows ${card[1]}, engine defines ${engineCount}`);
 }
 
+/* ---------- 8. Reality Gap tab is wired ---------- */
+console.log('[5] Reality Gap tab');
+for (const needle of ['id="panel-reality"', 'id="dockTabReality"', 'src="gap/ui.js"']) {
+  if (indexHtml.includes(needle)) ok(`index.html contains ${needle}`);
+  else fail(`index.html is missing ${needle}`);
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {
