@@ -17,10 +17,11 @@ const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 
 /* ---------- samples.js ---------- */
 
 test('samples: the in-app sample files are the test fixtures', () => {
-  /* A checkout with autocrlf may hand back CRLF; the content is what must match. */
+  /* A checkout with autocrlf may turn either file's line ends into CRLF; the content
+     is what must match. */
   const lf = (s) => s.replace(/\r\n/g, '\n');
-  assert.equal(SAMPLE_TRADES_CSV, lf(fx('trades-sample.csv')));
-  assert.equal(SAMPLE_ALERTS_CSV, lf(fx('alerts-sample.csv')));
+  assert.equal(lf(SAMPLE_TRADES_CSV), lf(fx('trades-sample.csv')));
+  assert.equal(lf(SAMPLE_ALERTS_CSV), lf(fx('alerts-sample.csv')));
 });
 
 test('samples: the alert the button ticks exists in the sample log', () => {
