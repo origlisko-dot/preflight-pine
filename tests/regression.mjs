@@ -136,7 +136,15 @@ for (const f of htmlFiles) {
   /* ---------- 5. Bilingual marketing claims ---------- */
   const bilingual = text.match(/fully bilingual|languages, RTL|bilingual UI|bilingual EN\/HE/gi);
   if (bilingual) fail(`${f}: leftover bilingual claim: ${bilingual.join(', ')}`);
+
+  /* ---------- 9. Features that do not exist must not be advertised ---------- */
+  const phantomFeature = text.match(/PDF report|PDF export|multi-seed|robustness run/gi);
+  if (phantomFeature) fail(`${f}: advertises a feature that does not exist: ${[...new Set(phantomFeature)].join(', ')}`);
 }
+
+/* ---------- 10. The app makes no CDN request for regular visitors ---------- */
+const staticCdn = indexHtml.match(/<script[^>]*\ssrc="https:\/\/unpkg\.com[^"]*"/g);
+if (staticCdn) fail(`index.html: ${staticCdn.length} static <script> tag(s) load from unpkg.com`);
 if (failures.length === 0) ok(`${htmlFiles.length} pages: no stale counts, valid DOCTYPE, no bilingual claims`);
 
 /* ---------- 6. Docs category cards match the engine ---------- */

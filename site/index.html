@@ -721,7 +721,8 @@
 
   /* ===== Reality Gap tab (gap/ui.js) — tokens only, no entrance animations ===== */
   #panel-reality [hidden]{display:none!important;}
-  .gap-intro{color:var(--text-dim);font-size:13px;margin:0 0 14px;}
+  .gap-intro-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 14px;}
+  .gap-intro{color:var(--text-dim);font-size:13px;margin:0;}
   .gap-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
   .gap-drop{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px dashed var(--glass-border);border-radius:var(--r-md);background:var(--glass);cursor:pointer;transition:border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);}
   .gap-drop:hover, .gap-drop.is-over{border-color:var(--glass-border-bright);background:var(--gold-dim);}
@@ -1089,7 +1090,10 @@
     <div class="glass">
       <div class="panel-head"><span class="panel-title">Reality Gap: did live match the backtest?</span></div>
       <div class="panel-body">
-        <p class="gap-intro">Export two files from TradingView and drop them here. Nothing is uploaded.</p>
+        <div class="gap-intro-row">
+          <p class="gap-intro">Export two files from TradingView and drop them here. Nothing is uploaded.</p>
+          <button class="btn ghost small" id="gapSampleBtn" type="button">Try with sample files</button>
+        </div>
         <div class="gap-grid">
           <div class="gap-drop" id="gapAlertsDrop" role="button" tabindex="0" aria-describedby="gapAlertsStatus">
             <input type="file" id="gapAlertsFile" accept=".csv,text/csv" hidden>
@@ -2506,12 +2510,12 @@ function jumpToLine(lineNo){
 
 function buildReportText(issues, summary){
   const lines = [];
-  lines.push('PineCheck — דוח בדיקה (Pine Script v6)');
-  lines.push('סטטוס: ' + (summary.status==='blocked'?'לא מוכן':summary.status==='review'?'דורש בדיקה':'תקין מבחינת הרשימה'));
-  lines.push('שגיאות: '+summary.counts.error+' | אזהרות: '+summary.counts.warning+' | מידע: '+summary.counts.info);
+  lines.push('PineCheck: check report (Pine Script v6)');
+  lines.push('Status: ' + (summary.status==='blocked'?'not ready':summary.status==='review'?'needs review':'clean against the checklist'));
+  lines.push('Errors: '+summary.counts.error+' | Warnings: '+summary.counts.warning+' | Info: '+summary.counts.info);
   lines.push('');
   issues.forEach(it => {
-    lines.push('['+it.severity.toUpperCase()+'] '+it.ruleId+(it.line?(' שורה '+it.line):' (כלל הקובץ)')+' — '+it.title);
+    lines.push('['+it.severity.toUpperCase()+'] '+it.ruleId+(it.line?(' line '+it.line):' (whole file)')+': '+it.title);
     lines.push('  '+it.detail.replace(/\n/g,' '));
   });
   return lines.join('\n');
@@ -2764,7 +2768,7 @@ async function deleteScriptByKey(key){
   catch (e){ console.error('delete failed', e); return false; }
 }
 function fmtDate(iso){
-  try { return new Date(iso).toLocaleDateString('he-IL', {year:'numeric',month:'short',day:'numeric'}); }
+  try { return new Date(iso).toLocaleDateString('en-US', {year:'numeric',month:'short',day:'numeric'}); }
   catch(e){ return ''; }
 }
 let compareSelection = [];
@@ -7063,9 +7067,31 @@ window.TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
 })();
 </script>
 <script type="module" src="gap/ui.js"></script>
-<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script>
+/* The Tweaks panel is a design-host tool. React and Babel load only when this page is
+   embedded in one; a regular visitor makes no CDN request. The two text/babel tags
+   below stay inert until Babel is present. */
+(function(){
+  if (window.parent === window) return;
+  const srcs = [
+    'https://unpkg.com/react@18/umd/react.production.min.js',
+    'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
+    'https://unpkg.com/@babel/standalone@7.26.4/babel.min.js'
+  ];
+  (function next(i){
+    if (i === srcs.length){
+      /* Babel compiles on DOMContentLoaded by itself; after that event it must be told. */
+      if (window.Babel && document.readyState !== 'loading') window.Babel.transformScriptTags();
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = srcs[i];
+    s.crossOrigin = 'anonymous';
+    s.onload = () => next(i + 1);
+    document.head.appendChild(s);
+  })(0);
+})();
+</script>
 <script type="text/babel" data-presets="react" src="tweaks-panel.jsx"></script>
 <script type="text/babel" data-presets="react">
 function PreflightTweaks(){
@@ -7086,7 +7112,8 @@ function PreflightTweaks(){
     </TweaksPanel>
   );
 }
-if (window.React && window.ReactDOM && window.TweaksPanel){
+if (window.React && window.ReactDOM && window.TweaksPanel && !window.__tweaksMounted){
+  window.__tweaksMounted = true;
   ReactDOM.createRoot(document.getElementById('tweaksRoot')).render(<PreflightTweaks />);
 }
 </script>

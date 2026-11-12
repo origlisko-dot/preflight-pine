@@ -10,8 +10,23 @@ import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
 import { buildReport, selectCauses, summaryText } from '../site/gap/report.js';
+import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
+
+/* ---------- samples.js ---------- */
+
+test('samples: the in-app sample files are the test fixtures', () => {
+  /* A checkout with autocrlf may hand back CRLF; the content is what must match. */
+  const lf = (s) => s.replace(/\r\n/g, '\n');
+  assert.equal(SAMPLE_TRADES_CSV, lf(fx('trades-sample.csv')));
+  assert.equal(SAMPLE_ALERTS_CSV, lf(fx('alerts-sample.csv')));
+});
+
+test('samples: the alert the button ticks exists in the sample log', () => {
+  const names = alertNames(parseAlerts(parseCsv(SAMPLE_ALERTS_CSV)).alerts).map((n) => n.name);
+  assert.ok(names.includes(SAMPLE_ALERT_NAME));
+});
 
 /* ---------- csv.js ---------- */
 

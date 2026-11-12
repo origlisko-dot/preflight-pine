@@ -187,6 +187,7 @@
     <span class="cap" data-en="Reference">רפרנס</span>
     <a href="#checks" data-en="The 44 checks">44 הבדיקות</a>
     <a href="#edge" data-en="Edge assessment">הערכת יתרון</a>
+    <a href="#reality" data-en="Reality Gap">פער המציאות</a>
     <a href="#tester" data-en="Strategy Tester">Strategy Tester</a>
     <a href="#patterns" data-en="Pattern scanner">סורק הדפוסים</a>
     <a href="#inputs" data-en="Inputs & Properties">קלטים ומאפיינים</a>
@@ -391,6 +392,44 @@
       <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="This methodology mirrors the strategy-backtest-review skill this tool is built on — a straight, technically grounded second opinion, not a hype machine."><b>המתודולוגיה כאן</b> משקפת את ה-skill strategy-backtest-review שעליו הכלי נבנה — חוות דעת שנייה ישרה ומבוססת טכנית, לא מכונת התלהבות.</span></div>
     </section>
 
+    <section class="sec" id="reality">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M3 6h14M3 14h5M12 14h5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.3" fill="#E5615A"/></svg></span><span data-en="Reality Gap: did live match the backtest?">פער המציאות: האם הלייב תאם את הבקטסט?</span></h2>
+      <p class="lede" data-en="The Reality tab answers one question: of the signals your backtest shows, which ones actually fired as live alerts? It matches two files you export from TradingView and lists every signal that is missing on either side.">טאב המציאות עונה על שאלה אחת: מתוך האיתותים שהבקטסט מציג, אילו באמת נורו כהתראות חיות? הוא מתאים שני קבצים שמייצאים מ-TradingView ומפרט כל איתות שחסר באחד הצדדים.</p>
+      <h3 data-en="Export the two files">ייצוא שני הקבצים</h3>
+      <ol>
+        <li data-en="<b>Alerts log.</b> In TradingView open the Alerts panel, switch to <b>Log</b>, and choose <b>Export</b>.">‏<b>לוג ההתראות.</b> ב-TradingView פתחו את פאנל ההתראות, עברו ל-<b>Log</b> ובחרו <b>Export</b>.</li>
+        <li data-en="<b>List of trades.</b> In the Strategy Tester open <b>List of trades</b> and choose <b>Export</b>.">‏<b>רשימת העסקאות.</b> ב-Strategy Tester פתחו את <b>List of trades</b> ובחרו <b>Export</b>.</li>
+        <li data-en="Drop both files on the Reality tab, tick the alerts that belong to the strategy, and press Compare. The bar size and the time zone of the trades file are detected; you can correct either.">גררו את שני הקבצים לטאב המציאות, סמנו את ההתראות ששייכות לאסטרטגיה ולחצו Compare. גודל הבר ואזור הזמן של קובץ העסקאות מזוהים אוטומטית, ואפשר לתקן כל אחד מהם.</li>
+      </ol>
+      <p data-en="Both exports need a paid TradingView plan. No files yet? The tab's <b>Try with sample files</b> button loads a small example.">שני הייצואים דורשים מנוי TradingView בתשלום. אין עדיין קבצים? הכפתור <b>Try with sample files</b> בטאב טוען דוגמה קטנה.</p>
+      <h3 data-en="Reading the report">קריאת הדוח</h3>
+      <ul>
+        <li data-en="<b>Ghost signal.</b> The backtest shows an entry or exit, and no alert was logged for it.">‏<b>איתות רפאים.</b> הבקטסט מציג כניסה או יציאה, ושום התראה לא נרשמה עבורה.</li>
+        <li data-en="<b>Phantom alert.</b> An alert fired live, and the backtest has no signal at that bar.">‏<b>התראת פנטום.</b> התראה נורתה בלייב, ובבקטסט אין איתות באותו בר.</li>
+        <li data-en="<b>Duplicate.</b> More than one alert fired for the same backtest signal.">‏<b>כפילות.</b> יותר מהתראה אחת נורתה עבור אותו איתות בקטסט.</li>
+        <li data-en="<b>Match rate.</b> Matched signals divided by matched, ghost and phantom together.">‏<b>שיעור התאמה.</b> איתותים תואמים חלקי סך התואמים, הרפאים והפנטומים.</li>
+        <li data-en="<b>Ghost P&amp;L.</b> The backtest profit of trades whose entry or exit never fired, and its share of net profit. Shown when the trades file has a profit column.">‏<b>Ghost P&amp;L.</b> רווח הבקטסט של עסקאות שהכניסה או היציאה שלהן לא נורתה, וחלקו ברווח הנקי. מוצג כשבקובץ העסקאות יש עמודת רווח.</li>
+        <li data-en="<b>Median delay.</b> The typical number of seconds between a signal's bar and its alert.">‏<b>השהיה חציונית.</b> מספר השניות האופייני בין הבר של האיתות לבין ההתראה שלו.</li>
+      </ul>
+      <h3 data-en="The verdict">ההכרעה</h3>
+      <ul>
+        <li data-en="<b>Not enough live history yet.</b> Fewer than 10 backtest signals fall inside the live window. Treat the report as a preview.">‏<b>Not enough live history yet.</b> פחות מ-10 איתותי בקטסט נופלים בתוך חלון הלייב. התייחסו לדוח כתצוגה מקדימה.</li>
+        <li data-en="<b>Live matches backtest.</b> No ghost signals and no phantom alerts.">‏<b>Live matches backtest.</b> אין איתותי רפאים ואין התראות פנטום.</li>
+        <li data-en="<b>Minor gap.</b> Match rate of 95% or more.">‏<b>Minor gap.</b> שיעור התאמה של 95% ומעלה.</li>
+        <li data-en="<b>Significant gap.</b> Match rate from 80% up to 95%.">‏<b>Significant gap.</b> שיעור התאמה בין 80% ל-95%.</li>
+        <li data-en="<b>Severe gap.</b> Match rate below 80%.">‏<b>Severe gap.</b> שיעור התאמה מתחת ל-80%.</li>
+      </ul>
+      <p data-en="When the script is pasted in the Check tab, the report also lists the repaint and alert rules found in it that can cause the gap, each linked to its line.">כשהסקריפט מודבק בטאב הבדיקה, הדוח מפרט גם את כללי הריפיינטינג וההתראות שנמצאו בו ויכולים לגרום לפער, כל אחד מקושר לשורה שלו.</p>
+      <h3 data-en="Limits">מגבלות</h3>
+      <ul>
+        <li data-en="A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.">איתות רפאים פירושו שלא נרשמה התראה עבור אותו איתות בקטסט. הלוג לא יכול להראות אם ההתראה הייתה פעילה באותו רגע.</li>
+        <li data-en="Only the last 30 days and the last 100 triggers per alert are available.">זמינים רק 30 הימים האחרונים ו-100 ההפעלות האחרונות לכל התראה.</li>
+        <li data-en="Works for strategies only; indicators have no trade list.">עובד לאסטרטגיות בלבד; לאינדיקטורים אין רשימת עסקאות.</li>
+        <li data-en="Descriptive, not advice.">תיאורי, לא ייעוץ.</li>
+      </ul>
+      <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="Files are read in the browser and never uploaded."><b>פרטיות:</b> הקבצים נקראים בדפדפן ולא מועלים לשום מקום.</span></div>
+    </section>
+
     <section class="sec" id="patterns">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="4" y="7" width="2.4" height="5" rx="0.5" fill="#2FBF71"/><rect x="9" y="4.5" width="2.4" height="8" rx="0.5" fill="#2FBF71"/><circle cx="14.5" cy="13" r="2.6" stroke="#9BE8C0" stroke-width="1.3"/><line x1="16.4" y1="14.9" x2="18" y2="16.5" stroke="#9BE8C0" stroke-width="1.4" stroke-linecap="round"/></svg></span><span data-en="Pattern scanner">סורק הדפוסים</span></h2>
       <p class="lede" data-en="Scans the loaded series for 19 classic candlestick patterns and recurring 3-bar shape sequences, marks each occurrence on the chart, and measures its average return a chosen number of bars forward.">סורק את הסדרה הטעונה ל-19 דפוסי נרות קלאסיים ורצפים חוזרים של 3 נרות, מסמן כל מופע על הגרף, ומודד את התשואה הממוצעת שלו מספר ברים קדימה שתבחר.</p>
@@ -439,11 +478,10 @@
           <tr><td data-en="Backtest bars per run">ברי בקטסט להרצה</td><td class="c">1,000</td><td class="c yes">20,000</td></tr>
           <tr><td data-en="Data source">מקור נתונים</td><td class="c" data-en="Demo regimes">משטרי דמו</td><td class="c yes" data-en="+ real CSV">+ CSV אמיתי</td></tr>
           <tr><td data-en="Saved scripts">סקריפטים שמורים</td><td class="c">3</td><td class="c yes" data-en="Unlimited">ללא הגבלה</td></tr>
-          <tr><td data-en="Multi-seed robustness">הרצות multi-seed</td><td class="c no">—</td><td class="c yes">✓</td></tr>
-          <tr><td data-en="Branded PDF export">ייצוא PDF ממותג</td><td class="c no">—</td><td class="c yes">✓</td></tr>
           <tr><td data-en="Shareable check links">קישורי בדיקה לשיתוף</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
         </tbody>
       </table>
+      <p style="font-size:13px;color:var(--text-faint);"><span data-en="Coming next: a live history archive and drift alerts. Not available yet.">בקרוב: ארכיון היסטוריה חיה והתרעות סטייה. עדיין לא זמין.</span> <a class="js-waitlist" hidden target="_blank" rel="noopener" data-en="Join the waitlist">הצטרפות לרשימת ההמתנה</a></p>
       <p><a href="pricing.html" data-en="See plans &amp; pricing →">לתוכניות ומחירים ←</a></p>
     </section>
 
@@ -482,6 +520,9 @@
 <script>
 (function(){
   const KEY = 'pinecheck.lang';
+  /* Waitlist form for the features marked "coming next". Empty = no link is shown. */
+  const WAITLIST_URL = '';
+  if (WAITLIST_URL) document.querySelectorAll('.js-waitlist').forEach(a => { a.href = WAITLIST_URL; a.hidden = false; });
   const els = Array.prototype.slice.call(document.querySelectorAll('[data-en]'));
   els.forEach(el => el.setAttribute('data-he', el.innerHTML));
   const btn = document.getElementById('langToggle');

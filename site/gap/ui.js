@@ -8,6 +8,7 @@ import {
   buildReport, selectCauses, summaryText,
   VERDICT_TEXT, NON_CODE_CAUSES, THRESHOLDS, fmtUtc, fmtOffset, fmtBar,
 } from './report.js';
+import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
 const GAP_WAITLIST_URL = '';
@@ -29,13 +30,13 @@ const FILES = {
     ids: { drop: 'gapAlertsDrop', file: 'gapAlertsFile', status: 'gapAlertsStatus', err: 'gapAlertsErr', map: 'gapAlertsMap' },
     parse: parseAlerts,
     labels: { time: 'trigger time', name: 'alert name' },
-    csv: null, overrides: {}, mapFields: [],
+    csv: null, overrides: {}, mapFields: [], sample: false,
   },
   trades: {
     ids: { drop: 'gapTradesDrop', file: 'gapTradesFile', status: 'gapTradesStatus', err: 'gapTradesErr', map: 'gapTradesMap' },
     parse: parseTrades,
     labels: { tradeNo: 'trade number', type: 'type (entry / exit)', time: 'date and time' },
-    csv: null, overrides: {}, mapFields: [],
+    csv: null, overrides: {}, mapFields: [], sample: false,
   },
 };
 
@@ -81,10 +82,10 @@ function clearParsed(key) {
   }
 }
 
-function loadText(key, text) {
+function loadText(key, text, sample = false) {
   const f = FILES[key];
   $(f.ids.err).textContent = '';
-  f.csv = null; f.overrides = {}; f.mapFields = [];
+  f.csv = null; f.overrides = {}; f.mapFields = []; f.sample = sample;
   $(f.ids.map).hidden = true;
   clearParsed(key);
   try {
@@ -116,7 +117,8 @@ function applyFile(key) {
     const skipped = r.skipped;
     const read = f.csv.rows.length - skipped;
     const rowsWord = (n) => n + (n === 1 ? ' row' : ' rows');
-    setStatus(key, rowsWord(read) + ' read' + (skipped ? ', ' + rowsWord(skipped) + ' skipped (unreadable date or type)' : ''), true);
+    setStatus(key, rowsWord(read) + ' read' + (skipped ? ', ' + rowsWord(skipped) + ' skipped (unreadable date or type)' : '')
+      + (f.sample ? ' (sample data)' : ''), true);
     if (key === 'alerts') {
       state.alertsAll = r.alerts; state.alertsSkipped = skipped;
       state.names = alertNames(r.alerts);
@@ -172,6 +174,18 @@ function autoOffset() {
     note.textContent = 'detected';
     note.className = 'gap-note gap-ok';
   }
+}
+
+/* Demo for a visitor with no export files: the samples go through the same path as a
+   dropped file, then the strategy's alert is ticked and the comparison runs. */
+function loadSamples() {
+  loadText('trades', SAMPLE_TRADES_CSV, true);
+  loadText('alerts', SAMPLE_ALERTS_CSV, true);
+  state.selectedNames = new Set([SAMPLE_ALERT_NAME]);
+  renderPicker();
+  autoOffset();
+  inputsChanged();
+  compare();
 }
 
 function wireDrop(key) {
@@ -352,6 +366,7 @@ function init() {
   });
   $('gapEntriesOnly').addEventListener('change', (e) => { state.entriesOnly = e.target.checked; inputsChanged(); });
   $('gapCompareBtn').addEventListener('click', compare);
+  $('gapSampleBtn').addEventListener('click', loadSamples);
   $('gapOut').addEventListener('click', onOutClick);
 }
 

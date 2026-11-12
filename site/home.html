@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PineCheck — CI for Pine Script v6</title>
-<meta name="description" content="PineCheck — 44 static checks, a backtest simulator and edge assessment for Pine Script v6. Everything runs in your browser; your code never leaves it.">
+<meta name="description" content="PineCheck compares your TradingView backtest with what actually fired live, and runs 44 static checks on Pine Script v6. Everything runs in your browser; your files never leave it.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PineCheck">
 <meta property="og:title" content="PineCheck — CI for Pine Script v6">
-<meta property="og:description" content="44 static checks, a backtest simulator and edge assessment for Pine Script v6. Everything runs in your browser; your code never leaves it.">
+<meta property="og:description" content="PineCheck compares your TradingView backtest with what actually fired live, and runs 44 static checks on Pine Script v6. Everything runs in your browser; your files never leave it.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -482,8 +482,8 @@
 
 <!-- ===== HERO ===== -->
 <header class="hero container">
-  <h1 class="rise" style="animation-delay:.1s;" data-en="Check your Pine <span class='g'>before it costs you.</span>">בדוק את ה-Pine שלך <span class="g">לפני שהוא עולה לך.</span></h1>
-  <p class="hero-sub rise" style="animation-delay:.2s;" data-en="A pre-flight environment for Pine Script v6 — 44 deterministic checks, a cost-aware backtest simulation, and a six-point edge assessment of your results, executed entirely within your browser.">סביבת בדיקה מקדימה ל-Pine Script v6 — 44 בדיקות דטרמיניסטיות, סימולציית בקטסט מודעת-עלויות, והערכת יתרון בת שישה סעיפים לתוצאות, המתבצעת כולה בדפדפן שלך.</p>
+  <h1 class="rise" style="animation-delay:.1s;" data-en="Your backtest says one thing. <span class='g'>What fired live?</span>">הבקטסט שלך אומר דבר אחד. <span class="g">מה נורה בלייב?</span></h1>
+  <p class="hero-sub rise" style="animation-delay:.2s;" data-en="PineCheck compares TradingView's alert log with the Strategy Tester's trade list, shows which signals never fired, and points at the lines in your script that explain it. 44 static checks included. Everything runs in your browser.">PineCheck משווה את לוג ההתראות של TradingView לרשימת העסקאות של ה-Strategy Tester, מראה אילו איתותים לא נורו, ומצביע על השורות בסקריפט שמסבירות זאת. 44 בדיקות סטטיות כלולות. הכל רץ בדפדפן שלך.</p>
   <div class="hero-cta rise" style="animation-delay:.3s;">
     <a class="btn primary" href="index.html" data-en="Start free — no signup">התחלה חינם — בלי הרשמה</a>
     <button class="btn ghost" id="watchDemo" type="button" data-en="▶ Watch the 60-sec demo">▶ צפה בהדגמה (60 שנ׳)</button>
@@ -651,14 +651,37 @@
 <div class="container sec-pad" id="features">
   <div class="center" style="margin-bottom:8px;">
     <span class="eyebrow" data-en="The platform">הפלטפורמה</span>
-    <h2 class="sec-h" data-en="Everything before the live chart">כל מה שקורה לפני הגרף החי</h2>
-    <p class="sec-lede" data-en="Four tools that catch what a rushed backtest hides — structural bugs, future-data leaks, and results that only look good.">ארבעה כלים שתופסים את מה שבקטסט חפוז מסתיר — באגים מבניים, דליפות מידע עתידי, ותוצאות שרק נראות טוב.</p>
+    <h2 class="sec-h" data-en="Before the live chart, and after it">לפני הגרף החי, וגם אחריו</h2>
+    <p class="sec-lede" data-en="Five tools that catch what a rushed backtest hides: signals that never fire live, structural bugs, future-data leaks, and results that only look good.">חמישה כלים שתופסים את מה שבקטסט חפוז מסתיר: איתותים שלא נורים בלייב, באגים מבניים, דליפות מידע עתידי, ותוצאות שרק נראות טוב.</p>
   </div>
 
-  <!-- feature 1 -->
+  <!-- feature 1: Reality Gap. The mock shows the sample files' real numbers. -->
   <div class="frow reveal">
     <div class="frow-copy">
-      <div class="num">01 — <span data-en="Static validation">בדיקה סטטית</span></div>
+      <div class="num">01 — <span data-en="Reality Gap">פער המציאות</span></div>
+      <h3 data-en="Did live match the backtest?">האם הלייב תאם את הבקטסט?</h3>
+      <p data-en="Drop TradingView's alert log and the Strategy Tester's list of trades. PineCheck matches them signal by signal and shows what never fired, what fired with no backtest signal, and how much of the backtest's profit came from trades that never fired.">גרור את לוג ההתראות של TradingView ואת רשימת העסקאות של ה-Strategy Tester. PineCheck מתאים ביניהם איתות מול איתות ומראה מה לא נורה, מה נורה בלי איתות בבקטסט, וכמה מרווח הבקטסט הגיע מעסקאות שלא נורו.</p>
+      <ul class="frow-list">
+        <li><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span data-en="Ghost signals, phantom alerts and duplicates, row by row">איתותי רפאים, התראות פנטום וכפילויות, שורה אחר שורה</span></li>
+        <li><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span data-en="Each gap linked to the lines in your script that can cause it">כל פער מקושר לשורות בסקריפט שיכולות לגרום לו</span></li>
+        <li><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span data-en="Files are read in your browser and never uploaded">הקבצים נקראים בדפדפן שלך ולא מועלים לשום מקום</span></li>
+      </ul>
+    </div>
+    <div class="frow-media">
+      <div class="mock-head"><span data-en="Reality · report">מציאות · דוח</span><span class="ltr">BTCUSDT · 1H</span></div>
+      <div class="mock-row" style="border-color:rgba(229,97,90,0.45);color:var(--text);"><span class="mock-dot" style="background:var(--error);"></span><span data-en="Severe gap. 10 of 12 backtest signals fired live.">פער חמור. 10 מתוך 12 איתותי בקטסט נורו בלייב.</span></div>
+      <div class="mock-stat">
+        <div class="mock-card"><div class="k">Match rate</div><div class="v ltr" style="color:var(--error);">76.9%</div></div>
+        <div class="mock-card"><div class="k">Ghost signals</div><div class="v ltr">2</div></div>
+        <div class="mock-card"><div class="k">Ghost P&amp;L</div><div class="v ltr" style="color:var(--warn);">200.00</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- feature 2 -->
+  <div class="frow flip reveal">
+    <div class="frow-copy">
+      <div class="num">02 — <span data-en="Static validation">בדיקה סטטית</span></div>
       <h3 data-en="44 checks, grouped and line-linked">44 בדיקות, מקובצות ומקושרות לשורה</h3>
       <p data-en="Paste a script and get a readiness score with per-line findings — every rule grounded in the v6, repaint-audit and alerts skills, never generic folklore.">הדבק סקריפט וקבל ציון מוכנות עם ממצאים לפי שורה — כל כלל מבוסס על ה-skills של v6, repaint ו-alerts, לא פולקלור כללי.</p>
       <ul class="frow-list">
@@ -674,10 +697,10 @@
     </div>
   </div>
 
-  <!-- feature 2 -->
-  <div class="frow flip reveal">
+  <!-- feature 3 -->
+  <div class="frow reveal">
     <div class="frow-copy">
-      <div class="num">02 — <span data-en="Strategy Tester">Strategy Tester</span></div>
+      <div class="num">03 — <span data-en="Strategy Tester">Strategy Tester</span></div>
       <h3 data-en="A broker-grade backtest, in the browser">בקטסט ברמת ברוקר, בדפדפן</h3>
       <p data-en="Market orders fill at the next bar's open; stop/limit checked intrabar on TradingView's path heuristic. Commission, slippage, pyramiding and trailing stops all simulated.">פקודות market מתמלאות בפתיחת הבר הבא; stop/limit נבדקות תוך-ברית לפי היוריסטיקת המסלול של TradingView. עמלה, slippage, פירמידה וטריילינג — הכל מסומלץ.</p>
       <ul class="frow-list">
@@ -697,10 +720,10 @@
     </div>
   </div>
 
-  <!-- feature 3 -->
-  <div class="frow reveal">
+  <!-- feature 4 -->
+  <div class="frow flip reveal">
     <div class="frow-copy">
-      <div class="num">03 — <span data-en="Edge assessment">הערכת יתרון</span></div>
+      <div class="num">04 — <span data-en="Edge assessment">הערכת יתרון</span></div>
       <h3 data-en="Do the numbers actually mean an edge?">האם המספרים בכלל מעידים על יתרון?</h3>
       <p data-en="Six checks against your trades: break-even math, sample size, look-ahead/repaint contamination cross-checked with the Validator, cost realism, and a Monte Carlo trade-order robustness read.">שישה סעיפי בדיקה על העסקאות שלכם: מתמטיקת נקודת איזון, גודל מדגם, זיהום מידע-עתידי/ריפיינטינג מול הולידטור, מציאותיות עלויות, וקריאת עמידות Monte Carlo על סדר העסקאות.</p>
       <ul class="frow-list">
@@ -716,10 +739,10 @@
     </div>
   </div>
 
-  <!-- feature 4 -->
-  <div class="frow flip reveal">
+  <!-- feature 5 -->
+  <div class="frow reveal">
     <div class="frow-copy">
-      <div class="num">04 — <span data-en="Pattern scanner">סורק דפוסים</span></div>
+      <div class="num">05 — <span data-en="Pattern scanner">סורק דפוסים</span></div>
       <h3 data-en="Recurring candlestick patterns, with a forward edge">דפוסי נרות חוזרים, עם יתרון קדימה</h3>
       <p data-en="Scan the series for 19 classic candlestick patterns and recurring 3-bar sequences, mark them on the chart, and measure each one's average return N bars forward — detection never peeks ahead.">סרוק את הסדרה ל-19 דפוסי נרות קלאסיים ורצפים חוזרים של 3 נרות, סמן אותם על הגרף, ומדוד לכל אחד את התשואה הממוצעת N ברים קדימה — הזיהוי לעולם לא מציץ קדימה.</p>
       <ul class="frow-list">
@@ -849,9 +872,9 @@
       <div class="ptier-price"><span class="amt ltr">$12</span><span class="per" data-en="/ month">/ לחודש</span></div>
       <ul>
         <li><svg width="13" height="13" viewBox="0 0 14 14"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span data-en="Backtests on real CSV, up to 20,000 bars">בקטסט על CSV אמיתי, עד 20,000 ברים</span></li>
-        <li><svg width="13" height="13" viewBox="0 0 14 14"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span data-en="Unlimited library, multi-seed runs">ספרייה ללא הגבלה, הרצות multi-seed</span></li>
-        <li><svg width="13" height="13" viewBox="0 0 14 14"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span data-en="Branded PDF report export">ייצוא דוח PDF ממותג</span></li>
+        <li><svg width="13" height="13" viewBox="0 0 14 14"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span data-en="Unlimited script library">ספרייה ללא הגבלה</span></li>
       </ul>
+      <p style="font-size:12px;color:var(--text-faint);margin:0 0 14px;line-height:1.6;"><span data-en="Coming next: a live history archive and drift alerts. Not available yet.">בקרוב: ארכיון היסטוריה חיה והתרעות סטייה. עדיין לא זמין.</span> <a class="js-waitlist" hidden style="color:var(--green);" target="_blank" rel="noopener" data-en="Join the waitlist">הצטרפות לרשימת ההמתנה</a></p>
       <a class="btn primary" href="pricing.html" data-en="See full pricing">לתמחור המלא</a>
     </div>
   </div>
@@ -865,6 +888,10 @@
   </div>
   <div class="faq reveal">
     <details open>
+      <summary><span data-en="What is the Reality Gap report?">מהו דוח פער המציאות?</span><span class="chev">⌄</span></summary>
+      <p data-en="You export two files from TradingView: the alerts log and the Strategy Tester's list of trades. PineCheck matches them and shows which backtest signals never fired live, which alerts fired with no matching backtest signal, and how much of the backtest's profit came from trades that never fired. Files are read in your browser and are not uploaded.">מייצאים שני קבצים מ-TradingView: לוג ההתראות ורשימת העסקאות של ה-Strategy Tester. PineCheck מתאים ביניהם ומראה אילו איתותי בקטסט לא נורו בלייב, אילו התראות נורו בלי איתות תואם בבקטסט, וכמה מרווח הבקטסט הגיע מעסקאות שלא נורו. הקבצים נקראים בדפדפן שלך ולא מועלים.</p>
+    </details>
+    <details>
       <summary><span data-en="Does my code leave the browser?">הקוד שלי עוזב את הדפדפן?</span><span class="chev">⌄</span></summary>
       <p data-en="No. Every check, backtest and saved script runs and persists locally on your machine — nothing is ever uploaded to a server.">לא. כל בדיקה, בקטסט וסקריפט שמור רצים ונשמרים מקומית אצלך — שום דבר לא נשלח לשרת.</p>
     </details>
@@ -1006,6 +1033,9 @@
 <script>
 (function(){
   const KEY = 'pinecheck.lang';
+  /* Waitlist form for the features marked "coming next". Empty = no link is shown. */
+  const WAITLIST_URL = '';
+  if (WAITLIST_URL) document.querySelectorAll('.js-waitlist').forEach(a => { a.href = WAITLIST_URL; a.hidden = false; });
   const els = Array.prototype.slice.call(document.querySelectorAll('[data-en]'));
   els.forEach(el => el.setAttribute('data-he', el.innerHTML));
   const btn = document.getElementById('langToggle');
