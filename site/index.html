@@ -241,6 +241,16 @@
      outside .topnav, which scrolls sideways and would clip it. */
   .dock-caret{width:9px;height:9px;flex:0 0 auto;opacity:.7;transition:transform var(--dur-fast) var(--ease-standard);}
   .dock-btn[aria-expanded="true"] .dock-caret{transform:rotate(180deg);}
+  /* Labs is the last button, and the bar scrolls sideways when it does not fit. Pinned to
+     the trailing edge, Labs stays in view and the other tabs pass under it. The shared
+     indicator would be hidden behind its background, so a pinned Labs paints its own pill. */
+  .topnav #dockLabs{position:sticky;right:0;z-index:2;}
+  .topnav.is-clipped #dockLabs{background:#0b100e;box-shadow:-12px 0 10px -4px #0b100e;}
+  .topnav.is-clipped #dockLabs:hover:not(.active){background:#131916;}
+  .topnav.is-clipped #dockLabs.active{
+    background:linear-gradient(180deg, color-mix(in srgb, var(--gold) 24%, #0b100e), color-mix(in srgb, var(--gold) 9%, #0b100e));
+    box-shadow:0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent) inset, -12px 0 10px -4px #0b100e;
+  }
   .labs-menu{
     position:absolute;z-index:70;min-width:178px;padding:5px;
     display:flex;flex-direction:column;gap:2px;
@@ -310,7 +320,7 @@
 
   .pro-cta{display:inline-flex;align-items:center;gap:6px;}
   .pro-cta svg{flex:0 0 auto;}
-  @media (max-width:700px){ .dock-label{display:none;} .dock-btn{padding:8px 11px;} .topbar-brand .brand-word{display:none;} .brand-badge{display:none;} .pro-cta .pro-label{display:none;} .pro-cta{padding:6px 9px!important;} }
+  @media (max-width:700px){ .dock-label{display:none;} .dock-btn{padding:8px 11px;} .topbar-brand .brand-word{display:none;} .brand-badge{display:none;} .pro-cta .pro-label{display:none;} .pro-cta{padding:6px 9px!important;} #profileChipText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} }
 
   .tab-panel{margin-top:14px;}
   .tab-panel.panel-enter{animation:panelIn var(--dur-reveal) var(--ease-out);}
@@ -2249,12 +2259,17 @@ function moveDockIndicator(){
   const indicator = document.getElementById('dockIndicator');
   const dock = document.querySelector('.topnav');
   if (!indicator || !dock) return;
-  if (!activeBtn){ indicator.style.opacity = '0'; return; }
+  /* When the bar does not fit it scrolls sideways and Labs stays pinned (see the CSS). */
+  const clipped = dock.scrollWidth > dock.clientWidth + 1;
+  dock.classList.toggle('is-clipped', clipped);
+  /* A pinned Labs button paints its own pill; the indicator would sit behind it. */
+  if (!activeBtn || (clipped && activeBtn.id === 'dockLabs')){ indicator.style.opacity = '0'; return; }
   indicator.style.opacity = '1';
   const dockRect = dock.getBoundingClientRect();
   const btnRect = activeBtn.getBoundingClientRect();
   indicator.style.width = btnRect.width + 'px';
-  indicator.style.transform = 'translateX(' + (btnRect.left - dockRect.left) + 'px)';
+  /* The indicator scrolls with the tabs, so its offset is in content coordinates. */
+  indicator.style.transform = 'translateX(' + (btnRect.left - dockRect.left + dock.scrollLeft) + 'px)';
 }
 
 function activateTab(target){
@@ -2336,9 +2351,10 @@ function openLabsMenu(focusItem){
   });
   /* The chosen item is hidden with the menu, so hand focus back to the button. */
   menu.addEventListener('click', (e) => { if (e.target.closest('.labs-item')) btn.focus(); });
+  /* Capture phase: the profile chip stops propagation, and its click must still close this menu. */
   document.addEventListener('click', (e) => {
     if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) closeLabsMenu(false);
-  });
+  }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) closeLabsMenu(true); });
   window.addEventListener('resize', () => closeLabsMenu(false));
   if (nav) nav.addEventListener('scroll', () => closeLabsMenu(false));
@@ -2346,6 +2362,8 @@ function openLabsMenu(focusItem){
 window.addEventListener('resize', moveDockIndicator);
 window.addEventListener('load', moveDockIndicator);
 setTimeout(moveDockIndicator, 60);
+/* The bar also changes width without a window resize, e.g. when the profile chip appears. */
+if (window.ResizeObserver && document.getElementById('topNav')) new ResizeObserver(moveDockIndicator).observe(document.getElementById('topNav'));
 document.querySelectorAll(ALL_TAB_TRIGGERS).forEach(btn => {
   btn.addEventListener('click', () => {
     activateTab(btn.getAttribute('data-tab'));

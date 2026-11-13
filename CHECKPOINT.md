@@ -209,8 +209,9 @@ Spec: `docs/superpowers/specs/2026-11-13-nav-and-labs-design.md`. תוכנית: 
 
 - **ניווט** — Reality ראשון וברירת המחדל; Tester, Chart ו-Patterns מאחורי כפתור Labs. בראש כל פאנל Labs: "Labs: PineCheck's own approximation of your script, not TradingView's results."
 - **Reality** — בחירה ידנית של אזור זמן לא נדרסת בזיהוי חוזר (`state.offsetManual` ב-`gap/ui.js`); במצב entries-only סלוט היפוך מצפה להתראה אחת (`match.expected`); `ghostExits` מוצג בכרטיס Ghost signals ובסיכום המועתק.
-- **בדיקות** — `tests/gap.test.mjs` 43 בדיקות (היו 32); `tests/regression.mjs` קיבל מקטע "Navigation and Labs".
-- **ידוע ולא טופל** — ברוחב 375px הסרגל נגלל אופקית ומציג כשני כפתורים בכל רגע, כך ש-Labs לא נראה בלי גלילה (היה כך גם עם שבעה טאבים). `npm test` נכשל ב-Git Bash במחשב הזה בגלל npm עצמו; להריץ את שתי הפקודות ישירות.
+- **בדיקות** — `tests/gap.test.mjs` 45 בדיקות (היו 32); `tests/regression.mjs` קיבל מקטע "Navigation and Labs".
+- **תיקוני הסקירה העצמאית** — (1) כפתור Labs נעוץ (`position:sticky`) בקצה הסרגל כשהסרגל לא נכנס ברוחב (`.topnav.is-clipped`, נקבע ב-`moveDockIndicator`), ומצייר לעצמו את סימון הפעיל; האינדיקטור מחשב מיקום עם `scrollLeft`. (2) בטלפון (עד 700px) הכיתוב בצ'יפ הפרופיל מוסתר ויזואלית ונשאר רק האווטאר, כך שב-375px נראים Reality, Check, Performance ו-Labs. (3) `ghostExits` נספר באותות (slots בלי כניסה), לא בעסקאות, ולכן לא יעלה על `ghost`. (4) מאזין הלחיצה-בחוץ של תפריט Labs בשלב capture, כי צ'יפ הפרופיל עוצר propagation.
+- **ידוע ולא טופל** — ב-375px Library נראה רק בגלילה אופקית של הסרגל; ברוחב 701–999px הסרגל עדיין נגלל (Labs נעוץ ונראה). לכפתורי הסרגל אין שם נגיש כשהכיתוב מוסתר (עד 700px). קישור `#code=` פגום נפתח על Reality בלי הודעה. `site/gap/ui.js` בלי בדיקות אוטומטיות. `npm test` נכשל ב-Git Bash במחשב הזה בגלל npm עצמו; להריץ את שתי הפקודות ישירות.
 
 ## 12. הצעדים הבאים האפשריים
 

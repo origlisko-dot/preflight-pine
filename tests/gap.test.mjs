@@ -355,6 +355,33 @@ test('buildReport + summaryText: ghost exits are counted and reported', () => {
   assert.ok(summaryText(clean, meta).includes('0 ghost, '));
 });
 
+test('buildReport: ghost exits count signals, so they never exceed the ghost count', () => {
+  /* three entries on separate bars, closed together on one bar that never alerted */
+  const slots = [
+    { t: 3600, rows: 1, kinds: ['entry'], tradeNos: [1] },
+    { t: 7200, rows: 1, kinds: ['entry'], tradeNos: [2] },
+    { t: 10800, rows: 1, kinds: ['entry'], tradeNos: [3] },
+    { t: 14400, rows: 3, kinds: ['exit', 'exit', 'exit'], tradeNos: [1, 2, 3] },
+  ];
+  const trades = [1, 2, 3].map((no, i) => ({ no, entrySlot: i, exitSlot: 3, pnl: null }));
+  const alerts = [{ t: 3602 }, { t: 7202 }, { t: 10802 }];
+  const opts = { offsetSec: 0, tolSec: 600, windowStart: 3602, windowEnd: 14500, entriesOnly: false };
+  const meta = { alertNames: ['A'], barSec: 3600, offsetSec: 0, windowStart: 3602, windowEnd: 14500 };
+  const r = buildReport(slots, trades, alerts, matchSlots(slots, alerts, opts), 0);
+  assert.equal(r.ghost, 1);
+  assert.equal(r.ghostExits, 1);
+  assert.ok(summaryText(r, meta).includes('1 ghost (1 exit), '));
+});
+
+test('buildReport: a missed reversal in entries-only mode is not reported as a ghost exit', () => {
+  const r = reversal();
+  const alerts = [{ t: 3602 }];
+  const rep = buildReport(r.slots, r.trades, alerts,
+    matchSlots(r.slots, alerts, { ...r.opts, entriesOnly: true }), 0);
+  assert.equal(rep.ghost, 1);
+  assert.equal(rep.ghostExits, 0);
+});
+
 /* ---------- stage 2: behaviours that had no test ---------- */
 
 test('fmtOffset: sign, zero padding and half-hour zones', () => {

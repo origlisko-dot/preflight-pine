@@ -195,6 +195,24 @@ console.log('[6] Navigation and Labs');
   const shareLoader = (indexHtml.match(/\(function loadFromShareLinkIfPresent\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
   if (shareLoader.includes("activateTab('validator')")) ok('a #code= share link opens on Check');
   else fail('a #code= share link no longer opens on Check');
+
+  /* The bar scrolls sideways when it does not fit; Labs is last, so it must stay pinned. */
+  if (/\.topnav #dockLabs\{[^}]*position:sticky/.test(indexHtml)) ok('Labs button stays pinned when the bar is clipped');
+  else fail('Labs button can scroll out of view when the bar is clipped');
+
+  const mover = (indexHtml.match(/function moveDockIndicator\(\)\{[\s\S]*?\n\}/) || [''])[0];
+  if (mover.includes('dock.scrollLeft')) ok('tab indicator accounts for a scrolled bar');
+  else fail('tab indicator ignores the scroll position of the bar');
+
+  /* On a phone the chip's text would leave room for one tab only; the avatar stays. */
+  const phoneRule = (indexHtml.match(/@media \(max-width:700px\)\{ \.dock-label\{display:none;\}[^\n]*/) || [''])[0];
+  if (/#profileChipText\{[^}]*clip-path/.test(phoneRule)) ok('profile chip collapses to its avatar on a phone');
+  else fail('profile chip text still takes bar space on a phone');
+
+  /* The profile chip stops click propagation, so a bubble-phase listener never sees it. */
+  const labsWiring = (indexHtml.match(/\(function wireLabsMenu\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/document\.addEventListener\('click', \(e\) => \{[^}]*closeLabsMenu\(false\);\s*\}, true\);/.test(labsWiring)) ok('Labs menu closes on any outside click (capture phase)');
+  else fail('Labs menu outside-click listener is not in the capture phase');
 }
 
 /* ---------- summary ---------- */

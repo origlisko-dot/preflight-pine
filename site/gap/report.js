@@ -120,7 +120,8 @@ export function buildReport(slots, trades, alerts, match, offsetSec) {
     }
     if (inWindowNet > 0) ghostPnlShare = ghostPnl / inWindowNet;
   }
-  const ghostExits = trades.filter((tr) => tr.exitSlot !== null && status[tr.exitSlot] === 'ghost').length;
+  /* Counted in signals, like `ghost`: one bar that closes three trades is one ghost exit. */
+  const ghostExits = slots.filter((s, i) => status[i] === 'ghost' && !s.kinds.includes('entry')).length;
 
   return {
     matched, ghost, phantom,
