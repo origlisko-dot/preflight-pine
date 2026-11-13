@@ -165,6 +165,38 @@ for (const needle of ['id="panel-reality"', 'id="dockTabReality"', 'src="gap/ui.
   else fail(`index.html is missing ${needle}`);
 }
 
+/* ---------- 9. Navigation: Reality first, approximating tools behind Labs ---------- */
+console.log('[6] Navigation and Labs');
+{
+  const nav = (indexHtml.match(/<nav class="topnav"[\s\S]*?<\/nav>/) || [''])[0];
+  const order = [...nav.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]).join(',');
+  if (order === 'reality,validator,performance,library') ok('tab bar order is reality, validator, performance, library');
+  else fail(`tab bar order is "${order}"`);
+
+  if (nav.includes('id="dockLabs"') && nav.indexOf('id="dockLabs"') > nav.indexOf('data-tab="library"')) ok('Labs button follows Library in the bar');
+  else fail('Labs button is missing from the bar or not after Library');
+
+  const menu = (indexHtml.match(/<div class="labs-menu"[\s\S]*?<\/div>/) || [''])[0];
+  const items = [...menu.matchAll(/id="(dockTab[A-Za-z]+)"[^>]*data-tab="([a-z]+)"/g)].map((m) => m[1] + ':' + m[2]).join(',');
+  if (items === 'dockTabTester:tester,dockTabChart:chart,dockTabPatterns:patterns') ok('Labs menu holds Tester, Chart, Patterns');
+  else fail(`Labs menu items are "${items}"`);
+
+  const tag = (id) => (indexHtml.match(new RegExp('<section[^>]*id="' + id + '"[^>]*>')) || [''])[0];
+  if (tag('panel-reality') && !/\shidden[\s>]/.test(tag('panel-reality'))) ok('Reality panel is the one shown on load');
+  else fail('Reality panel is hidden on load');
+  if (/\shidden[\s>]/.test(tag('panel-validator'))) ok('Check panel is hidden on load');
+  else fail('Check panel is not hidden on load');
+
+  const labsLine = "Labs: PineCheck's own approximation of your script, not TradingView's results.";
+  const n = indexHtml.split(labsLine).length - 1;
+  if (n === 3) ok('Labs line appears on the three Labs panels');
+  else fail(`Labs line appears ${n} times, expected 3`);
+
+  const shareLoader = (indexHtml.match(/\(function loadFromShareLinkIfPresent\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (shareLoader.includes("activateTab('validator')")) ok('a #code= share link opens on Check');
+  else fail('a #code= share link no longer opens on Check');
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {

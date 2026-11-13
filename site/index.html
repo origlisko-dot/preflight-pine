@@ -208,7 +208,7 @@
     transition:box-shadow var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard);
   }
   .topbar.scrolled{box-shadow:0 16px 36px -24px rgba(0,0,0,0.9);border-bottom-color:var(--glass-border-bright);}
-  .topbar-inner{max-width:1220px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 16px;}
+  .topbar-inner{position:relative;max-width:1220px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 16px;}
   .topbar-brand{display:flex;align-items:center;gap:9px;flex:0 0 auto;}
   .brand-mark{filter:drop-shadow(0 2px 7px rgba(47,191,113,0.28));flex:0 0 auto;}
   .brand-word{font-family:var(--font-serif);font-weight:700;font-size:16px;letter-spacing:.005em;color:var(--text);line-height:1;}
@@ -237,6 +237,26 @@
   .dock-icon{width:16px;height:16px;flex:0 0 auto;}
   .dock-label{font-size:12.5px;font-weight:600;}
   .dock-btn.active .dock-icon{filter:drop-shadow(0 0 7px rgba(47,191,113,0.5));}
+  /* Labs: one bar button that opens a menu of the approximating tools. The menu sits
+     outside .topnav, which scrolls sideways and would clip it. */
+  .dock-caret{width:9px;height:9px;flex:0 0 auto;opacity:.7;transition:transform var(--dur-fast) var(--ease-standard);}
+  .dock-btn[aria-expanded="true"] .dock-caret{transform:rotate(180deg);}
+  .labs-menu{
+    position:absolute;z-index:70;min-width:178px;padding:5px;
+    display:flex;flex-direction:column;gap:2px;
+    background:rgba(12,18,15,0.97);border:1px solid var(--glass-border-bright);border-radius:12px;
+    box-shadow:0 18px 40px -18px rgba(0,0,0,0.9);
+  }
+  .labs-menu[hidden]{display:none;}
+  .labs-item{
+    display:flex;align-items:center;gap:9px;width:100%;
+    background:transparent;border:none;color:var(--text-dim);font:inherit;font-size:12.5px;font-weight:600;
+    padding:9px 11px;border-radius:8px;min-height:36px;text-align:start;white-space:nowrap;cursor:pointer;
+    transition:color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+  }
+  .labs-item:hover,.labs-item:focus-visible{color:var(--text);background:rgba(255,255,255,0.05);}
+  .labs-item.active{color:var(--gold);}
+  .labs-note{margin:0 0 12px;padding:7px 11px;font-size:12px;color:var(--text-dim);border:1px dashed var(--glass-border);border-radius:9px;}
   .topbar-actions{margin-inline-start:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto;}
   .lang-toggle{display:none!important;font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--text-dim);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:999px;padding:5px 12px;min-height:28px;transition:color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);}
   .lang-toggle:hover{color:var(--gold);border-color:var(--glass-border-bright);}
@@ -917,35 +937,42 @@
     <div class="bar-divider" aria-hidden="true"></div>
     <nav class="topnav" role="tablist" id="topNav">
       <div class="dock-indicator" id="dockIndicator"></div>
-      <button class="dock-btn active" id="dockTabValidator" data-tab="validator" role="tab" aria-selected="true" aria-controls="panel-validator">
+      <button class="dock-btn active" id="dockTabReality" data-tab="reality" role="tab" aria-selected="true" aria-controls="panel-reality">
+        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><polyline points="2.5,13.5 7,8.5 10.5,11.5 17.5,4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></polyline><polyline points="2.5,16.5 7,13.5 10.5,15.5 17.5,11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 2.4"></polyline></svg>
+        <span class="dock-label">Reality</span>
+      </button>
+      <button class="dock-btn" id="dockTabValidator" data-tab="validator" role="tab" aria-selected="false" aria-controls="panel-validator">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.4"></circle><path d="M6.3 10.2l2.2 2.2 4.7-4.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         <span class="dock-label">בדיקה</span>
-      </button>
-      <button class="dock-btn" id="dockTabTester" data-tab="tester" role="tab" aria-selected="false" aria-controls="panel-tester">
-        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><path d="M3.2 13.5a6.8 6.8 0 1113.6 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path><line x1="10" y1="13.5" x2="13.4" y2="8.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line><circle cx="10" cy="13.5" r="1.4" fill="currentColor"></circle><path d="M4.5 16.8h11" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.5"></path></svg>
-        <span class="dock-label">טסטר</span>
-      </button>
-      <button class="dock-btn" id="dockTabChart" data-tab="chart" role="tab" aria-selected="false" aria-controls="panel-chart">
-        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><line x1="5" y1="2.5" x2="5" y2="7.5" stroke="currentColor" stroke-width="1.2"></line><rect x="3.5" y="4.5" width="3" height="5.5" rx="0.4" fill="currentColor"></rect><line x1="10" y1="8.5" x2="10" y2="17" stroke="currentColor" stroke-width="1.2"></line><rect x="8.5" y="9.5" width="3" height="5" rx="0.4" fill="currentColor"></rect><line x1="15" y1="2" x2="15" y2="11.5" stroke="currentColor" stroke-width="1.2"></line><rect x="13.5" y="3.5" width="3" height="6" rx="0.4" fill="currentColor"></rect></svg>
-        <span class="dock-label">גרף</span>
       </button>
       <button class="dock-btn" id="dockTabPerformance" data-tab="performance" role="tab" aria-selected="false" aria-controls="panel-performance">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="3" y="12" width="3.2" height="5" rx="0.6" fill="currentColor"></rect><rect x="8.4" y="7.5" width="3.2" height="9.5" rx="0.6" fill="currentColor"></rect><rect x="13.8" y="3" width="3.2" height="14" rx="0.6" fill="currentColor"></rect></svg>
         <span class="dock-label">ביצועים</span>
       </button>
-      <button class="dock-btn" id="dockTabReality" data-tab="reality" role="tab" aria-selected="false" aria-controls="panel-reality">
-        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><polyline points="2.5,13.5 7,8.5 10.5,11.5 17.5,4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></polyline><polyline points="2.5,16.5 7,13.5 10.5,15.5 17.5,11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 2.4"></polyline></svg>
-        <span class="dock-label">Reality</span>
-      </button>
-      <button class="dock-btn" id="dockTabPatterns" data-tab="patterns" role="tab" aria-selected="false" aria-controls="panel-patterns">
-        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="2.4" y="6" width="2.6" height="5" rx="0.5" fill="currentColor"></rect><line x1="3.7" y1="4.2" x2="3.7" y2="6" stroke="currentColor" stroke-width="1"></line><line x1="3.7" y1="11" x2="3.7" y2="12.8" stroke="currentColor" stroke-width="1"></line><rect x="7.1" y="4.5" width="2.6" height="4" rx="0.5" fill="currentColor"></rect><line x1="8.4" y1="3" x2="8.4" y2="4.5" stroke="currentColor" stroke-width="1"></line><line x1="8.4" y1="8.5" x2="8.4" y2="10" stroke="currentColor" stroke-width="1"></line><circle cx="13.4" cy="12.4" r="3.2" stroke="currentColor" stroke-width="1.3"></circle><line x1="15.7" y1="14.7" x2="17.6" y2="16.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></line></svg>
-        <span class="dock-label">דפוסים</span>
-      </button>
       <button class="dock-btn" id="menuTabLibrary" data-tab="library" role="tab" aria-selected="false" aria-controls="panel-library">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="3.5" y="3.5" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.4"></rect><line x1="6.5" y1="7.5" x2="13.5" y2="7.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></line><line x1="6.5" y1="10.5" x2="13.5" y2="10.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></line><line x1="6.5" y1="13.5" x2="11" y2="13.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></line></svg>
         <span class="dock-label">ספרייה</span>
       </button>
+      <button class="dock-btn" id="dockLabs" type="button" role="tab" aria-selected="false" aria-haspopup="menu" aria-expanded="false" aria-controls="labsMenu">
+        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><path d="M8 2.8h4M8.6 2.8v5.1L4.3 15a1.6 1.6 0 001.4 2.4h8.6a1.6 1.6 0 001.4-2.4L11.4 7.9V2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.4 12.6h7.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.6"></path></svg>
+        <span class="dock-label">Labs</span>
+        <svg class="dock-caret" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.8l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </button>
     </nav>
+    <div class="labs-menu" id="labsMenu" role="menu" aria-labelledby="dockLabs" hidden>
+      <button class="labs-item" id="dockTabTester" data-tab="tester" role="menuitem" tabindex="-1" aria-controls="panel-tester">
+        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><path d="M3.2 13.5a6.8 6.8 0 1113.6 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path><line x1="10" y1="13.5" x2="13.4" y2="8.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line><circle cx="10" cy="13.5" r="1.4" fill="currentColor"></circle><path d="M4.5 16.8h11" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.5"></path></svg>
+        <span class="labs-item-label">טסטר</span>
+      </button>
+      <button class="labs-item" id="dockTabChart" data-tab="chart" role="menuitem" tabindex="-1" aria-controls="panel-chart">
+        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><line x1="5" y1="2.5" x2="5" y2="7.5" stroke="currentColor" stroke-width="1.2"></line><rect x="3.5" y="4.5" width="3" height="5.5" rx="0.4" fill="currentColor"></rect><line x1="10" y1="8.5" x2="10" y2="17" stroke="currentColor" stroke-width="1.2"></line><rect x="8.5" y="9.5" width="3" height="5" rx="0.4" fill="currentColor"></rect><line x1="15" y1="2" x2="15" y2="11.5" stroke="currentColor" stroke-width="1.2"></line><rect x="13.5" y="3.5" width="3" height="6" rx="0.4" fill="currentColor"></rect></svg>
+        <span class="labs-item-label">גרף</span>
+      </button>
+      <button class="labs-item" id="dockTabPatterns" data-tab="patterns" role="menuitem" tabindex="-1" aria-controls="panel-patterns">
+        <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="2.4" y="6" width="2.6" height="5" rx="0.5" fill="currentColor"></rect><line x1="3.7" y1="4.2" x2="3.7" y2="6" stroke="currentColor" stroke-width="1"></line><line x1="3.7" y1="11" x2="3.7" y2="12.8" stroke="currentColor" stroke-width="1"></line><rect x="7.1" y="4.5" width="2.6" height="4" rx="0.5" fill="currentColor"></rect><line x1="8.4" y1="3" x2="8.4" y2="4.5" stroke="currentColor" stroke-width="1"></line><line x1="8.4" y1="8.5" x2="8.4" y2="10" stroke="currentColor" stroke-width="1"></line><circle cx="13.4" cy="12.4" r="3.2" stroke="currentColor" stroke-width="1.3"></circle><line x1="15.7" y1="14.7" x2="17.6" y2="16.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></line></svg>
+        <span class="labs-item-label">דפוסים</span>
+      </button>
+    </div>
     <div class="topbar-actions">
       <div class="bar-divider" aria-hidden="true"></div>
       <a class="btn small primary pro-cta" id="proBtn" href="pricing.html" style="text-decoration:none;min-height:30px;padding:5px 13px;"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5l2.1 4.6 5 .6-3.7 3.4 1 4.9L10 14.9 5.6 16.4l1-4.9L2.9 8.1l5-.6z" fill="currentColor"></path></svg><span class="pro-label">שדרוג ל-Pro</span></a>
@@ -977,7 +1004,7 @@
 
 
   <!-- ===== TAB: VALIDATOR ===== -->
-  <section class="tab-panel" id="panel-validator" data-panel="validator" role="tabpanel" aria-labelledby="dockTabValidator">
+  <section class="tab-panel" id="panel-validator" data-panel="validator" role="tabpanel" aria-labelledby="dockTabValidator" hidden>
     <div class="grid2">
       <div class="glass">
         <div class="panel-head"><span class="panel-title">קוד Pine Script</span><span id="lineCount" class="meta-row" style="margin:0;"></span></div>
@@ -1086,7 +1113,7 @@
   </section>
 
   <!-- ===== TAB: REALITY GAP (logic lives in gap/*.js) ===== -->
-  <section class="tab-panel" id="panel-reality" data-panel="reality" role="tabpanel" aria-labelledby="dockTabReality" data-screen-label="Reality Gap" hidden>
+  <section class="tab-panel" id="panel-reality" data-panel="reality" role="tabpanel" aria-labelledby="dockTabReality" data-screen-label="Reality Gap">
     <div class="glass">
       <div class="panel-head"><span class="panel-title">Reality Gap: did live match the backtest?</span></div>
       <div class="panel-body">
@@ -1133,6 +1160,7 @@
 
   <!-- ===== TAB: STRATEGY TESTER ===== -->
   <section class="tab-panel" id="panel-tester" data-panel="tester" role="tabpanel" aria-labelledby="dockTabTester" data-screen-label="Strategy Tester" hidden>
+    <p class="labs-note">Labs: PineCheck's own approximation of your script, not TradingView's results.</p>
 
     <div class="glass" style="margin-bottom:16px;">
       <div class="panel-head">
@@ -1279,6 +1307,7 @@
 
   <!-- ===== TAB: PATTERNS ===== -->
   <section class="tab-panel" id="panel-patterns" data-panel="patterns" role="tabpanel" aria-labelledby="dockTabPatterns" data-screen-label="Patterns" hidden>
+    <p class="labs-note">Labs: PineCheck's own approximation of your script, not TradingView's results.</p>
 
     <div class="glass" style="margin-bottom:16px;">
       <div class="panel-head">
@@ -1391,6 +1420,7 @@
 
   <!-- ===== TAB: CHART ===== -->
   <section class="tab-panel" id="panel-chart" data-panel="chart" role="tabpanel" aria-labelledby="dockTabChart" hidden>
+    <p class="labs-note">Labs: PineCheck's own approximation of your script, not TradingView's results.</p>
     <div class="glass">
       <div class="panel-head">
         <span class="panel-title">גרף אינטראקטיבי — Lightweight Charts™ מבית TradingView</span>
@@ -2211,7 +2241,9 @@ function escapeHtml(s){
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 })();
-const ALL_TAB_TRIGGERS = '.dock-btn';
+const ALL_TAB_TRIGGERS = '.dock-btn[data-tab], .labs-item';
+/* Tabs that live behind the Labs button. The button has no data-tab of its own. */
+const LABS_TABS = ['tester', 'chart', 'patterns'];
 function moveDockIndicator(){
   const activeBtn = document.querySelector('.dock-btn.active');
   const indicator = document.getElementById('dockIndicator');
@@ -2229,8 +2261,17 @@ function activateTab(target){
   document.querySelectorAll(ALL_TAB_TRIGGERS).forEach(b => {
     const on = b.getAttribute('data-tab') === target;
     b.classList.toggle('active', on);
-    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', on ? 'true' : 'false');
+    else if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
   });
+  const labsBtn = document.getElementById('dockLabs');
+  if (labsBtn){
+    const inLabs = LABS_TABS.includes(target);
+    labsBtn.classList.toggle('active', inLabs);
+    labsBtn.setAttribute('aria-selected', inLabs ? 'true' : 'false');
+  }
+  closeLabsMenu(false);
   document.querySelectorAll('.tab-panel').forEach(p => {
     const show = p.getAttribute('data-panel') === target;
     p.hidden = !show;
@@ -2243,6 +2284,65 @@ function activateTab(target){
   moveDockIndicator();
   if (target === 'chart') renderPriceChartForCurrentScript();
 }
+
+function closeLabsMenu(returnFocus){
+  const btn = document.getElementById('dockLabs');
+  const menu = document.getElementById('labsMenu');
+  if (!btn || !menu || menu.hidden) return;
+  menu.hidden = true;
+  btn.setAttribute('aria-expanded', 'false');
+  if (returnFocus) btn.focus();
+}
+function openLabsMenu(focusItem){
+  const btn = document.getElementById('dockLabs');
+  const menu = document.getElementById('labsMenu');
+  if (!btn || !menu) return;
+  menu.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  /* Under the button, but never past the edge of a narrow screen. */
+  const host = (menu.offsetParent || document.body).getBoundingClientRect();
+  const b = btn.getBoundingClientRect();
+  const left = Math.max(8, Math.min(b.left, document.documentElement.clientWidth - menu.offsetWidth - 8));
+  menu.style.left = (left - host.left) + 'px';
+  menu.style.top = (b.bottom - host.top + 6) + 'px';
+  if (focusItem){
+    const item = menu.querySelector('.labs-item.active') || menu.querySelector('.labs-item');
+    if (item) item.focus();
+  }
+}
+(function wireLabsMenu(){
+  const btn = document.getElementById('dockLabs');
+  const menu = document.getElementById('labsMenu');
+  const nav = document.getElementById('topNav');
+  if (!btn || !menu) return;
+  btn.addEventListener('click', () => { if (menu.hidden) openLabsMenu(false); else closeLabsMenu(false); });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    openLabsMenu(true);
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab'){ closeLabsMenu(false); return; }
+    const items = Array.from(menu.querySelectorAll('.labs-item'));
+    const i = items.indexOf(document.activeElement);
+    let next = -1;
+    if (e.key === 'ArrowDown') next = (i + 1) % items.length;
+    else if (e.key === 'ArrowUp') next = (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    if (next === -1) return;
+    e.preventDefault();
+    items[next].focus();
+  });
+  /* The chosen item is hidden with the menu, so hand focus back to the button. */
+  menu.addEventListener('click', (e) => { if (e.target.closest('.labs-item')) btn.focus(); });
+  document.addEventListener('click', (e) => {
+    if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) closeLabsMenu(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) closeLabsMenu(true); });
+  window.addEventListener('resize', () => closeLabsMenu(false));
+  if (nav) nav.addEventListener('scroll', () => closeLabsMenu(false));
+})();
 window.addEventListener('resize', moveDockIndicator);
 window.addEventListener('load', moveDockIndicator);
 setTimeout(moveDockIndicator, 60);
@@ -2273,7 +2373,8 @@ document.querySelectorAll(ALL_TAB_TRIGGERS).forEach(btn => {
     const target = tabs[next];
     if (!target) return;
     target.focus();
-    activateTab(target.getAttribute('data-tab'));
+    /* Labs has no panel of its own: it takes focus and waits for Enter or ArrowDown. */
+    if (target.hasAttribute('data-tab')) activateTab(target.getAttribute('data-tab'));
   });
 })();
 
@@ -2485,6 +2586,8 @@ shareBtn.addEventListener('click', async () => {
     codeInput.value = decoded;
     updateMeta();
     updateHighlight();
+    /* The app opens on Reality; a shared script belongs on Check. */
+    activateTab('validator');
   }
 })();
 
@@ -2714,7 +2817,7 @@ function renderEdgeFlags(input){
   const run = window.__stGetLast ? window.__stGetLast() : null;
   const rtrades = run && run.res && run.res.trades ? run.res.trades : [];
   if (rtrades.length < 10){
-    robustBox.innerHTML = edgeFlagHtml('neutral', L('רצף עסקאות אקראי (Monte Carlo)', 'Trade-order Monte Carlo'), L('הרץ בקטסט בטאב Strategy Tester עם 10+ עסקאות כדי לפתוח בדיקת עמידות: אותן עסקאות, בסדר אקראי — האם ה-drawdown נשאר נסבל?', 'Run a backtest in the Strategy Tester tab with 10+ trades to unlock a robustness check: the same trades, reshuffled — does the drawdown stay survivable?'));
+    robustBox.innerHTML = edgeFlagHtml('neutral', L('רצף עסקאות אקראי (Monte Carlo)', 'Trade-order Monte Carlo'), L('הרץ בקטסט בטאב Strategy Tester עם 10+ עסקאות כדי לפתוח בדיקת עמידות: אותן עסקאות, בסדר אקראי — האם ה-drawdown נשאר נסבל?', 'Run a backtest in the Strategy Tester tab (under Labs) with 10+ trades to unlock a robustness check: the same trades, reshuffled — does the drawdown stay survivable?'));
   } else {
     const mc = monteCarloDrawdown(rtrades, 300);
     const cap = (run.props && run.props.initialCapital) || 100000;
@@ -3312,7 +3415,7 @@ function renderPriceChartForCurrentScript(){
     if (sourceBadge) sourceBadge.textContent = (stLastRun.res.trades || []).length + L(' עסקאות מסומנות על הגרף', ' trades marked on the chart');
     if (tfToolbarEl){
       tfToolbarEl.classList.add('locked');
-      tfToolbarEl.title = L('טווח הזמן נקבע לפי הרצת הבקטסט האחרונה — כדי לשנות, הריצו בקטסט חדש בטאב Strategy Tester', 'Timeframe follows the last backtest run — to change it, run a new backtest in the Strategy Tester tab');
+      tfToolbarEl.title = L('טווח הזמן נקבע לפי הרצת הבקטסט האחרונה — כדי לשנות, הריצו בקטסט חדש בטאב Strategy Tester', 'Timeframe follows the last backtest run — to change it, run a new backtest in the Strategy Tester tab (under Labs)');
       tfToolbarEl.querySelectorAll('.tf-btn').forEach(b => {
         const on = b.getAttribute('data-tf') === stLastRun.cfg.tfLabel;
         b.classList.toggle('active', on);
@@ -3332,7 +3435,7 @@ function renderPriceChartForCurrentScript(){
   if (found.length >= 2){
     fastPeriod = found[0]; slowPeriod = found[found.length - 1];
     if (emaBadge) emaBadge.textContent = 'EMA/SMA ' + fastPeriod + '/' + slowPeriod + L(' — מהסקריפט שלך', ' — from your script');
-    if (sourceBadge) sourceBadge.textContent = L('זוהו ', 'Detected ') + found.length + L(' תקופות בעורך: ', ' periods in the editor: ') + found.join(', ') + L(' · הרץ בקטסט בטאב Tester כדי לסנכרן עסקאות אמיתיות', ' · run a backtest in the Tester tab to sync real trades');
+    if (sourceBadge) sourceBadge.textContent = L('זוהו ', 'Detected ') + found.length + L(' תקופות בעורך: ', ' periods in the editor: ') + found.join(', ') + L(' · הרץ בקטסט בטאב Tester כדי לסנכרן עסקאות אמיתיות', ' · run a backtest in the Tester tab (under Labs) to sync real trades');
   } else if (found.length === 1){
     fastPeriod = found[0]; slowPeriod = Math.max(found[0] * 2, found[0] + 5);
     if (emaBadge) emaBadge.textContent = 'EMA ' + fastPeriod + '/' + slowPeriod + L(' (תקופה שנייה משוערת)', ' (second period estimated)');
@@ -6942,7 +7045,7 @@ function stComputeMetrics(broker, data, props, runCfg){
     { sel: '#stOverviewEmpty .st-step:nth-child(3) > span:last-child', en: '<b>Run</b>Hit “Run backtest” — overview, trades and equity land here.' },
     { sel: '[data-stpanel="props"] .st-note', en: 'Loaded automatically from the <span class="ltr-inline">strategy()</span> declaration in the code; manual changes here win on the next run.' },
     { sel: '#stInputsHint', en: 'Every <span class="ltr-inline">input.*()</span> call in the script becomes a field here — tune parameters without touching code.' },
-    { sel: '#panel-performance .st-step:nth-child(1) > span:last-child', en: '<b>Run a backtest</b>in the <span class="ltr-inline" style="font-family:var(--font-mono);">Strategy Tester</span> tab — the 4 fields below fill in on their own from the results.' },
+    { sel: '#panel-performance .st-step:nth-child(1) > span:last-child', en: '<b>Run a backtest</b>in the <span class="ltr-inline" style="font-family:var(--font-mono);">Strategy Tester</span> tab (under Labs) — the 4 fields below fill in on their own from the results.' },
     { sel: '#panel-performance .st-step:nth-child(2) > span:last-child', en: '<b>Or enter manually</b>numbers from any other source (TradingView, a trade log, a spreadsheet) and press “Calculate”.' }
   ];
   let touchedText = [], touchedAttr = [], touchedHTML = [];
