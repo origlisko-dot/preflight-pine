@@ -39,7 +39,7 @@
 
 ## 3. האפליקציה (`index.html`) — 7 הטאבים
 
-ניווט: **topbar דביק** עם שבעה טאבים בשורה אחת: Check / Tester / Chart / Performance / Reality / Patterns / Library (מחלקות ה-CSS עדיין נקראות `.dock-*` — שם היסטורי; הדוק הצף ותפריט "More" הוסרו). מסך פתיחה (splash) עם "כניסה מהירה" או "הגדרת פרופיל" (נשמר ב-localStorage בלבד, לא חשבון בענן).
+ניווט (מאז 2026-11-13): **topbar דביק** עם Reality / Check / Performance / Library וכפתור **Labs** שפותח תפריט עם Tester / Chart / Patterns. האפליקציה נפתחת על Reality; קישור שיתוף `#code=` נפתח על Check. מזהי הטאבים (`data-tab`, `data-panel`) לא השתנו. `LABS_TABS` ו-`openLabsMenu`/`closeLabsMenu` ליד `activateTab`. (מחלקות ה-CSS עדיין נקראות `.dock-*` — שם היסטורי; הדוק הצף ותפריט "More" הוסרו). מסך פתיחה (splash) עם "כניסה מהירה" או "הגדרת פרופיל" (נשמר ב-localStorage בלבד, לא חשבון בענן).
 
 ### 3.1 Check (Validator)
 עורך קוד עם **הדגשת תחביר אמיתית** (טוקנייזר עצמי — מילות מפתח בזהב, strings בענבר, מספרים, namespaces). כפתורים: Run check (⌘/Ctrl+Enter), Clear, Clean/Buggy example, Share link (קידוד ב-hash של URL), Save to library.
@@ -202,6 +202,15 @@ c83d63e Typography: unify mixed-script headings (--font-serif-he)
 - **regression.mjs** — שלוש בדיקות חדשות שנכשלו לפני התיקונים: S2 יורה (ולא יורה על תג בתוך מחרוזת), כרטיסי docs מול ספירת המנוע, ו-"Bilingual EN/HE".
 - **המסמך הזה** — §2 (מספרי שורות), §3 (topbar, 6 טאבים, Performance במקום Coverage), §4 (44), §10 (אין הפניה ל-home).
 - **חשדות פתוחים מקריאת הקוד, לא אומתו בהרצה:** memo של קריאות בפרשן מתעלם מאיטרציות לולאה (~4259); כללי `strategy.exit` לא נמחקים בסגירת פוזיציה; S20/S24 כפולים על `== na`; חותמות זמן של נתוני הדמו נגזרות מ-`Date.now()`; `buildReportText` ו-`fmtDate` מפיקים עברית; React/ReactDOM/Babel נטענים מ-unpkg בכל כניסה עבור פאנל Tweaks שלא מוצג.
+
+## 11c. סבב 2026-11-13 — שלב 2: ניווט ו-Labs
+
+Spec: `docs/superpowers/specs/2026-11-13-nav-and-labs-design.md`. תוכנית: `docs/superpowers/plans/2026-11-13-nav-and-labs.md`.
+
+- **ניווט** — Reality ראשון וברירת המחדל; Tester, Chart ו-Patterns מאחורי כפתור Labs. בראש כל פאנל Labs: "Labs: PineCheck's own approximation of your script, not TradingView's results."
+- **Reality** — בחירה ידנית של אזור זמן לא נדרסת בזיהוי חוזר (`state.offsetManual` ב-`gap/ui.js`); במצב entries-only סלוט היפוך מצפה להתראה אחת (`match.expected`); `ghostExits` מוצג בכרטיס Ghost signals ובסיכום המועתק.
+- **בדיקות** — `tests/gap.test.mjs` 43 בדיקות (היו 32); `tests/regression.mjs` קיבל מקטע "Navigation and Labs".
+- **ידוע ולא טופל** — ברוחב 375px הסרגל נגלל אופקית ומציג כשני כפתורים בכל רגע, כך ש-Labs לא נראה בלי גלילה (היה כך גם עם שבעה טאבים). `npm test` נכשל ב-Git Bash במחשב הזה בגלל npm עצמו; להריץ את שתי הפקודות ישירות.
 
 ## 12. הצעדים הבאים האפשריים
 
