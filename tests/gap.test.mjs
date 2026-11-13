@@ -9,7 +9,7 @@ import { parseCsv, resolveColumns, parseTime, parseNumber } from '../site/gap/cs
 import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
-import { buildReport, selectCauses, summaryText } from '../site/gap/report.js';
+import { buildReport, selectCauses, summaryText, fmtUtc, fmtOffset, fmtBar } from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
@@ -353,4 +353,64 @@ test('buildReport + summaryText: ghost exits are counted and reported', () => {
   const clean = run([{ t: 3602 }, { t: 7202 }]);
   assert.equal(clean.ghostExits, 0);
   assert.ok(summaryText(clean, meta).includes('0 ghost, '));
+});
+
+/* ---------- stage 2: behaviours that had no test ---------- */
+
+test('fmtOffset: sign, zero padding and half-hour zones', () => {
+  assert.equal(fmtOffset(0), 'UTC+00:00');
+  assert.equal(fmtOffset(10800), 'UTC+03:00');
+  assert.equal(fmtOffset(19800), 'UTC+05:30');
+  assert.equal(fmtOffset(-16200), 'UTC−04:30');
+});
+
+test('fmtBar: units, plurals and a size that is no whole unit', () => {
+  assert.equal(fmtBar(60), '1 min');
+  assert.equal(fmtBar(2700), '45 min');
+  assert.equal(fmtBar(3600), '1 hour');
+  assert.equal(fmtBar(14400), '4 hours');
+  assert.equal(fmtBar(86400), '1 day');
+  assert.equal(fmtBar(604800), '1 week');
+  assert.equal(fmtBar(90), '90 s');
+});
+
+test('fmtUtc: epoch seconds to a UTC timestamp', () => {
+  assert.equal(fmtUtc(1791158400), '2026-10-05 00:00:00');
+  assert.equal(fmtUtc(1791158400 + 3723), '2026-10-05 01:02:03');
+});
+
+test('detectOffset: no alerts is ambiguous, not a guess', () => {
+  assert.deepEqual(detectOffset(hourly(5), [], 3600), { offsetSec: null, matched: 0, ambiguous: true });
+});
+
+test('buildReport: phantom rows are merged with slot rows in time order', () => {
+  const slots = hourly(3);
+  const alerts = [{ t: 2 }, { t: 1800 }, { t: 3602 }, { t: 7202 }];
+  const m = matchSlots(slots, alerts, plain(alerts, { tolSec: 600 }));
+  const rows = buildReport(slots, [], alerts, m, 0).rows;
+  assert.deepEqual(rows.map((r) => [r.t, r.status]), [[0, 'matched'], [1800, 'phantom'], [3600, 'matched'], [7200, 'matched']]);
+  assert.deepEqual(rows[1], { t: 1800, kind: 'alert', tradeNos: [], status: 'phantom', alerts: 1, delaySec: null });
+});
+
+test('buildReport: a reversal slot is one row of kind entry+exit', () => {
+  const r = reversal();
+  const rows = buildReport(r.slots, r.trades, r.alerts, matchSlots(r.slots, r.alerts, { ...r.opts, entriesOnly: false }), 0).rows;
+  assert.deepEqual(rows.map((x) => x.kind), ['entry', 'entry+exit']);
+  assert.deepEqual(rows[1].tradeNos, [1, 2]);
+});
+
+test('buildReport: median delay of an even number of matches is the mean of the middle two', () => {
+  const slots = hourly(2);
+  const alerts = [{ t: 2 }, { t: 3604 }];
+  assert.equal(buildReport(slots, [], alerts, matchSlots(slots, alerts, plain(alerts)), 0).medianDelaySec, 3);
+});
+
+test('summaryText: the Ghost P&L line follows the data', () => {
+  const slots = [{ t: 0, rows: 1, kinds: ['entry'], tradeNos: [1] }];
+  const m = { status: ['ghost'], slotAlerts: [[]], phantoms: [], duplicates: 0, ignored: 0 };
+  const meta = { alertNames: ['A'], barSec: 3600, offsetSec: 0, windowStart: 0, windowEnd: 10 };
+  const text = (pnl) => summaryText(buildReport(slots, [{ no: 1, entrySlot: 0, exitSlot: null, pnl }], [], m, 0), meta);
+  assert.ok(!text(null).includes('Ghost P&L'));
+  assert.ok(text(-50).split('\n').includes('Ghost P&L: -50.00'));
+  assert.ok(text(null).includes('Match rate: 0.0%'));
 });
