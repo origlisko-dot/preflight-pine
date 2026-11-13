@@ -22,6 +22,9 @@ const state = {
   alertsAll: null, alertsSkipped: 0,
   names: [], selectedNames: new Set(),
   barSec: null, offsetSec: null, entriesOnly: false,
+  /* True once the user picks a time zone by hand; detection then leaves it alone
+     until a new trades file is loaded. */
+  offsetManual: false,
 };
 
 /* One entry per input file: its parser, DOM ids, and the labels for manual column mapping. */
@@ -87,6 +90,7 @@ function loadText(key, text, sample = false) {
   $(f.ids.err).textContent = '';
   f.csv = null; f.overrides = {}; f.mapFields = []; f.sample = sample;
   $(f.ids.map).hidden = true;
+  if (key === 'trades') state.offsetManual = false;
   clearParsed(key);
   try {
     const csv = parseCsv(text);
@@ -159,6 +163,7 @@ function renderPicker() {
 
 /* Re-detect the trades file's time zone whenever the data it depends on changes. */
 function autoOffset() {
+  if (state.offsetManual) return;
   const note = $('gapOffsetNote');
   const alerts = selectedAlerts();
   if (!state.slots || !alerts.length || !state.barSec) { note.textContent = ''; note.className = 'gap-note'; return; }
@@ -252,7 +257,8 @@ function reportHtml(report) {
 
   html += '<div class="gap-cards">'
     + card('Match rate', report.matchRate === null ? '—' : pct(report.matchRate))
-    + card('Ghost signals', report.ghost, 'in backtest, never fired')
+    + card('Ghost signals', report.ghost, 'in backtest, never fired'
+      + (report.ghostExits ? ' · ' + report.ghostExits + (report.ghostExits === 1 ? ' exit' : ' exits') + ' among them' : ''))
     + card('Phantom alerts', report.phantom, 'fired, not in backtest')
     + card('Duplicate alerts', report.duplicates)
     + (report.ghostPnl === null ? '' : card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
@@ -360,6 +366,7 @@ function init() {
   });
   $('gapOffsetSel').addEventListener('change', (e) => {
     state.offsetSec = e.target.value === '' ? null : Number(e.target.value);
+    state.offsetManual = e.target.value !== '';
     $('gapOffsetNote').textContent = '';
     $('gapOffsetNote').className = 'gap-note';
     inputsChanged();
