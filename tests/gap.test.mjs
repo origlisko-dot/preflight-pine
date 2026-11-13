@@ -302,3 +302,55 @@ test('buildReport: carries alertsOutside through', () => {
   const m = { status: ['matched'], slotAlerts: [[0]], phantoms: [], duplicates: 0, ignored: 0, alertsOutside: 3 };
   assert.equal(buildReport(slots, [], [{ t: 1 }], m, 0).alertsOutside, 3);
 });
+
+/* ---------- stage 2: minors deferred from the Reality review ---------- */
+
+/* entry · reversal (exit + entry) · exit, with two alerts on the reversal bar */
+const reversal = () => ({
+  slots: [
+    { t: 3600, rows: 1, kinds: ['entry'], tradeNos: [1] },
+    { t: 7200, rows: 2, kinds: ['exit', 'entry'], tradeNos: [1, 2] },
+    { t: 10800, rows: 1, kinds: ['exit'], tradeNos: [2] },
+  ],
+  trades: [{ no: 1, entrySlot: 0, exitSlot: 1, pnl: null }, { no: 2, entrySlot: 1, exitSlot: 2, pnl: null }],
+  alerts: [{ t: 3602 }, { t: 7202 }, { t: 7210 }],
+  opts: { offsetSec: 0, tolSec: 3600, windowStart: 3602, windowEnd: 7210 },
+});
+
+test('matchSlots: entriesOnly counts a second alert on a reversal slot as a duplicate', () => {
+  const r = reversal();
+  const eo = matchSlots(r.slots, r.alerts, { ...r.opts, entriesOnly: true });
+  assert.deepEqual(eo.expected, [1, 1, 0]);
+  assert.equal(eo.duplicates, 1);
+  const all = matchSlots(r.slots, r.alerts, { ...r.opts, entriesOnly: false });
+  assert.deepEqual(all.expected, [1, 2, 1]);
+  assert.equal(all.duplicates, 0);
+});
+
+test('buildReport: a reversal slot with two alerts is a duplicate row in entries-only mode', () => {
+  const r = reversal();
+  const rowAt = (entriesOnly) => buildReport(r.slots, r.trades, r.alerts,
+    matchSlots(r.slots, r.alerts, { ...r.opts, entriesOnly }), 0).rows.find((x) => x.t === 7200);
+  assert.equal(rowAt(true).status, 'duplicate');
+  assert.equal(rowAt(false).status, 'matched');
+});
+
+test('buildReport + summaryText: ghost exits are counted and reported', () => {
+  const slots = [
+    { t: 3600, rows: 1, kinds: ['entry'], tradeNos: [1] },
+    { t: 7200, rows: 1, kinds: ['exit'], tradeNos: [1] },
+  ];
+  const trades = [{ no: 1, entrySlot: 0, exitSlot: 1, pnl: null }];
+  const meta = { alertNames: ['A'], barSec: 3600, offsetSec: 0, windowStart: 3602, windowEnd: 7300 };
+  const run = (alerts) => buildReport(slots, trades, alerts,
+    matchSlots(slots, alerts, { offsetSec: 0, tolSec: 3600, windowStart: 3602, windowEnd: 7300, entriesOnly: false }), 0);
+
+  const gap = run([{ t: 3602 }]);
+  assert.equal(gap.ghost, 1);
+  assert.equal(gap.ghostExits, 1);
+  assert.ok(summaryText(gap, meta).includes('1 ghost (1 exit), '));
+
+  const clean = run([{ t: 3602 }, { t: 7202 }]);
+  assert.equal(clean.ghostExits, 0);
+  assert.ok(summaryText(clean, meta).includes('0 ghost, '));
+});

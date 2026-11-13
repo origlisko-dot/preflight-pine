@@ -27,6 +27,9 @@ export function matchSlots(slots, alerts, opts) {
   const utc = slots.map((s) => s.t - offsetSec);
   const status = new Array(slots.length);
   const slotAlerts = slots.map(() => []);
+  /* How many alerts a slot should produce. In entries-only mode a reversal slot
+     (exit + entry) is expected to alert once, for its entry. */
+  const expected = slots.map((s) => (entriesOnly ? s.kinds.filter((k) => k === 'entry').length : s.rows));
   const inWindow = [];
 
   /* The live window opens at the slot the earliest alert belongs to (or at
@@ -87,10 +90,10 @@ export function matchSlots(slots, alerts, opts) {
     const n = slotAlerts[i].length;
     if (n > 0) {
       status[i] = 'matched';
-      duplicates += Math.max(0, n - slots[i].rows);
+      duplicates += Math.max(0, n - expected[i]);
     }
   }
-  return { status, slotAlerts, phantoms, duplicates, ignored, alertsOutside };
+  return { status, slotAlerts, expected, phantoms, duplicates, ignored, alertsOutside };
 }
 
 /**

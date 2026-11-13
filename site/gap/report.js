@@ -91,7 +91,7 @@ export function buildReport(slots, trades, alerts, match, offsetSec) {
       t: slotUtc,
       kind: kinds.includes('entry') && kinds.includes('exit') ? 'entry+exit' : kinds[0],
       tradeNos: slots[i].tradeNos,
-      status: st === 'matched' && n > slots[i].rows ? 'duplicate' : st,
+      status: st === 'matched' && n > (match.expected ? match.expected[i] : slots[i].rows) ? 'duplicate' : st,
       alerts: n,
       delaySec,
     });
@@ -149,7 +149,9 @@ export function summaryText(report, meta) {
     'PineCheck Reality Gap — ' + VERDICT_TEXT[report.verdict],
     'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd),
     'Alerts compared: ' + meta.alertNames.join(', '),
-    'Signals: ' + report.matched + ' matched, ' + report.ghost + ' ghost, ' + report.phantom + ' phantom, ' + report.duplicates + ' duplicate',
+    'Signals: ' + report.matched + ' matched, ' + report.ghost + ' ghost'
+      + (report.ghostExits ? ' (' + report.ghostExits + (report.ghostExits === 1 ? ' exit)' : ' exits)') : '')
+      + ', ' + report.phantom + ' phantom, ' + report.duplicates + ' duplicate',
     'Match rate: ' + (report.matchRate === null ? '—' : (report.matchRate * 100).toFixed(1) + '%'),
   ];
   if (report.ghostPnl !== null) {
