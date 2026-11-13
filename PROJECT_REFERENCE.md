@@ -181,11 +181,10 @@ splash → topbar → 6 פאנלי טאבים → footer → ספריית charts
 
 - **GitHub**: `origlisko-dot/preflight-pine` · **Railway**: פרויקט
   `0132eb33-6c8c-4963-9069-d7d1cf365ca8` · **URL חי**: `https://preflight-pine-production.up.railway.app`
-- Railway מריץ `npx serve -s . -l $PORT` (railway.json); עדכון = דחיפה ל-GitHub (autodeploy)
-  או `railway link … && railway up`.
-- מקומית: `cd site && npm start` → `http://localhost:3000`.
-- הערה: הריפו המקומי הזה (חבילת ה-handoff) **לא מחובר** כרגע ל-remote — העבודה על ענף
-  `upgrade/app-interface`. כדי לפרוס: להעתיק את תוכן `site/` לריפו הפריסה, או לחבר remote.
+- Railway בונה משורש המאגר ומריץ `npx serve site -l $PORT` (`railway.json` שבשורש);
+  עדכון = דחיפה ל-`main` ב-GitHub (autodeploy) או `railway link … && railway up`.
+- מקומית: `npm start` מהשורש, או `cd site && npm start` → `http://localhost:3000`.
+- המאגר המקומי מחובר ל-`origin` מאז 2026-11-13 והענף הפעיל הוא `main`.
 
 ---
 

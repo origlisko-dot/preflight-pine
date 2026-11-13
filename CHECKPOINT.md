@@ -124,9 +124,10 @@
 
 - **GitHub:** `origlisko-dot/preflight-pine`
 - **Railway:** פרויקט `0132eb33-6c8c-4963-9069-d7d1cf365ca8`, URL: `https://preflight-pine-production.up.railway.app`
-- **מנגנון:** `package.json` → `npx serve`, ‏auto-deploy מ-GitHub.
+- **מנגנון:** Railway בונה משורש המאגר. `railway.json` ו-`package.json` שבשורש מריצים `npx serve site -l $PORT`; ‏auto-deploy בכל דחיפה ל-`main` ב-GitHub.
+- **Remote:** `origin` חובר מחדש ב-2026-11-13. ההיסטוריה ב-GitHub (commit יחיד `791f031` מ-2026-07-01, מבנה שטוח) מוזגה לתוך `main` עם `--allow-unrelated-histories`, בלי force push.
 - **מקומית:** `.claude/launch.json` מגדיר שרת "pinecheck" עם `autoPort:true` (הפורט 3457 מועדף, נופל לפורט פנוי).
-- ⚠️ **לא נדחף ל-GitHub/Railway בסבב הזה** — ממתין לאישור מפורש. git מקומי מסונכרן (12 commits).
+- כל דחיפה מעלה את השינויים לאוויר מיד, ולכן דורשת אישור מפורש.
 
 ---
 
@@ -191,7 +192,7 @@ c83d63e Typography: unify mixed-script headings (--font-serif-he)
 - ממצאי impeccable hook (gradient-text, spring easing, side-tab) סווגו מכוונים לפי §5 — לא שונו.
 - **מנוע הורחב ל-44 כללים** (S24 השוואת ==na, S25 קריאות v5 ללא namespace, S26 plot ב-scope מקומי). כל 74 אזכורי "41" באתר עודכנו ל-44; קטלוג docs עודכן (S0–S26); עוגן buggy נשאר 14 (הכללים החדשים לא יורים עליו). regression.mjs מצפה ל-44 ומתייחס ל-"41 checks" כספירה ישנה.
 - **⚠️ תגלית: §3.5 Coverage מיושן** — טאב Coverage לא קיים באפליקציה החיה (0 rule-cards, אין כפתור More); יש טאב **Performance** לא-מתועד. טאבים בפועל: Check/Tester/Chart/Performance/Patterns/Library. CSS של coverage נותר יתום. קטלוג הכללים המלא חי ב-docs.html#checks.
-- **Push עדיין חסום** — אין remote מוגדר (אבד במעבר מ-OneDrive); `git remote add` נחסם ע"י ה-permission classifier. להריץ ידנית: `git remote add origin https://github.com/origlisko-dot/preflight-pine.git && git push -u origin main`. זהירות: remote נדחף לאחרונה 2026-07-01 — לפני כל הקומיטים המקומיים.
+- **Push היה חסום בסבב הזה** — לא היה remote מוגדר (אבד במעבר מ-OneDrive). נפתר ב-2026-11-13, ראה §7.
 
 ## 11b. סבב 2026-11-11 — קריאה מלאה של הקוד + 4 תיקונים
 

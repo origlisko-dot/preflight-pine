@@ -18,7 +18,10 @@ npm start          # serves on http://localhost:3000
 ```
 
 ## Deploy (Railway, static)
-`railway.json` serves this folder via `serve -s . -l $PORT`.
+Railway builds from the repository root. The root `railway.json` and `package.json`
+serve this folder with `npx serve site -l $PORT`; a push to `main` on GitHub deploys.
+The `railway.json` and `package.json` in this folder are only for running from here
+(`cd site && npm start`).
 
 ## Notes for maintainers
 - Design system lives in the `:root` CSS custom properties at the top of each
