@@ -215,6 +215,57 @@ console.log('[6] Navigation and Labs');
   else fail('Labs menu outside-click listener is not in the capture phase');
 }
 
+console.log('[7] Review follow-ups');
+{
+  const nav = (indexHtml.match(/<nav class="topnav"[\s\S]*?<\/nav>/) || [''])[0];
+  const unnamed = [...nav.matchAll(/<button class="dock-btn[^"]*" id="([A-Za-z]+)"[^>]*>/g)]
+    .filter((m) => !/\saria-label="[^"]+"/.test(m[0])).map((m) => m[1]);
+  if (!unnamed.length) ok('every bar button keeps a name when its label is hidden');
+  else fail(`bar buttons without aria-label: ${unnamed.join(', ')}`);
+
+  const tagRe = /<section class="tab-panel"[^>]*>/g;
+  const tags = [...indexHtml.matchAll(tagRe)];
+  const panels = tags.map((m, i) => ({
+    id: (m[0].match(/id="([^"]+)"/) || [])[1],
+    hidden: /\shidden[\s>]/.test(m[0]),
+    body: indexHtml.slice(m.index, i + 1 < tags.length ? tags[i + 1].index : undefined),
+  }));
+  const labsLine = "Labs: PineCheck's own approximation of your script, not TradingView's results.";
+  const wrong = panels.filter((p) => (p.body.split(labsLine).length - 1) !== (['panel-tester', 'panel-chart', 'panel-patterns'].includes(p.id) ? 1 : 0));
+  if (!wrong.length) ok('Labs line sits once on each Labs panel and nowhere else');
+  else fail(`Labs line misplaced on: ${wrong.map((p) => p.id).join(', ')}`);
+
+  const shown = panels.filter((p) => !p.hidden).map((p) => p.id);
+  const activeBtn = (nav.match(/<button class="dock-btn active"[^>]*>/) || [''])[0];
+  const activeTab = (activeBtn.match(/data-tab="([a-z]+)"/) || [])[1];
+  if (shown.length === 1 && shown[0] === 'panel-' + activeTab && /aria-selected="true"/.test(activeBtn)) ok('the button marked active on load matches the one visible panel');
+  else fail(`on load: visible ${shown.join(',')} vs active button "${activeTab}"`);
+
+  const loader = (indexHtml.match(/\(function loadFromShareLinkIfPresent\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  const iAct = loader.indexOf("activateTab('validator')");
+  const iIf = loader.indexOf('if (decoded)');
+  if (iAct !== -1 && iIf !== -1 && iAct < iIf) ok('any #code= link opens on Check, even one that does not decode');
+  else fail('a #code= link that does not decode no longer opens on Check');
+  if (/id="shareLinkNote"[^>]*hidden/.test(indexHtml) && /shareLinkNote[\s\S]{0,80}hidden = false/.test(loader)) ok('a damaged share link says so');
+  else fail('a damaged share link gives no hint');
+
+  const labsWiring = (indexHtml.match(/\(function wireLabsMenu\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  const keydown = (labsWiring.match(/btn\.addEventListener\('keydown'[\s\S]*?\n {2}\}\);/) || [''])[0];
+  if (keydown && !/'Enter'|' '/.test(keydown) && /e\.detail === 0/.test(labsWiring)) ok('Space and Enter open Labs through click, not keydown (Firefox keyup)');
+  else fail('Labs still opens on Space/Enter keydown, which Firefox follows with a click on keyup');
+
+  if (docsHtml.includes('open the Tester tab (under Labs)')) ok('docs point to Tester under Labs');
+  else fail('docs still send readers to a Tester tab in the bar');
+
+  const uiJs = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+  const autoOff = (uiJs.match(/function autoOffset\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  const loadTxt = (uiJs.match(/function loadText\([\s\S]*?\n\}/) || [''])[0];
+  if (/^\s*if \(state\.offsetManual\) return;/m.test(autoOff)
+    && /if \(key === 'trades'\) state\.offsetManual = false;/.test(loadTxt)
+    && /state\.offsetManual = e\.target\.value !== '';/.test(uiJs)) ok('a hand-picked time zone survives re-detection until a new trades file');
+  else fail('manual time zone wiring in gap/ui.js changed');
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {

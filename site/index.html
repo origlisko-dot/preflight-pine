@@ -947,23 +947,23 @@
     <div class="bar-divider" aria-hidden="true"></div>
     <nav class="topnav" role="tablist" id="topNav">
       <div class="dock-indicator" id="dockIndicator"></div>
-      <button class="dock-btn active" id="dockTabReality" data-tab="reality" role="tab" aria-selected="true" aria-controls="panel-reality">
+      <button class="dock-btn active" id="dockTabReality" aria-label="Reality" data-tab="reality" role="tab" aria-selected="true" aria-controls="panel-reality">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><polyline points="2.5,13.5 7,8.5 10.5,11.5 17.5,4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></polyline><polyline points="2.5,16.5 7,13.5 10.5,15.5 17.5,11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 2.4"></polyline></svg>
         <span class="dock-label">Reality</span>
       </button>
-      <button class="dock-btn" id="dockTabValidator" data-tab="validator" role="tab" aria-selected="false" aria-controls="panel-validator">
+      <button class="dock-btn" id="dockTabValidator" aria-label="Check" data-tab="validator" role="tab" aria-selected="false" aria-controls="panel-validator">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.4"></circle><path d="M6.3 10.2l2.2 2.2 4.7-4.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         <span class="dock-label">בדיקה</span>
       </button>
-      <button class="dock-btn" id="dockTabPerformance" data-tab="performance" role="tab" aria-selected="false" aria-controls="panel-performance">
+      <button class="dock-btn" id="dockTabPerformance" aria-label="Performance" data-tab="performance" role="tab" aria-selected="false" aria-controls="panel-performance">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="3" y="12" width="3.2" height="5" rx="0.6" fill="currentColor"></rect><rect x="8.4" y="7.5" width="3.2" height="9.5" rx="0.6" fill="currentColor"></rect><rect x="13.8" y="3" width="3.2" height="14" rx="0.6" fill="currentColor"></rect></svg>
         <span class="dock-label">ביצועים</span>
       </button>
-      <button class="dock-btn" id="menuTabLibrary" data-tab="library" role="tab" aria-selected="false" aria-controls="panel-library">
+      <button class="dock-btn" id="menuTabLibrary" aria-label="Library" data-tab="library" role="tab" aria-selected="false" aria-controls="panel-library">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><rect x="3.5" y="3.5" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.4"></rect><line x1="6.5" y1="7.5" x2="13.5" y2="7.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></line><line x1="6.5" y1="10.5" x2="13.5" y2="10.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></line><line x1="6.5" y1="13.5" x2="11" y2="13.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"></line></svg>
         <span class="dock-label">ספרייה</span>
       </button>
-      <button class="dock-btn" id="dockLabs" type="button" role="tab" aria-selected="false" aria-haspopup="menu" aria-expanded="false" aria-controls="labsMenu">
+      <button class="dock-btn" id="dockLabs" aria-label="Labs" type="button" role="tab" aria-selected="false" aria-haspopup="menu" aria-expanded="false" aria-controls="labsMenu">
         <svg class="dock-icon" viewBox="0 0 20 20" fill="none"><path d="M8 2.8h4M8.6 2.8v5.1L4.3 15a1.6 1.6 0 001.4 2.4h8.6a1.6 1.6 0 001.4-2.4L11.4 7.9V2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.4 12.6h7.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.6"></path></svg>
         <span class="dock-label">Labs</span>
         <svg class="dock-caret" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.8l3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
@@ -1015,6 +1015,7 @@
 
   <!-- ===== TAB: VALIDATOR ===== -->
   <section class="tab-panel" id="panel-validator" data-panel="validator" role="tabpanel" aria-labelledby="dockTabValidator" hidden>
+    <p class="labs-note" id="shareLinkNote" role="status" hidden>This share link is damaged or incomplete, so its script could not be loaded. Ask for the link again.</p>
     <div class="grid2">
       <div class="glass">
         <div class="panel-head"><span class="panel-title">קוד Pine Script</span><span id="lineCount" class="meta-row" style="margin:0;"></span></div>
@@ -2330,9 +2331,11 @@ function openLabsMenu(focusItem){
   const menu = document.getElementById('labsMenu');
   const nav = document.getElementById('topNav');
   if (!btn || !menu) return;
-  btn.addEventListener('click', () => { if (menu.hidden) openLabsMenu(false); else closeLabsMenu(false); });
+  /* Enter and Space reach here as a click with detail 0 (Firefox fires Space's click on keyup,
+     so opening on keydown let that click land on the first item). Keyboard opens move focus in. */
+  btn.addEventListener('click', (e) => { if (menu.hidden) openLabsMenu(e.detail === 0); else closeLabsMenu(false); });
   btn.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.key !== 'ArrowDown') return;
     e.preventDefault();
     openLabsMenu(true);
   });
@@ -2600,12 +2603,15 @@ shareBtn.addEventListener('click', async () => {
   const m = hash.match(/^#code=(.+)$/);
   if (!m) return;
   const decoded = decodeCodeFromUrl(m[1]);
+  /* The app opens on Reality; a shared script belongs on Check, even one that is cut short. */
+  activateTab('validator');
   if (decoded){
     codeInput.value = decoded;
     updateMeta();
     updateHighlight();
-    /* The app opens on Reality; a shared script belongs on Check. */
-    activateTab('validator');
+  } else {
+    const note = document.getElementById('shareLinkNote');
+    if (note) note.hidden = false;
   }
 })();
 
