@@ -12,6 +12,7 @@ import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js'
 import { buildReport, selectCauses, summaryText, fmtUtc, fmtOffset, fmtBar } from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
 import { timelineMarks, statusCounts } from '../site/gap/timeline.js';
+import { REPORT_PREFIX, MAX_REPORT_CHARS, serializeReport, parseReport, listReports, deleteReport } from '../site/gap/store.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
 
@@ -477,4 +478,69 @@ test('timelineMarks: no rows', () => {
 test('statusCounts: sample and a clean report', () => {
   assert.deepEqual(statusCounts(sampleReport().rows), { all: 13, matched: 9, ghost: 2, phantom: 1, duplicate: 1 });
   assert.equal(statusCounts([{ status: 'matched' }]).ghost, 0);
+});
+
+/* ---------- store.js ---------- */
+
+const fakeStorage = () => {
+  const m = new Map();
+  return {
+    get length() { return m.size; },
+    key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+  };
+};
+const entry = (savedAt = '2026-11-02T10:00:00.000Z', extra = {}) => ({
+  name: 'Trend Rider · 2026-10-05', savedAt, verdict: 'severe', matchRate: 10 / 13, sample: true,
+  inputs: {
+    tradesText: SAMPLE_TRADES_CSV, alertsText: SAMPLE_ALERTS_CSV,
+    tradesOverrides: {}, alertsOverrides: { time: 0 },
+    selectedNames: ['Trend Rider'], barSec: 3600, offsetSec: 10800, offsetManual: false, entriesOnly: false,
+    ...extra,
+  },
+});
+
+test('store: a report round-trips and is keyed by its save time', () => {
+  const e = entry();
+  const s = serializeReport(e);
+  assert.equal(s.ok, true);
+  assert.equal(s.key, REPORT_PREFIX + e.savedAt);
+  assert.deepEqual(parseReport(s.json), e);
+});
+
+test('store: a report over the size cap is refused', () => {
+  assert.deepEqual(serializeReport(entry(undefined, { tradesText: 'x'.repeat(MAX_REPORT_CHARS) })), { ok: false, reason: 'too-large' });
+});
+
+test('store: damaged or incomplete entries parse to null', () => {
+  assert.equal(parseReport('{'), null);
+  assert.equal(parseReport('null'), null);
+  const noNames = entry(); delete noNames.inputs.selectedNames;
+  assert.equal(parseReport(JSON.stringify(noNames)), null);
+  assert.equal(parseReport(JSON.stringify(entry(undefined, { tradesText: 42 }))), null);
+  assert.equal(parseReport(JSON.stringify({ ...entry(), name: '' })), null);
+});
+
+test('store: list returns valid reports newest first and skips the rest', () => {
+  const st = fakeStorage();
+  const a = serializeReport(entry('2026-11-01T10:00:00.000Z'));
+  const b = serializeReport(entry('2026-11-02T10:00:00.000Z'));
+  st.setItem(a.key, a.json);
+  st.setItem(b.key, b.json);
+  st.setItem(REPORT_PREFIX + 'broken', '{');
+  st.setItem('pine-scripts:x', '{"name":"x","code":""}');
+  const list = listReports(st);
+  assert.deepEqual(list.map((r) => r.key), [b.key, a.key]);
+  assert.equal(list[0].entry.savedAt, '2026-11-02T10:00:00.000Z');
+});
+
+test('store: delete removes the key', () => {
+  const st = fakeStorage();
+  const a = serializeReport(entry());
+  st.setItem(a.key, a.json);
+  deleteReport(st, a.key);
+  assert.equal(st.getItem(a.key), null);
+  assert.equal(listReports(st).length, 0);
 });
