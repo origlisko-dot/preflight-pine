@@ -11,6 +11,7 @@ import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
 import { buildReport, selectCauses, summaryText, fmtUtc, fmtOffset, fmtBar } from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
+import { timelineMarks, statusCounts } from '../site/gap/timeline.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
 
@@ -440,4 +441,40 @@ test('summaryText: the Ghost P&L line follows the data', () => {
   assert.ok(!text(null).includes('Ghost P&L'));
   assert.ok(text(-50).split('\n').includes('Ghost P&L: -50.00'));
   assert.ok(text(null).includes('Match rate: 0.0%'));
+});
+
+/* ---------- timeline.js ---------- */
+
+test('timelineMarks: sample lanes', () => {
+  const m = timelineMarks(sampleReport().rows);
+  assert.equal(m.backtest.length, 12);
+  assert.equal(m.backtest.filter((k) => k.status === 'ghost').length, 2);
+  assert.equal(m.backtest.filter((k) => k.status === 'duplicate').length, 1);
+  assert.equal(m.live.length, 11);
+  assert.equal(m.live.filter((k) => k.status === 'phantom').length, 1);
+  assert.ok([...m.backtest, ...m.live].every((k) => k.x >= 0 && k.x <= 1));
+});
+
+test('timelineMarks: a ghost row has no live mark; a matched live mark sits at t + delay', () => {
+  const rows = sampleReport().rows;
+  const m = timelineMarks(rows);
+  const g = rows.findIndex((r) => r.status === 'ghost');
+  assert.ok(!m.live.some((k) => k.row === g));
+  const live0 = m.live.find((k) => k.row === 0);
+  assert.equal(live0.t, rows[0].t + rows[0].delaySec);
+});
+
+test('timelineMarks: every mark at one time sits in the middle', () => {
+  const rows = [{ t: 100, kind: 'entry', tradeNos: [1], status: 'matched', alerts: 1, delaySec: 0 }];
+  const m = timelineMarks(rows);
+  assert.deepEqual([...m.backtest, ...m.live].map((k) => k.x), [0.5, 0.5]);
+});
+
+test('timelineMarks: no rows', () => {
+  assert.deepEqual(timelineMarks([]), { start: null, end: null, backtest: [], live: [] });
+});
+
+test('statusCounts: sample and a clean report', () => {
+  assert.deepEqual(statusCounts(sampleReport().rows), { all: 13, matched: 9, ghost: 2, phantom: 1, duplicate: 1 });
+  assert.equal(statusCounts([{ status: 'matched' }]).ghost, 0);
 });
