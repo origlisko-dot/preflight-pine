@@ -294,9 +294,14 @@ function pasteScript() {
   if (lastReport) $('gapCauses').innerHTML = causesHtml(lastReport);
 }
 
-function reportHtml(report) {
+function reportHtml(report, meta) {
   const tone = report.verdict === 'clean' ? ' good' : (report.verdict === 'significant' || report.verdict === 'severe') ? ' bad' : '';
-  let html = '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
+  /* Shown only when printing: the same facts as the copied summary's header. */
+  let html = '<div class="gap-print-head"><b>PineCheck Reality Gap</b>'
+    + 'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd) + '<br>'
+    + 'Alerts compared: ' + esc(meta.alertNames.join(', ')) + '<br>'
+    + '<span class="gap-print-gen"></span></div>';
+  html += '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
     + report.matched + ' of ' + (report.matched + report.ghost) + ' backtest signals fired live. '
     + report.ghost + ' never fired, ' + report.phantom + ' fired live and are missing from the backtest.'
     + (report.verdict === 'insufficient' ? ' Fewer than ' + THRESHOLDS.minSlots + ' signals in the live window — treat this as a preview.' : '')
@@ -332,6 +337,7 @@ function reportHtml(report) {
   html += '<div class="gap-filters" role="group" aria-label="Filter events">'
     + filterChipsHtml(report)
     + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapSaveBtn">Save report</button>'
+    + '<button class="btn ghost small" id="gapPrintBtn">Print report</button>'
     + '<button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
 
   html += '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
@@ -364,7 +370,7 @@ function compare() {
   } else {
     lastReport = report;
     lastMeta = { alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd };
-    html = reportHtml(report);
+    html = reportHtml(report, lastMeta);
   }
   const out = $('gapOut');
   out.innerHTML = html;
@@ -469,6 +475,13 @@ function onLibReportsClick(e) {
 function onOutClick(e) {
   const saveBtn = e.target.closest('#gapSaveBtn');
   if (saveBtn) { saveReport(saveBtn); return; }
+
+  if (e.target.closest('#gapPrintBtn')) {
+    const gen = $('gapOut').querySelector('.gap-print-gen');
+    if (gen) gen.textContent = 'Generated ' + fmtUtc(Math.floor(Date.now() / 1000)) + ' UTC';
+    window.print();
+    return;
+  }
 
   const lineBtn = e.target.closest('[data-gap-line]');
   if (lineBtn) { window.jumpToLine(Number(lineBtn.getAttribute('data-gap-line'))); return; }

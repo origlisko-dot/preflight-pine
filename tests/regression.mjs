@@ -299,6 +299,18 @@ console.log('[8] Reality report v2');
   else fail('saveReport does not report a full storage or an oversized report');
   if (/<div[^>]*id="libReports"/.test(indexHtml) && /#refreshLibBtn|'refreshLibBtn'/.test(gapUi)) ok('the Library lists saved reports and Refresh re-reads them');
   else fail('no #libReports section in the Library, or Refresh does not re-render it');
+
+  /* RG-5: print layout */
+  const at = indexHtml.indexOf('@media print');
+  const printCss = at === -1 ? '' : indexHtml.slice(at, at + 4000).replace(/\s+/g, '');
+  const needs = ['.topnav', 'thead{display:table-header-group', 'break-inside:avoid', 'tr[hidden]{display:table-row'];
+  const missing = needs.filter((s) => !printCss.includes(s));
+  if (at !== -1 && !missing.length) ok('the report prints without the bar, with every row and a repeated header');
+  else fail('print CSS missing or incomplete: ' + (at === -1 ? '@media print' : missing.join(', ')));
+  if (/window\.print\(\)/.test(gapUi) && /id="gapPrintBtn"/.test(gapUi) && /class="gap-print-head"/.test(gapUi)) ok('a Print report button and a print-only header exist');
+  else fail('no Print report button or print-only header in gap/ui.js');
+  if (docsHtml.includes('Save report') && docsHtml.includes('Print report')) ok('docs explain saving and printing a report');
+  else fail('docs do not mention Save report / Print report');
 }
 
 /* ---------- summary ---------- */
