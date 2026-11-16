@@ -230,7 +230,11 @@ function causesHtml(report) {
   if (report.ghost + report.phantom + report.duplicates === 0) return '';
   const head = '<div class="gap-h">Likely causes in your script</div>';
   const code = ($('codeInput') ? $('codeInput').value : '').trim();
-  if (!code) return head + '<div class="st-note">Paste your script in the Check tab to see which lines can cause this gap.</div>';
+  if (!code) {
+    return head + '<details class="gap-paste" id="gapPaste"><summary>Paste your script to see which lines can cause this gap</summary>'
+      + '<textarea id="gapPasteText" class="gap-paste-text ltr" rows="12" spellcheck="false" aria-label="Your Pine Script"></textarea>'
+      + '<button class="btn small primary" id="gapPasteBtn" type="button">Find causes</button></details>';
+  }
   const causes = selectCauses(report, window.runAllChecks(code));
   const list = [...causes.repaint, ...causes.alerts];
   if (!list.length) {
@@ -275,6 +279,18 @@ function filterChipsHtml(report) {
     + f[0].toUpperCase() + f.slice(1) + ' <span class="gap-count">' + c[f] + '</span></button>').join('');
 }
 
+/* The pasted script becomes the Check editor's script, so Check, the causes here and
+   every "Line N" jump all read the same text. Only the causes block re-renders. */
+function pasteScript() {
+  const text = $('gapPasteText').value;
+  if (!text.trim()) return;
+  const code = $('codeInput');
+  code.value = text;
+  window.updateMeta();
+  window.updateHighlight();
+  if (lastReport) $('gapCauses').innerHTML = causesHtml(lastReport);
+}
+
 function reportHtml(report) {
   const tone = report.verdict === 'clean' ? ' good' : (report.verdict === 'significant' || report.verdict === 'severe') ? ' bad' : '';
   let html = '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
@@ -308,7 +324,7 @@ function reportHtml(report) {
 
   html += timelineHtml(report);
 
-  html += causesHtml(report);
+  html += '<div id="gapCauses">' + causesHtml(report) + '</div>';
 
   html += '<div class="gap-filters" role="group" aria-label="Filter events">'
     + filterChipsHtml(report)
@@ -354,6 +370,8 @@ function compare() {
 function onOutClick(e) {
   const lineBtn = e.target.closest('[data-gap-line]');
   if (lineBtn) { window.jumpToLine(Number(lineBtn.getAttribute('data-gap-line'))); return; }
+
+  if (e.target.closest('#gapPasteBtn')) { pasteScript(); return; }
 
   const mark = e.target.closest('rect[data-row]');
   if (mark) {

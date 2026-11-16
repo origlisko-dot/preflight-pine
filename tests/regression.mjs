@@ -284,6 +284,11 @@ console.log('[8] Reality report v2');
   const tinted = ['ghost', 'phantom', 'duplicate'].filter((s) => !new RegExp('tr\\[data-status="' + s + '"\\]').test(indexHtml));
   if (!tinted.length) ok('ghost, phantom and duplicate rows are tinted');
   else fail('no row tint for: ' + tinted.join(', '));
+
+  /* RG-3: paste a script without leaving Reality */
+  const paste = (gapUi.match(/function pasteScript\([\s\S]*?\n\}/) || [''])[0];
+  if (/id="gapPasteText"/.test(gapUi) && /codeInput[\s\S]*\.value = text[\s\S]*updateMeta\(\)[\s\S]*updateHighlight\(\)/.test(paste) && /if \(!text\.trim\(\)\) return;/.test(paste)) ok('a script pasted in Reality goes to the Check editor and refreshes it');
+  else fail('the Reality paste box is missing, skips updateMeta/updateHighlight, or acts on an empty paste');
 }
 
 /* ---------- summary ---------- */

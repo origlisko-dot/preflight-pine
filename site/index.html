@@ -794,6 +794,11 @@
   #gapOut tr.gap-row-flash td{background:var(--gold-dim);outline:1px solid var(--glass-border-bright);transition:background var(--dur-base) var(--ease-standard);}
   .gap-count{font-family:var(--font-mono);opacity:.75;margin-inline-start:2px;}
   .gap-filters .btn[disabled]{opacity:.45;cursor:default;}
+  .gap-paste{border:1px solid var(--glass-border);border-radius:var(--r-md);background:var(--glass);padding:10px 12px;}
+  .gap-paste summary{cursor:pointer;font-size:13px;color:var(--text-dim);}
+  .gap-paste[open] summary{margin-bottom:8px;}
+  .gap-paste-text{display:block;width:100%;box-sizing:border-box;min-height:180px;resize:vertical;margin-bottom:8px;padding:10px;border:1px solid var(--glass-border);border-radius:var(--r-sm);background:rgba(0,0,0,.25);color:var(--text);font-family:var(--font-mono);font-size:12.5px;line-height:1.5;}
+  .gap-paste-text:focus-visible{outline:2px solid var(--gold);outline-offset:1px;}
   /* Timeline strip: backtest lane over live lane, marks placed by gap/timeline.js */
   .gap-tl{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;margin-top:16px;}
   .gap-tl-lanes{display:flex;flex-direction:column;justify-content:space-around;font-size:11px;color:var(--text-dim);}
