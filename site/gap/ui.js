@@ -9,6 +9,7 @@ import {
   VERDICT_TEXT, NON_CODE_CAUSES, THRESHOLDS, fmtUtc, fmtOffset, fmtBar,
 } from './report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
+import { timelineMarks, statusCounts } from './timeline.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
 const GAP_WAITLIST_URL = '';
@@ -242,6 +243,38 @@ function causesHtml(report) {
     + '</div>').join('');
 }
 
+/* Two lanes, backtest over live. Mouse-only by design: the table below is the keyboard
+   and screen-reader route to every row, and the strip carries a spoken summary. */
+const MARK_ORDER = { matched: 0, duplicate: 1, ghost: 2, phantom: 2 };
+function timelineHtml(report) {
+  const m = timelineMarks(report.rows);
+  if (!m.backtest.length && !m.live.length) return '';
+  const n = (lane, status) => lane.filter((k) => k.status === status).length;
+  const label = 'Timeline: ' + m.backtest.length + ' backtest signals, ' + n(m.backtest, 'ghost') + ' never fired; '
+    + m.live.length + ' live alerts, ' + n(m.live, 'phantom') + ' not in the backtest.';
+  const marks = (lane, y) => [...lane].sort((a, b) => MARK_ORDER[a.status] - MARK_ORDER[b.status]).map((k) => {
+    const r = report.rows[k.row];
+    const what = r.kind === 'alert' ? 'alert' : 'trade ' + r.tradeNos.join(', ');
+    return '<rect class="gap-mk gap-mk-' + k.status + '" data-row="' + k.row + '" x="' + (k.x * 996).toFixed(1)
+      + '" y="' + y + '" width="4" height="20"><title>' + fmtUtc(k.t).slice(0, 16) + ' UTC · ' + k.status + ' · ' + what + '</title></rect>';
+  }).join('');
+  return '<div class="gap-tl">'
+    + '<div class="gap-tl-lanes" aria-hidden="true"><span>Backtest</span><span>Live</span></div>'
+    + '<svg class="gap-timeline" role="img" aria-label="' + label + '" viewBox="0 0 1000 64" preserveAspectRatio="none">'
+    + '<rect class="gap-tl-lane" x="0" y="4" width="1000" height="24"></rect><rect class="gap-tl-lane" x="0" y="36" width="1000" height="24"></rect>'
+    + marks(m.backtest, 6) + marks(m.live, 38) + '</svg>'
+    + '<div class="gap-tl-axis" aria-hidden="true"><span>' + fmtUtc(m.start).slice(0, 16) + ' UTC</span><span>' + fmtUtc(m.end).slice(0, 16) + ' UTC</span></div>'
+    + '</div>';
+}
+
+/* Each chip counts the rows its filter shows; an empty filter cannot be picked. */
+function filterChipsHtml(report) {
+  const c = statusCounts(report.rows);
+  return ['all', 'ghost', 'phantom', 'duplicate'].map((f) =>
+    '<button class="btn ghost small" data-gap-filter="' + f + '" aria-pressed="' + (f === 'all') + '"' + (c[f] === 0 ? ' disabled' : '') + '>'
+    + f[0].toUpperCase() + f.slice(1) + ' <span class="gap-count">' + c[f] + '</span></button>').join('');
+}
+
 function reportHtml(report) {
   const tone = report.verdict === 'clean' ? ' good' : (report.verdict === 'significant' || report.verdict === 'severe') ? ' bad' : '';
   let html = '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
@@ -273,18 +306,18 @@ function reportHtml(report) {
   if (report.alertsOutside) notes.push(fall(report.alertsOutside, 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
   if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
 
+  html += timelineHtml(report);
+
   html += causesHtml(report);
 
   html += '<div class="gap-filters" role="group" aria-label="Filter events">'
-    + ['all', 'ghost', 'phantom', 'duplicate'].map((f) =>
-      '<button class="btn ghost small" data-gap-filter="' + f + '" aria-pressed="' + (f === 'all') + '">'
-      + f[0].toUpperCase() + f.slice(1) + '</button>').join('')
+    + filterChipsHtml(report)
     + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
 
   html += '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
     + '<th>Time (UTC)</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
-    + report.rows.map((r) => '<tr data-status="' + r.status + '"><td>' + fmtUtc(r.t) + '</td><td>' + r.kind + '</td><td>'
-      + (r.tradeNos.length ? r.tradeNos.join(', ') : '—') + '</td><td class="gap-status-' + r.status + '">' + r.status + '</td><td>'
+    + report.rows.map((r, i) => '<tr data-row="' + i + '" data-status="' + r.status + '"><td>' + fmtUtc(r.t) + '</td><td>' + r.kind + '</td><td>'
+      + (r.tradeNos.length ? r.tradeNos.join(', ') : '—') + '</td><td><span class="gap-pill gap-status-' + r.status + '">' + r.status + '</span></td><td>'
       + r.alerts + '</td><td>' + secs(r.delaySec) + '</td></tr>').join('')
     + '</tbody></table></div>';
   return html;
@@ -321,6 +354,19 @@ function compare() {
 function onOutClick(e) {
   const lineBtn = e.target.closest('[data-gap-line]');
   if (lineBtn) { window.jumpToLine(Number(lineBtn.getAttribute('data-gap-line'))); return; }
+
+  const mark = e.target.closest('rect[data-row]');
+  if (mark) {
+    const tr = $('gapOut').querySelector('tbody tr[data-row="' + mark.getAttribute('data-row') + '"]');
+    if (!tr) return;
+    if (tr.hidden) $('gapOut').querySelector('[data-gap-filter="all"]').click();
+    tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    tr.classList.remove('gap-row-flash');
+    void tr.offsetWidth; /* restart the flash when the same row is clicked twice */
+    tr.classList.add('gap-row-flash');
+    setTimeout(() => tr.classList.remove('gap-row-flash'), 2000);
+    return;
+  }
 
   const filterBtn = e.target.closest('[data-gap-filter]');
   if (filterBtn) {

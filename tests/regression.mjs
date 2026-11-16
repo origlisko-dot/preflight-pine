@@ -266,6 +266,26 @@ console.log('[7] Review follow-ups');
   else fail('manual time zone wiring in gap/ui.js changed');
 }
 
+/* ---------- 11. Reality report v2 (stage 4) ---------- */
+console.log('[8] Reality report v2');
+{
+  const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+
+  /* RG-1: timeline strip */
+  if (/from '\.\/timeline\.js'/.test(gapUi) && /class="gap-timeline" role="img" aria-label="/.test(gapUi)) ok('the report draws a timeline strip with an accessible summary');
+  else fail('timeline strip missing, or it has no role="img" summary');
+  if (/\.gap-timeline\b/.test(indexHtml)) ok('timeline strip is styled');
+  else fail('no .gap-timeline CSS in index.html');
+
+  /* RG-2: chip counts and row tint */
+  const chips = (gapUi.match(/function filterChipsHtml\([\s\S]*?\n\}/) || [''])[0];
+  if (/statusCounts\(/.test(chips) && /disabled/.test(chips)) ok('filter chips show counts and disable an empty filter');
+  else fail('filter chips do not use statusCounts or never disable an empty filter');
+  const tinted = ['ghost', 'phantom', 'duplicate'].filter((s) => !new RegExp('tr\\[data-status="' + s + '"\\]').test(indexHtml));
+  if (!tinted.length) ok('ghost, phantom and duplicate rows are tinted');
+  else fail('no row tint for: ' + tinted.join(', '));
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {
