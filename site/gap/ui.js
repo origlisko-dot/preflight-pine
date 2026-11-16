@@ -10,6 +10,7 @@ import {
 } from './report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
 import { timelineMarks, statusCounts } from './timeline.js';
+import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
 const GAP_WAITLIST_URL = '';
@@ -34,13 +35,13 @@ const FILES = {
     ids: { drop: 'gapAlertsDrop', file: 'gapAlertsFile', status: 'gapAlertsStatus', err: 'gapAlertsErr', map: 'gapAlertsMap' },
     parse: parseAlerts,
     labels: { time: 'trigger time', name: 'alert name' },
-    csv: null, overrides: {}, mapFields: [], sample: false,
+    csv: null, text: null, overrides: {}, mapFields: [], sample: false, saved: false,
   },
   trades: {
     ids: { drop: 'gapTradesDrop', file: 'gapTradesFile', status: 'gapTradesStatus', err: 'gapTradesErr', map: 'gapTradesMap' },
     parse: parseTrades,
     labels: { tradeNo: 'trade number', type: 'type (entry / exit)', time: 'date and time' },
-    csv: null, overrides: {}, mapFields: [], sample: false,
+    csv: null, text: null, overrides: {}, mapFields: [], sample: false, saved: false,
   },
 };
 
@@ -86,10 +87,12 @@ function clearParsed(key) {
   }
 }
 
-function loadText(key, text, sample = false) {
+function loadText(key, text, sample = false, saved = false) {
   const f = FILES[key];
   $(f.ids.err).textContent = '';
-  f.csv = null; f.overrides = {}; f.mapFields = []; f.sample = sample;
+  f.csv = null; f.overrides = {}; f.mapFields = []; f.sample = sample; f.saved = saved;
+  /* Kept so the report can be saved: a saved report is its two files plus settings. */
+  f.text = text;
   $(f.ids.map).hidden = true;
   if (key === 'trades') state.offsetManual = false;
   clearParsed(key);
@@ -123,7 +126,7 @@ function applyFile(key) {
     const read = f.csv.rows.length - skipped;
     const rowsWord = (n) => n + (n === 1 ? ' row' : ' rows');
     setStatus(key, rowsWord(read) + ' read' + (skipped ? ', ' + rowsWord(skipped) + ' skipped (unreadable date or type)' : '')
-      + (f.sample ? ' (sample data)' : ''), true);
+      + (f.sample ? ' (sample data)' : f.saved ? ' (saved report)' : ''), true);
     if (key === 'alerts') {
       state.alertsAll = r.alerts; state.alertsSkipped = skipped;
       state.names = alertNames(r.alerts);
@@ -328,7 +331,8 @@ function reportHtml(report) {
 
   html += '<div class="gap-filters" role="group" aria-label="Filter events">'
     + filterChipsHtml(report)
-    + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
+    + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapSaveBtn">Save report</button>'
+    + '<button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
 
   html += '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
     + '<th>Time (UTC)</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
@@ -367,7 +371,105 @@ function compare() {
   out.hidden = false;
 }
 
+/* ---------- saved reports ---------- */
+
+/* Nothing is written unless the whole report fits; the button says why when it does not. */
+function saveReport(btn) {
+  if (!lastReport || !lastMeta) return;
+  const flash = (text) => { btn.textContent = text; setTimeout(() => { btn.textContent = 'Save report'; }, 1800); };
+  const entry = {
+    name: lastMeta.alertNames.join(', ') + ' · ' + fmtUtc(lastMeta.windowStart).slice(0, 10),
+    savedAt: new Date().toISOString(),
+    verdict: lastReport.verdict,
+    matchRate: lastReport.matchRate,
+    sample: FILES.trades.sample && FILES.alerts.sample,
+    inputs: {
+      tradesText: FILES.trades.text, alertsText: FILES.alerts.text,
+      tradesOverrides: { ...FILES.trades.overrides }, alertsOverrides: { ...FILES.alerts.overrides },
+      selectedNames: [...state.selectedNames],
+      barSec: state.barSec, offsetSec: state.offsetSec, offsetManual: state.offsetManual, entriesOnly: state.entriesOnly,
+    },
+  };
+  const s = serializeReport(entry);
+  if (!s.ok) { flash('Too large to save (over 1 MB)'); return; }
+  try {
+    localStorage.setItem(s.key, s.json);
+  } catch (e) {
+    flash('Storage full: delete a saved report');
+    return;
+  }
+  flash('Saved');
+  renderSavedReports();
+}
+
+/* Reopening runs the same path as dropping the two files, so a saved report is always
+   what a fresh upload of the same files would show. */
+function openReport(key) {
+  let entry = null;
+  try { entry = parseReport(localStorage.getItem(key)); } catch (e) { entry = null; }
+  if (!entry) { renderSavedReports(); return; }
+  const i = entry.inputs;
+  const restore = (k, text, overrides) => {
+    loadText(k, text, entry.sample, !entry.sample);
+    if (Object.keys(overrides).length) { FILES[k].overrides = { ...overrides }; applyFile(k); }
+  };
+  restore('trades', i.tradesText, i.tradesOverrides);
+  restore('alerts', i.alertsText, i.alertsOverrides);
+  state.selectedNames = new Set(i.selectedNames.filter((n) => state.names.some((x) => x.name === n)));
+  if (state.alertsAll) renderPicker();
+  state.barSec = i.barSec;
+  $('gapBarSel').value = String(i.barSec);
+  state.entriesOnly = i.entriesOnly;
+  $('gapEntriesOnly').checked = i.entriesOnly;
+  state.offsetManual = i.offsetManual;
+  if (i.offsetManual) {
+    state.offsetSec = i.offsetSec;
+    $('gapOffsetSel').value = String(i.offsetSec);
+    $('gapOffsetNote').textContent = '';
+    $('gapOffsetNote').className = 'gap-note';
+  } else {
+    autoOffset();
+  }
+  inputsChanged();
+  compare();
+  window.activateTab('reality');
+}
+
+function savedAtText(iso) {
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? '' : fmtUtc(Math.floor(ms / 1000)).slice(0, 16) + ' UTC';
+}
+
+function renderSavedReports() {
+  const box = $('libReports');
+  if (!box) return;
+  let items = [];
+  try { items = listReports(localStorage); } catch (e) { items = []; }
+  box.innerHTML = '<div class="lib-reports-h">Saved reports</div>' + (items.length
+    ? '<div class="lib-reports">' + items.map(({ key, entry }) => '<div class="lib-report">'
+      + '<span class="lib-report-name">' + esc(entry.name) + '</span>'
+      + '<span class="lib-report-date">' + esc(savedAtText(entry.savedAt)) + '</span>'
+      + '<span class="gap-pill gap-verdict-' + esc(entry.verdict) + '">' + esc(VERDICT_TEXT[entry.verdict] || entry.verdict) + '</span>'
+      + '<span class="lib-report-rate">' + (entry.matchRate === null ? '—' : pct(entry.matchRate)) + '</span>'
+      + '<span class="lib-report-actions"><button class="btn small" data-report-open="' + esc(key) + '">Open</button>'
+      + '<button class="btn small ghost" data-report-del="' + esc(key) + '">Delete</button></span></div>').join('') + '</div>'
+    : '<div class="lib-reports-empty">Reports you save in the Reality tab appear here.</div>');
+}
+
+function onLibReportsClick(e) {
+  const open = e.target.closest('[data-report-open]');
+  if (open) { openReport(open.getAttribute('data-report-open')); return; }
+  const del = e.target.closest('[data-report-del]');
+  if (del) {
+    try { deleteReport(localStorage, del.getAttribute('data-report-del')); } catch (err) { /* storage blocked: the list below shows what is still there */ }
+    renderSavedReports();
+  }
+}
+
 function onOutClick(e) {
+  const saveBtn = e.target.closest('#gapSaveBtn');
+  if (saveBtn) { saveReport(saveBtn); return; }
+
   const lineBtn = e.target.closest('[data-gap-line]');
   if (lineBtn) { window.jumpToLine(Number(lineBtn.getAttribute('data-gap-line'))); return; }
 
@@ -439,6 +541,12 @@ function init() {
   $('gapCompareBtn').addEventListener('click', compare);
   $('gapSampleBtn').addEventListener('click', loadSamples);
   $('gapOut').addEventListener('click', onOutClick);
+
+  if ($('libReports')) {
+    $('libReports').addEventListener('click', onLibReportsClick);
+    if ($('refreshLibBtn')) $('refreshLibBtn').addEventListener('click', renderSavedReports);
+    renderSavedReports();
+  }
 }
 
 init();

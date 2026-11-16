@@ -794,6 +794,19 @@
   #gapOut tr.gap-row-flash td{background:var(--gold-dim);outline:1px solid var(--glass-border-bright);transition:background var(--dur-base) var(--ease-standard);}
   .gap-count{font-family:var(--font-mono);opacity:.75;margin-inline-start:2px;}
   .gap-filters .btn[disabled]{opacity:.45;cursor:default;}
+  /* Saved reports, Library tab (rendered by gap/ui.js) */
+  .lib-reports-wrap{margin-bottom:18px;}
+  .lib-reports-h{font-size:13px;font-weight:600;color:var(--text);margin:0 0 8px;}
+  .lib-reports{display:flex;flex-direction:column;gap:6px;}
+  .lib-report{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 12px;border:1px solid var(--glass-border);border-radius:var(--r-sm);background:var(--glass-strong);font-size:13px;}
+  .lib-report-name{flex:1;min-width:160px;color:var(--text);overflow-wrap:anywhere;}
+  .lib-report-date, .lib-report-rate{font-family:var(--font-mono);font-size:11.5px;color:var(--text-dim);}
+  .lib-report-actions{display:flex;gap:6px;}
+  .lib-reports-empty{font-size:12.5px;color:var(--text-faint);}
+  .gap-verdict-clean{color:var(--pass);}
+  .gap-verdict-minor{color:var(--warn);}
+  .gap-verdict-significant, .gap-verdict-severe{color:var(--error);}
+  .gap-verdict-insufficient{color:var(--text-dim);}
   .gap-paste{border:1px solid var(--glass-border);border-radius:var(--r-md);background:var(--glass);padding:10px 12px;}
   .gap-paste summary{cursor:pointer;font-size:13px;color:var(--text-dim);}
   .gap-paste[open] summary{margin-bottom:8px;}
@@ -1442,6 +1455,7 @@
       <div class="panel-head"><span class="panel-title">ספריית סקריפטים שמורים</span><button class="btn small ghost" id="refreshLibBtn">רענן</button></div>
       <div class="panel-body">
         <p style="color:var(--text-dim);font-size:13px;margin-top:0;">שמירה אישית ומקומית לכלי הזה — לא משותפת. סמן שני סקריפטים כדי להשוות ביניהם.</p>
+        <div id="libReports" class="lib-reports-wrap"></div>
         <div id="libGrid" class="lib-grid"><div class="lib-empty">טוען…</div></div>
         <div class="compare-bar" id="compareBar" style="display:none;">
           <span id="compareStatus"></span>

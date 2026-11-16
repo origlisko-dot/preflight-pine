@@ -289,6 +289,16 @@ console.log('[8] Reality report v2');
   const paste = (gapUi.match(/function pasteScript\([\s\S]*?\n\}/) || [''])[0];
   if (/id="gapPasteText"/.test(gapUi) && /codeInput[\s\S]*\.value = text[\s\S]*updateMeta\(\)[\s\S]*updateHighlight\(\)/.test(paste) && /if \(!text\.trim\(\)\) return;/.test(paste)) ok('a script pasted in Reality goes to the Check editor and refreshes it');
   else fail('the Reality paste box is missing, skips updateMeta/updateHighlight, or acts on an empty paste');
+
+  /* RG-4: saved reports */
+  const loadTxt = (gapUi.match(/function loadText\([\s\S]*?\n\}/) || [''])[0];
+  const save = (gapUi.match(/function saveReport\([\s\S]*?\n\}/) || [''])[0];
+  if (/from '\.\/store\.js'/.test(gapUi) && /f\.text = text;/.test(loadTxt)) ok('the Reality tab keeps each file\'s text so a report can be saved');
+  else fail('gap/ui.js does not import store.js or does not keep the loaded file text');
+  if (/catch[\s\S]*Storage full: delete a saved report/.test(save) && /too-large|Too large to save/.test(save)) ok('a report that cannot be stored whole says so');
+  else fail('saveReport does not report a full storage or an oversized report');
+  if (/<div[^>]*id="libReports"/.test(indexHtml) && /#refreshLibBtn|'refreshLibBtn'/.test(gapUi)) ok('the Library lists saved reports and Refresh re-reads them');
+  else fail('no #libReports section in the Library, or Refresh does not re-render it');
 }
 
 /* ---------- summary ---------- */
