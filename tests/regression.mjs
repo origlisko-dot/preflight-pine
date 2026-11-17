@@ -340,6 +340,18 @@ console.log('[9] Stage 5: app UX');
   const proScript = (indexHtml.match(/const b = document\.getElementById\('proBtn'\);[\s\S]*?\n\}\)\(\);/) || [''])[0];
   if (/waitlistUrl/.test(proScript) && /Join waitlist/.test(proScript) && /class="pro-label"/.test(proScript) && /setAttribute\('aria-label'/.test(proScript)) ok('the button switches to "Join waitlist" when a form is set, and keeps a hideable label and a name in the Pro-demo state');
   else fail('the proBtn script lacks the waitlist branch, a .pro-label in the Pro-demo state, or an aria-label');
+
+  /* UX-1 / UX-2: the bar fits at 375 px and does not scroll at 701-999 px */
+  const tablet = (indexHtml.match(/@media \(max-width:999px\)\{[^\n]*/) || [''])[0];
+  const iTablet = indexHtml.indexOf('@media (max-width:999px){');
+  const iPhone = indexHtml.indexOf('@media (max-width:700px){ .dock-label{display:none;}');
+  const tabletNeeds = ['.brand-word{display:none', '.brand-badge{display:none', '.pro-cta .pro-label{display:none', '#profileChipText{', 'clip-path:inset(50%)', '.dock-btn{padding:8px 10px'];
+  const tabletMissing = tabletNeeds.filter((s) => !tablet.includes(s));
+  if (iTablet !== -1 && iTablet < iPhone && !tabletMissing.length) ok('701-999 px: tab labels stay, the wordmark, Pricing label and chip text step aside');
+  else fail('the 999px bar rule is missing, below the phone rule, or lacks: ' + tabletMissing.join(', '));
+  const phone = (indexHtml.match(/@media \(max-width:700px\)\{ \.dock-label\{display:none;\}[^\n]*/) || [''])[0];
+  if (/\.bar-divider\{display:none;?\}/.test(phone) && /\.topbar-inner\{gap:8px;padding:10px 12px;?\}/.test(phone) && /\.dock-btn\{padding:8px 9px;?\}/.test(phone)) ok('375 px: the bar drops its dividers and tightens so all five buttons fit');
+  else fail('the phone bar rule does not drop the dividers or tighten gaps and button padding');
 }
 
 /* ---------- summary ---------- */

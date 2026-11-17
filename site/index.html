@@ -320,7 +320,9 @@
 
   .pro-cta{display:inline-flex;align-items:center;gap:6px;}
   .pro-cta svg{flex:0 0 auto;}
-  @media (max-width:700px){ .dock-label{display:none;} .dock-btn{padding:8px 11px;} .topbar-brand .brand-word{display:none;} .brand-badge{display:none;} .pro-cta .pro-label{display:none;} .pro-cta{padding:6px 9px!important;} #profileChipText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} }
+  /* Tablet: tab labels stay; the wordmark, the Pricing label and the chip text step aside so the bar does not scroll. */
+  @media (max-width:999px){ .topbar-brand .brand-word{display:none;} .brand-badge{display:none;} .pro-cta .pro-label{display:none;} .pro-cta{padding:6px 9px!important;} #profileChipText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} .dock-btn{padding:8px 10px;} }
+  @media (max-width:700px){ .dock-label{display:none;} .dock-btn{padding:8px 9px;} .topbar-brand .brand-word{display:none;} .brand-badge{display:none;} .pro-cta .pro-label{display:none;} .pro-cta{padding:6px 9px!important;} #profileChipText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} .bar-divider{display:none;} .topbar-inner{gap:8px;padding:10px 12px;} }
 
   .tab-panel{margin-top:14px;}
   .tab-panel.panel-enter{animation:panelIn var(--dur-reveal) var(--ease-out);}
