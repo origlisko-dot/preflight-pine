@@ -214,9 +214,21 @@ Spec: `docs/superpowers/specs/2026-11-13-nav-and-labs-design.md`. תוכנית: 
 - **סבב ממצאים קטנים (2026-11-14)** — `aria-label` לכל כפתורי הסרגל; קישור `#code=` פגום נפתח על Check עם הערה `#shareLinkNote`; Enter/רווח על Labs פותחים דרך click (`e.detail === 0` מעביר פוקוס לפריט הראשון), כך ש-keyup של רווח ב-Firefox לא מפעיל את Tester; `docs.html` מפנה ל-Tester "(under Labs)"; `tests/regression.mjs` מקטע [7] (שורת Labs פעם אחת לכל פאנל Labs, הכפתור הפעיל בטעינה תואם לפאנל הגלוי, מיקום `activateTab` בטוען הקישור, חיווט אזור הזמן הידני ב-`ui.js`).
 - **ידוע ולא טופל** — ב-375px Library נראה רק בגלילה אופקית של הסרגל; ברוחב 701–999px הסרגל עדיין נגלל (Labs נעוץ ונראה). אזור הזמן הידני ב-`site/gap/ui.js` מכוסה רק בעוגני טקסט, לא בבדיקה התנהגותית. Firefox עצמו לא נבדק. `npm test` נכשל ב-Git Bash במחשב הזה בגלל npm עצמו; להריץ את שתי הפקודות ישירות.
 
+## 11d. סבב 2026-11-16/17 — שלב 4: דוח Reality v2
+
+Roadmap: `docs/superpowers/specs/2026-11-15-next-stages-roadmap.md`. Spec: `docs/superpowers/specs/2026-11-15-reality-report-v2-design.md`. תוכנית: `docs/superpowers/plans/2026-11-16-reality-report-v2.md`. ענף `feature/reality-report-v2`.
+
+- **מודולים חדשים (טהורים, נבדקים ב-Node):** `site/gap/timeline.js` (`timelineMarks`, `statusCounts`) ו-`site/gap/store.js` (`serializeReport`, `parseReport`, `listReports`, `deleteReport`; מפתח `pine-reports:<ISO savedAt>`, תקרה 1,000,000 תווים לדוח).
+- **ציר זמן** מעל הטבלה (SVG, נתיב Backtest ונתיב Live; לחיצה על סימון קופצת לשורה ומאפסת סינון). לעכבר בלבד בהחלטת הבעלים; הטבלה היא מסלול המקלדת.
+- **ספירות על הסינון** ("Ghost 2"), כפתור ריק מושבת, רקע צבוע לשורות ghost/phantom/duplicate, pill בעמודת הסטטוס.
+- **הדבקת סקריפט מ-Reality** כשהעורך ריק (`#gapPaste`): כותב ל-`#codeInput` ומרענן רק את בלוק הסיבות.
+- **שמירת דוחות**: "Save report" שומר את שני ה-CSV וההגדרות; בספרייה מקטע `#libReports`; "Open" מריץ את אותו מסלול כמו גרירת קבצים (כולל מיפוי עמודות ידני). אין תקרה בתוכנית החינמית (החלטת בעלים).
+- **הדפסה**: "Print report" ובלוק `@media print` שחל רק כשטאב Reality פתוח (`html:has(#panel-reality:not([hidden]))`), כך שהדפסת טאבים אחרים לא השתנתה.
+- **בדיקות:** `tests/gap.test.mjs` 55 (היו 45); `tests/regression.mjs` מקטע [8] "Reality report v2".
+- **ידוע ולא טופל (minors מהסקירה):** Ctrl+P מדפיס בלי שורת "Generated"; `Math.min/max` עם spread בציר הזמן (בעיה רק מעל ~65 אלף סימונים); רשומה שנערכה ידנית יכולה להיעצר באמצע פתיחה; הודעת "Storage full" גם כשהאחסון חסום; דוחות גדולים חולקים את מכסת ה-localStorage עם סקריפטים; בכרטיסי הדוחות אין aria-label לכל דוח ואין אישור למחיקה. ההדפסה נבדקה בהחלפת ה-media ל-screen, לא בתצוגת הדפסה אמיתית. RG-6 (קובצי ייצוא אמיתיים) ממתין לקבצים מהבעלים.
+
 ## 12. הצעדים הבאים האפשריים
 
 - דחיפה ל-GitHub/Railway (דורש אישור מפורש).
-- ליטוש ויזואלי נקודתי לפי מה שנראה בחלונית.
-- אסטרטגיית 🟠: backtester אמיתי? חשבונות/תשלומים ל-Pro? הרחבת מנוע מעבר ל-44.
+- שלבים 5 (עיצוב ו-UX) ו-6 (מנוע) לפי ה-roadmap; שלב 3 (תשלומים) אחרי ראיה לביקוש.
 - og:image (כרגע cards בלי תמונה — summary בלבד).

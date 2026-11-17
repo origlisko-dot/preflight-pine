@@ -91,6 +91,7 @@ once each has its own spec.
 
 | ID | Spec | Task | Evidence |
 |---|---|---|---|
-| RG-1 … RG-6 | stage 4 spec (to write) | — | — |
+| RG-1 … RG-5 | `2026-11-15-reality-report-v2-design.md` | plan `2026-11-16-reality-report-v2.md`, tasks 1–6 | 55 unit tests, regression section [8], browser checks (branch `feature/reality-report-v2`) |
+| RG-6 | blocked on O-2 (real export pair) | — | — |
 | UX-1 … UX-6 | stage 5 spec (to write) | — | — |
 | EN-1 … EN-3 | stage 6 spec (to write) | — | — |
