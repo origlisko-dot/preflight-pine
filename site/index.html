@@ -828,27 +828,27 @@
   @media (max-width:700px){ .gap-grid{grid-template-columns:1fr;} }
   .gap-print-head{display:none;}
   /* Print: the Reality report alone, dark text on white, every row, header repeated per page.
-     Saving as PDF is the browser's own print-dialog choice. */
+     Saving as PDF is the browser's own print-dialog choice. Every rule is scoped to an open
+     Reality tab, so printing any other tab behaves as it did before this layout existed. */
   @media print{
     @page{margin:14mm;}
-    :root{--text:#111;--text-dim:#444;--text-faint:#666;--glass:#f2f2f2;--glass-strong:#f6f6f6;--glass-border:#cfcfcf;--glass-border-bright:#999;--gold-dim:#eee;}
-    *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    html, body{background:#fff !important;color:#111 !important;}
-    body::before, body::after{display:none !important;}
-    .topbar, .topnav, #splash, #pcUpgrade, #tweaksRoot, .sym-dd, .wrap > *:not(#panel-reality){display:none !important;}
-    #panel-reality .glass{background:none !important;border:none !important;box-shadow:none !important;backdrop-filter:none !important;}
-    #panel-reality .panel-head, .gap-intro-row, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist{display:none !important;}
-    .gap-print-head{display:block;margin:0 0 12px;font-size:12px;color:#333;line-height:1.6;}
-    .gap-print-head b{display:block;font-size:16px;color:#111;}
-    .st-table-wrap{overflow:visible !important;max-height:none !important;}
-    #gapOut .st-table-wrap{background:#fff !important;border-color:#ccc !important;}
-    #gapOut .st-table th{position:static;background:#f2f2f2 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;color:#333 !important;}
-    #gapOut .st-table td{border-bottom-color:#e2e2e2;}
+    html:has(#panel-reality:not([hidden])){--text:#111;--text-dim:#444;--text-faint:#666;--glass:#f2f2f2;--glass-strong:#f6f6f6;--glass-border:#cfcfcf;--glass-border-bright:#999;--gold-dim:#eee;background:#fff !important;}
+    html:has(#panel-reality:not([hidden])) *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    html:has(#panel-reality:not([hidden])) body{background:#fff !important;color:#111 !important;}
+    html:has(#panel-reality:not([hidden])) body::before, html:has(#panel-reality:not([hidden])) body::after{display:none !important;}
+    html:has(#panel-reality:not([hidden])) :is(.topbar, .topnav, #splash, #pcUpgrade, #tweaksRoot, .sym-dd, .wrap > *:not(#panel-reality)){display:none !important;}
+    html:has(#panel-reality:not([hidden])) #panel-reality .glass{background:none !important;border:none !important;box-shadow:none !important;backdrop-filter:none !important;}
+    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist){display:none !important;}
+    html:has(#panel-reality:not([hidden])) .gap-print-head{display:block;margin:0 0 12px;font-size:12px;color:#333;line-height:1.6;}
+    html:has(#panel-reality:not([hidden])) .gap-print-head b{display:block;font-size:16px;color:#111;}
+    html:has(#panel-reality:not([hidden])) #gapOut .st-table-wrap{overflow:visible !important;max-height:none !important;background:#fff !important;border-color:#ccc !important;}
+    html:has(#panel-reality:not([hidden])) #gapOut .st-table th{position:static;background:#f2f2f2 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;color:#333 !important;}
+    html:has(#panel-reality:not([hidden])) #gapOut .st-table td{border-bottom-color:#e2e2e2;}
     /* No script pasted: the causes block holds only the (hidden) paste box, so drop its heading too. */
-    #gapCauses:has(.gap-paste){display:none !important;}
-    #gapOut tbody tr[hidden]{display:table-row !important;}
-    thead{display:table-header-group;}
-    tr, .gap-cards, .gap-tl, .verdict-box{break-inside:avoid;}
+    html:has(#panel-reality:not([hidden])) #gapCauses:has(.gap-paste){display:none !important;}
+    html:has(#panel-reality:not([hidden])) #gapOut tbody tr[hidden]{display:table-row !important;}
+    html:has(#panel-reality:not([hidden])) #gapOut thead{display:table-header-group;}
+    html:has(#panel-reality:not([hidden])) :is(#gapOut tr, .gap-cards, .gap-tl, #gapOut .verdict-box){break-inside:avoid;}
   }
 </style>
 <style id="tweakSkin">

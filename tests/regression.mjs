@@ -307,6 +307,13 @@ console.log('[8] Reality report v2');
   const missing = needs.filter((s) => !printCss.includes(s));
   if (at !== -1 && !missing.length) ok('the report prints without the bar, with every row and a repeated header');
   else fail('print CSS missing or incomplete: ' + (at === -1 ? '@media print' : missing.join(', ')));
+  /* The print layout belongs to the Reality report only: on any other tab, printing must
+     work as it did before stage 4 instead of hiding every panel. */
+  const scope = 'html:has(#panel-reality:not([hidden]))';
+  const iScope = printCss.indexOf(scope);
+  const iHide = printCss.indexOf('.wrap>*:not(#panel-reality)');
+  if (iScope !== -1 && iHide > iScope) ok('the print layout applies only while the Reality tab is open');
+  else fail('the print layout hides other tabs even when Reality is not the open tab');
   if (/window\.print\(\)/.test(gapUi) && /id="gapPrintBtn"/.test(gapUi) && /class="gap-print-head"/.test(gapUi)) ok('a Print report button and a print-only header exist');
   else fail('no Print report button or print-only header in gap/ui.js');
   if (docsHtml.includes('Save report') && docsHtml.includes('Print report')) ok('docs explain saving and printing a report');
