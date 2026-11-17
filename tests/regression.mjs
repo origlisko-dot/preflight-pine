@@ -383,6 +383,18 @@ console.log('[9] Stage 5: app UX');
   }
   if (!lows.length) ok('report text tokens meet WCAG AA (4.5:1) on panel, card and hovered drop zone');
   else fail('below WCAG AA: ' + lows.join('; '));
+
+  /* UX-6: the chart library is a separate file, loaded on first use */
+  let vendor = '';
+  try { vendor = readFileSync(join(SITE, 'vendor', 'lightweight-charts-5.2.0.js'), 'utf8'); } catch { vendor = ''; }
+  if (!/@license/.test(indexHtml) && !/window\.LightweightCharts=/.test(indexHtml) && /@license[\s\S]*Apache License 2\.0/.test(vendor) && /window\.LightweightCharts=/.test(vendor)) ok('the chart library lives in site/vendor/ with its licence, not inline');
+  else fail('the chart library is still inline, or site/vendor/lightweight-charts-5.2.0.js is missing or lost its licence');
+  if (!/<script[^>]+src="vendor\/lightweight-charts/.test(indexHtml) && /function ensureCharts\(\)[\s\S]{0,600}'vendor\/lightweight-charts-5\.2\.0\.js'/.test(indexHtml)) ok('the library is requested by ensureCharts(), never by a static script tag');
+  else fail('no ensureCharts() loader, or a static <script src> still loads the library on every visit');
+  const guards = indexHtml.match(/if \(typeof LightweightCharts === 'undefined'\)\{/g) || [];
+  const waits = indexHtml.match(/if \(typeof LightweightCharts === 'undefined'\)\{\s*if \(chartsLater\(/g) || [];
+  if (guards.length === 4 && waits.length === 4) ok('all four chart consumers wait for the library before showing an error');
+  else fail(`chart consumers that do not wait for the library: ${guards.length - waits.length} of ${guards.length}`);
 }
 
 /* ---------- summary ---------- */
