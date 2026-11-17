@@ -320,6 +320,28 @@ console.log('[8] Reality report v2');
   else fail('docs do not mention Save report / Print report');
 }
 
+/* ---------- 12. Stage 5: app UX ---------- */
+console.log('[9] Stage 5: app UX');
+{
+  const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+  let configJs = '';
+  try { configJs = readFileSync(join(SITE, 'config.js'), 'utf8'); } catch { configJs = ''; }
+
+  /* UX-4: the top-bar button must not imply that Pro can be bought today */
+  if (!/Upgrade to Pro|שדרוג ל-Pro/.test(indexHtml)) ok('the app never says "Upgrade to Pro"');
+  else fail('index.html still says "Upgrade to Pro"');
+  const proTag = (indexHtml.match(/<a [^>]*id="proBtn"[^>]*>/) || [''])[0];
+  if (/aria-label="Pricing"/.test(proTag)) ok('the top-bar Pricing button has an accessible name');
+  else fail('#proBtn has no aria-label="Pricing"');
+  if (/window\.PC_CONFIG\s*=\s*Object\.freeze\(\{\s*waitlistUrl:/.test(configJs) && /<script src="config\.js"><\/script>/.test(indexHtml)) ok('one shared waitlist setting in site/config.js, loaded by the app');
+  else fail('site/config.js with PC_CONFIG.waitlistUrl is missing or not loaded by index.html');
+  if (/const GAP_WAITLIST_URL = \(globalThis\.PC_CONFIG && globalThis\.PC_CONFIG\.waitlistUrl\) \|\| '';/.test(gapUi)) ok('the Reality tab reads the shared waitlist setting');
+  else fail('GAP_WAITLIST_URL does not read PC_CONFIG.waitlistUrl');
+  const proScript = (indexHtml.match(/const b = document\.getElementById\('proBtn'\);[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/waitlistUrl/.test(proScript) && /Join waitlist/.test(proScript) && /class="pro-label"/.test(proScript) && /setAttribute\('aria-label'/.test(proScript)) ok('the button switches to "Join waitlist" when a form is set, and keeps a hideable label and a name in the Pro-demo state');
+  else fail('the proBtn script lacks the waitlist branch, a .pro-label in the Pro-demo state, or an aria-label');
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {

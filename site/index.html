@@ -929,6 +929,7 @@
   body.ui-roomy .st-subtabs{padding:12px 14px;}
   body.ui-roomy .st-inputs-grid{gap:14px;}
 </style>
+<script src="config.js"></script>
 </head>
 <body>
 
@@ -1045,7 +1046,7 @@
     </div>
     <div class="topbar-actions">
       <div class="bar-divider" aria-hidden="true"></div>
-      <a class="btn small primary pro-cta" id="proBtn" href="pricing.html" style="text-decoration:none;min-height:30px;padding:5px 13px;"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5l2.1 4.6 5 .6-3.7 3.4 1 4.9L10 14.9 5.6 16.4l1-4.9L2.9 8.1l5-.6z" fill="currentColor"></path></svg><span class="pro-label">שדרוג ל-Pro</span></a>
+      <a class="btn small pro-cta" id="proBtn" href="pricing.html" aria-label="Pricing" style="text-decoration:none;min-height:30px;padding:5px 13px;"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10.6V4.2A1.2 1.2 0 0 1 4.2 3h6.4l6.4 6.4a1.2 1.2 0 0 1 0 1.7l-5.9 5.9a1.2 1.2 0 0 1-1.7 0z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path><circle cx="7" cy="7" r="1.4" fill="currentColor"></circle></svg><span class="pro-label">תמחור</span></a>
       <button class="lang-toggle" id="langToggle" title="English / עברית">EN</button>
       <div class="profile-chip-wrap" id="profileChipWrap">
         <button class="profile-chip" id="profileChip" type="button" aria-haspopup="true" aria-expanded="false">
@@ -6989,11 +6990,22 @@ function stComputeMetrics(broker, data, props, runCfg){
   document.getElementById('pcUpgradeBg').addEventListener('click', close);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) close(); });
   const b = document.getElementById('proBtn');
+  /* Payments do not exist yet: the button never offers a purchase. With a waitlist form
+     configured it goes straight there; otherwise it is a plain link to pricing. */
+  const waitlist = (window.PC_CONFIG && window.PC_CONFIG.waitlistUrl) || '';
   if (b && PC_PLAN.isPro()){
-    b.classList.remove('primary');
     b.classList.add('pro-active');
-    b.innerHTML = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> PRO';
+    /* The label stays in .pro-label so the narrow-width rules can hide it. */
+    b.innerHTML = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="pro-label">' + L('דמו Pro', 'Pro demo') + '</span>';
     b.title = L('תוכנית Pro פעילה (דמו)', 'Pro plan active (demo)');
+    b.setAttribute('aria-label', L('דמו Pro פעיל. תמחור', 'Pro demo on. Pricing'));
+  } else if (b && waitlist){
+    b.href = waitlist;
+    b.target = '_blank';
+    b.rel = 'noopener';
+    const lbl = b.querySelector('.pro-label');
+    if (lbl) lbl.textContent = L('הצטרפות לרשימת ההמתנה', 'Join waitlist');
+    b.setAttribute('aria-label', L('הצטרפות לרשימת ההמתנה', 'Join waitlist'));
   }
 })();
 </script>
@@ -7021,7 +7033,7 @@ function stComputeMetrics(broker, data, props, runCfg){
     'כל 44 הכללים ↗': 'All 44 rules ↗',
     'כיסוי': 'Coverage',
     'התנתק': 'Sign out',
-    'שדרוג ל-Pro': 'Upgrade to Pro',
+    'תמחור': 'Pricing',
     'תוכניות ומחירים': 'Plans & pricing',
     'מדריך': 'Docs',
     'כניסה מהירה': 'Quick start',

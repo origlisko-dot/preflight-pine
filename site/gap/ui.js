@@ -13,7 +13,7 @@ import { timelineMarks, statusCounts } from './timeline.js';
 import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
-const GAP_WAITLIST_URL = '';
+const GAP_WAITLIST_URL = (globalThis.PC_CONFIG && globalThis.PC_CONFIG.waitlistUrl) || '';
 
 const $ = (id) => document.getElementById(id);
 /* Everything that comes out of a user's file goes through this before innerHTML. */
