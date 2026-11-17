@@ -352,6 +352,37 @@ console.log('[9] Stage 5: app UX');
   const phone = (indexHtml.match(/@media \(max-width:700px\)\{ \.dock-label\{display:none;\}[^\n]*/) || [''])[0];
   if (/\.bar-divider\{display:none;?\}/.test(phone) && /\.topbar-inner\{gap:8px;padding:10px 12px;?\}/.test(phone) && /\.dock-btn\{padding:8px 9px;?\}/.test(phone)) ok('375 px: the bar drops its dividers and tightens so all five buttons fit');
   else fail('the phone bar rule does not drop the dividers or tighten gaps and button padding');
+
+  /* UX-5a: visible keyboard focus */
+  const focusRule = (indexHtml.match(/\n {2}button:focus-visible,[^{]*\{/) || [''])[0];
+  const focusMissing = ['select:focus-visible', 'summary:focus-visible', 'a:focus-visible', '[tabindex]'].filter((s) => !focusRule.includes(s));
+  if (focusRule && !focusMissing.length) ok('buttons, fields, selects, summaries, links and tabindex elements share one focus ring');
+  else fail('the shared focus ring misses: ' + (focusRule ? focusMissing.join(', ') : 'the rule itself'));
+  if (!/\.symbol-input:focus\{[^}]*outline:none/.test(indexHtml)) ok('no field removes its focus outline without a replacement');
+  else fail('.symbol-input:focus still sets outline:none');
+  if (/\.flyout-menu\{[^}]*visibility:hidden/.test(indexHtml) && /\.flyout-menu\.open\{[^}]*visibility:visible/.test(indexHtml)) ok('a closed flyout menu cannot take keyboard focus');
+  else fail('a closed .flyout-menu is only transparent, so its links stay in the Tab order');
+
+  /* UX-5b: WCAG AA contrast of report text on its surfaces, computed from the :root tokens */
+  const root = (indexHtml.match(/:root\{([\s\S]*?)\n {2}\}/) || ['', ''])[1];
+  const tok = (name) => (root.match(new RegExp('--' + name + ':\\s*([^;]+);')) || [])[1];
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const over = (top, a, base) => top.map((c, i) => c * a + base[i] * (1 - a));
+  const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const white = [255, 255, 255];
+  const panel = over(white, 0.045, hex(tok('bg-1')));            /* .glass top stop over --bg-1 */
+  const card = over(white, 0.065, panel);                         /* .stat-card: --glass-strong on the panel */
+  const dropHover = over(hex(tok('gold')), 0.14, panel);           /* .gap-drop:hover: --gold-dim on the panel */
+  const lows = [];
+  for (const t of ['text', 'text-dim', 'text-faint', 'pass', 'warn', 'error']) {
+    for (const [sName, s] of [['panel', panel], ['card', card], ['drop-hover', dropHover]]) {
+      const r = ratio(hex(tok(t)), s);
+      if (r < 4.5) lows.push(`--${t} on ${sName} ${r.toFixed(2)}`);
+    }
+  }
+  if (!lows.length) ok('report text tokens meet WCAG AA (4.5:1) on panel, card and hovered drop zone');
+  else fail('below WCAG AA: ' + lows.join('; '));
 }
 
 /* ---------- summary ---------- */

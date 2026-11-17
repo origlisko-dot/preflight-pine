@@ -24,12 +24,12 @@
     --glass-border-bright:rgba(47,191,113,0.38);
     --text:#F2F7F3;
     --text-dim:#C7D2CB;
-    --text-faint:#8A978E;
+    --text-faint:#939F97;
     --pass:#3FB97A;
     --pass-dim:rgba(63,185,122,0.14);
     --warn:#E8B33C;
     --warn-dim:rgba(232,179,60,0.14);
-    --error:#E5615A;
+    --error:#EA7770;
     --error-dim:rgba(229,97,90,0.14);
     --info:#6FA8C9;
     --info-dim:rgba(111,168,201,0.14);
@@ -86,7 +86,8 @@
   .ltr-inline{direction:ltr;unicode-bidi:isolate;white-space:nowrap;}
   a{color:var(--info);}
   button{font-family:inherit;cursor:pointer;}
-  button:focus-visible, input:focus-visible, textarea:focus-visible{
+  /* One focus ring for every keyboard-reachable control. Table rows keep their own inset ring. */
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, [tabindex]:not(tr):not([tabindex="-1"]):focus-visible{
     outline:2px solid var(--gold); outline-offset:2px;
   }
   @media (prefers-reduced-motion: reduce){
@@ -234,6 +235,8 @@
   .dock-btn.active{color:var(--gold);}
   .dock-btn:hover:not(.active){color:var(--text);background:rgba(255,255,255,0.035);}
   .dock-btn:active{transform:scale(.96);}
+  /* Inset, so the ring is not clipped by the scrolling bar. */
+  .dock-btn:focus-visible{outline-offset:-2px;}
   .dock-icon{width:16px;height:16px;flex:0 0 auto;}
   .dock-label{font-size:12.5px;font-weight:600;}
   .dock-btn.active .dock-icon{filter:drop-shadow(0 0 7px rgba(47,191,113,0.5));}
@@ -281,9 +284,11 @@
     backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);
     box-shadow:0 24px 50px -20px rgba(0,0,0,0.85);
     opacity:0;transform:translateY(-6px);pointer-events:none;
-    transition:opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
+    /* Closed = not focusable. Visibility flips after the fade-out so the close animation still plays. */
+    visibility:hidden;
+    transition:opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard), visibility 0s linear var(--dur-fast);
   }
-  .flyout-menu.open{opacity:1;transform:translateY(0);pointer-events:auto;}
+  .flyout-menu.open{opacity:1;transform:translateY(0);pointer-events:auto;visibility:visible;transition-delay:0s;}
   .flyout-menu.align-end{inset-inline-end:0;}
   .flyout-menu.align-start{inset-inline-start:0;}
   .flyout-note{padding:8px 10px 9px;font-size:11px;line-height:1.55;color:var(--text-faint);border-bottom:1px dashed var(--glass-border);margin-bottom:4px;}
@@ -584,7 +589,7 @@
   .symbol-field{display:flex;flex-direction:column;gap:5px;}
   .symbol-field label{font-size:12px;color:var(--text-dim);}
   .symbol-input{background:rgba(3,5,8,0.5);color:var(--gold);border:1px solid var(--glass-border);border-radius:999px;padding:6px 12px 6px 30px;font-size:12.5px;font-family:var(--font-mono);font-weight:700;letter-spacing:.03em;width:134px;text-align:start;text-transform:uppercase;min-height:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 20 20' fill='none'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5' stroke='%237E8C83' stroke-width='1.7'/%3E%3Cline x1='12.6' y1='12.6' x2='17' y2='17' stroke='%237E8C83' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:10px center;}
-  .symbol-input:focus{outline:none;border-color:var(--glass-border-bright);}
+  .symbol-input:focus{border-color:var(--glass-border-bright);}
   .symbol-input::placeholder{color:var(--text-faint);font-weight:500;letter-spacing:0;text-transform:none;}
   /* symbol search dropdown — fixed + body-appended to escape overflow:hidden panels */
   .sym-dd{position:fixed;z-index:200;width:300px;max-width:92vw;max-height:322px;overflow-y:auto;background:rgba(9,11,12,0.98);border:1px solid var(--glass-border-bright);border-radius:var(--r-md);box-shadow:0 26px 54px -20px rgba(0,0,0,0.9);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);padding:6px;display:none;text-align:start;}
@@ -655,6 +660,7 @@
   .pa-howto{border:1px solid var(--glass-border);border-radius:var(--r-md);background:rgba(255,255,255,0.02);margin:0 0 14px;overflow:hidden;}
   .pa-howto summary{cursor:pointer;padding:10px 14px;font-size:12.5px;font-weight:600;color:var(--text-dim);list-style:none;display:flex;align-items:center;gap:9px;}
   .pa-howto summary::-webkit-details-marker{display:none;}
+  .pa-howto summary:focus-visible{outline-offset:-2px;}
   .pa-howto summary::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px var(--gold);flex:0 0 auto;}
   .pa-howto[open] summary{border-bottom:1px dashed var(--glass-border);}
   .pa-howto ul{list-style:none;margin:0;padding:11px 14px;display:flex;flex-direction:column;gap:8px;}
@@ -834,7 +840,8 @@
      Reality tab, so printing any other tab behaves as it did before this layout existed. */
   @media print{
     @page{margin:14mm;}
-    html:has(#panel-reality:not([hidden])){--text:#111;--text-dim:#444;--text-faint:#666;--glass:#f2f2f2;--glass-strong:#f6f6f6;--glass-border:#cfcfcf;--glass-border-bright:#999;--gold-dim:#eee;background:#fff !important;}
+    html:has(#panel-reality:not([hidden])){--text:#111;--text-dim:#444;--text-faint:#666;--glass:#f2f2f2;--glass-strong:#f6f6f6;--glass-border:#cfcfcf;--glass-border-bright:#999;--gold-dim:#eee;--pass:#1E7A4C;--warn:#8A5F00;--error:#B3261E;background:#fff !important;}
+    html:has(#panel-reality:not([hidden])) .gap-cause-id{color:#1E7A4C !important;}
     html:has(#panel-reality:not([hidden])) *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
     html:has(#panel-reality:not([hidden])) body{background:#fff !important;color:#111 !important;}
     html:has(#panel-reality:not([hidden])) body::before, html:has(#panel-reality:not([hidden])) body::after{display:none !important;}
