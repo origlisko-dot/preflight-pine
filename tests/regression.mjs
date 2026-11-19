@@ -366,21 +366,24 @@ console.log('[9] Stage 5: app UX');
   /* UX-5b: WCAG AA contrast of report text on its surfaces, computed from the :root tokens */
   const root = (indexHtml.match(/:root\{([\s\S]*?)\n {2}\}/) || ['', ''])[1];
   const tok = (name) => (root.match(new RegExp('--' + name + ':\\s*([^;]+);')) || [])[1];
-  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  /* Strict: a token in any other format must fail the check, not slip through as NaN. */
+  const hex = (h) => { if (!/^#[0-9a-f]{6}$/i.test(String(h || '').trim())) throw new Error('not #RRGGBB: ' + h); return [1, 3, 5].map((i) => parseInt(h.trim().slice(i, i + 2), 16)); };
   const over = (top, a, base) => top.map((c, i) => c * a + base[i] * (1 - a));
   const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const white = [255, 255, 255];
-  const panel = over(white, 0.045, hex(tok('bg-1')));            /* .glass top stop over --bg-1 */
-  const card = over(white, 0.065, panel);                         /* .stat-card: --glass-strong on the panel */
-  const dropHover = over(hex(tok('gold')), 0.14, panel);           /* .gap-drop:hover: --gold-dim on the panel */
   const lows = [];
-  for (const t of ['text', 'text-dim', 'text-faint', 'pass', 'warn', 'error']) {
-    for (const [sName, s] of [['panel', panel], ['card', card], ['drop-hover', dropHover]]) {
-      const r = ratio(hex(tok(t)), s);
-      if (r < 4.5) lows.push(`--${t} on ${sName} ${r.toFixed(2)}`);
+  try {
+    const panel = over(white, 0.045, hex(tok('bg-1')));            /* .glass top stop over --bg-1 */
+    const card = over(white, 0.065, panel);                         /* .stat-card: --glass-strong on the panel */
+    const dropHover = over(hex(tok('gold')), 0.14, panel);           /* .gap-drop:hover: --gold-dim on the panel */
+    for (const t of ['text', 'text-dim', 'text-faint', 'pass', 'warn', 'error']) {
+      for (const [sName, s] of [['panel', panel], ['card', card], ['drop-hover', dropHover]]) {
+        const r = ratio(hex(tok(t)), s);
+        if (!Number.isFinite(r) || r < 4.5) lows.push(`--${t} on ${sName} ${Number.isFinite(r) ? r.toFixed(2) : 'unreadable'}`);
+      }
     }
-  }
+  } catch (e) { lows.push(e.message); }
   if (!lows.length) ok('report text tokens meet WCAG AA (4.5:1) on panel, card and hovered drop zone');
   else fail('below WCAG AA: ' + lows.join('; '));
 
@@ -395,6 +398,18 @@ console.log('[9] Stage 5: app UX');
   const waits = indexHtml.match(/if \(typeof LightweightCharts === 'undefined'\)\{\s*if \(chartsLater\(/g) || [];
   if (guards.length === 4 && waits.length === 4) ok('all four chart consumers wait for the library before showing an error');
   else fail(`chart consumers that do not wait for the library: ${guards.length - waits.length} of ${guards.length}`);
+
+  /* Review fixes (stage 5) */
+  const later = (indexHtml.match(/function chartsLater\([\s\S]*?\n\}/) || [''])[0];
+  const panelArgs = indexHtml.match(/chartsLater\(\(\) => [a-zA-Z]+\([^)]*\), 'panel-(chart|tester|patterns)'\)/g) || [];
+  if (/MutationObserver/.test(later) && /\.hidden/.test(later) && panelArgs.length === 4) ok('a chart that loads while its panel is hidden waits for the panel to show before drawing');
+  else fail('chartsLater can draw into a hidden panel (no visibility wait, or a consumer does not name its panel)');
+  const flyout = (indexHtml.match(/\(function wireFlyout\([\s\S]*?\n\}\)\(/) || [''])[0];
+  if (/Escape[\s\S]{0,500}menu\.contains\(document\.activeElement\)[\s\S]{0,120}trigger\.focus\(\)/.test(flyout)) ok('Escape in a flyout menu returns focus to its button');
+  else fail('Escape in a flyout menu leaves focus on an item that is about to become hidden');
+  const narrow = (indexHtml.match(/@media \(max-width:374px\)\{[^\n]*/) || [''])[0];
+  if (/\.topbar-inner\{gap:6px;padding:10px 10px;?\}/.test(narrow) && /\.dock-btn\{padding:8px 8px;?\}/.test(narrow)) ok('360 px phones: one more tightening step keeps the bar from scrolling');
+  else fail('no 374px step for 360 px phones');
 }
 
 /* ---------- summary ---------- */

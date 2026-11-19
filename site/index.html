@@ -328,6 +328,8 @@
   /* Tablet: tab labels stay; the wordmark, the Pricing label and the chip text step aside so the bar does not scroll. */
   @media (max-width:999px){ .topbar-brand .brand-word{display:none;} .brand-badge{display:none;} .pro-cta .pro-label{display:none;} .pro-cta{padding:6px 9px!important;} #profileChipText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} .dock-btn{padding:8px 10px;} }
   @media (max-width:700px){ .dock-label{display:none;} .dock-btn{padding:8px 9px;} .topbar-brand .brand-word{display:none;} .brand-badge{display:none;} .pro-cta .pro-label{display:none;} .pro-cta{padding:6px 9px!important;} #profileChipText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;} .bar-divider{display:none;} .topbar-inner{gap:8px;padding:10px 12px;} }
+  /* 360 px Android phones: one more step so the bar still fits with the profile chip shown. */
+  @media (max-width:374px){ .topbar-inner{gap:6px;padding:10px 10px;} .dock-btn{padding:8px 8px;} }
 
   .tab-panel{margin-top:14px;}
   .tab-panel.panel-enter{animation:panelIn var(--dur-reveal) var(--ease-out);}
@@ -2239,7 +2241,14 @@ document.getElementById('signOutBtn').addEventListener('click', () => {
   }
   trigger.addEventListener('click', toggle);
   document.addEventListener('click', (e) => { if (!e.target.closest(wrapSelector)) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !menu.classList.contains('open')) return;
+    /* A closed menu turns visibility:hidden, so focus left on one of its items would drop to
+       <body>. Hand it back to the button that opened the menu. */
+    const hadFocus = menu.contains(document.activeElement);
+    close();
+    if (hadFocus) trigger.focus();
+  });
   menu.querySelectorAll('.flyout-item').forEach(item => item.addEventListener('click', close));
 })('profileChip', 'profileMenu', '.profile-chip-wrap');
 
@@ -3370,10 +3379,18 @@ function ensureCharts(){
   return chartsPromise;
 }
 /* true = the library is on its way and `retry` will run once it lands (or fails);
-   false = it already failed, so the caller should show its error now. */
-function chartsLater(retry){
+   false = it already failed, so the caller should show its error now.
+   A panel that is hidden when the library lands would size its chart from a 0x0 box, so
+   the draw waits until that panel is shown again. */
+function chartsLater(retry, panelId){
   if (chartsFailed) return false;
-  ensureCharts().then(retry, retry);
+  const run = () => {
+    const panel = panelId ? document.getElementById(panelId) : null;
+    if (!panel || !panel.hidden){ retry(); return; }
+    const mo = new MutationObserver(() => { if (!panel.hidden){ mo.disconnect(); retry(); } });
+    mo.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  };
+  ensureCharts().then(run, run);
   return true;
 }
 
@@ -3389,7 +3406,7 @@ function renderPriceChart(tf, fastPeriod, slowPeriod){
   const container = document.getElementById('priceChart');
   if (!container) return;
   if (typeof LightweightCharts === 'undefined'){
-    if (chartsLater(() => renderPriceChart(tf, fastPeriod, slowPeriod))){ container.innerHTML = chartSkeletonHTML(); return; }
+    if (chartsLater(() => renderPriceChart(tf, fastPeriod, slowPeriod), 'panel-chart')){ container.innerHTML = chartSkeletonHTML(); return; }
     container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.', 'רעננו את הדף כשהחיבור חוזר כדי לראות את הגרף', 'Refresh the page once the connection is back to see the chart');
     return;
   }
@@ -3469,7 +3486,7 @@ function renderPriceChartFromRun(run){
   const container = document.getElementById('priceChart');
   if (!container) return;
   if (typeof LightweightCharts === 'undefined'){
-    if (chartsLater(() => renderPriceChartFromRun(run))){ container.innerHTML = chartSkeletonHTML(); return; }
+    if (chartsLater(() => renderPriceChartFromRun(run), 'panel-chart')){ container.innerHTML = chartSkeletonHTML(); return; }
     container.innerHTML = chartEmptyHTML('לא ניתן לטעון את ספריית הגרפים (חיבור רשת?) — שאר הכלי עובד רגיל.', 'Could not load the charting library (network?) — the rest of the tool still works.', 'רעננו את הדף כשהחיבור חוזר כדי לראות את הגרף', 'Refresh the page once the connection is back to see the chart');
     return;
   }
@@ -6100,7 +6117,7 @@ function stComputeMetrics(broker, data, props, runCfg){
   function stRenderChart(){
     const box = $('stChart'), eqBox = $('stChartEq');
     if (typeof LightweightCharts === 'undefined'){
-      if (chartsLater(() => stRenderChart())){ box.innerHTML = '<div class="chart-loading">' + L('טוען גרפים…', 'Loading charts…') + '</div>'; return; }
+      if (chartsLater(() => stRenderChart(), 'panel-tester')){ box.innerHTML = '<div class="chart-loading">' + L('טוען גרפים…', 'Loading charts…') + '</div>'; return; }
       box.innerHTML = '<div class="chart-loading">' + L('ספריית הגרפים לא נטענה', 'Chart library failed to load') + '</div>';
       return;
     }
@@ -6785,7 +6802,7 @@ function stComputeMetrics(broker, data, props, runCfg){
   function paRenderChart(){
     const box = $('paChart');
     if (typeof LightweightCharts === 'undefined'){
-      if (chartsLater(() => paRenderChart())){ box.innerHTML = '<div class="chart-loading">' + L('טוען גרפים…', 'Loading charts…') + '</div>'; return; }
+      if (chartsLater(() => paRenderChart(), 'panel-patterns')){ box.innerHTML = '<div class="chart-loading">' + L('טוען גרפים…', 'Loading charts…') + '</div>'; return; }
       box.innerHTML = '<div class="chart-loading">' + L('ספריית הגרפים לא נטענה', 'Chart library failed to load') + '</div>'; return;
     }
     if (paChartApi){ try { paChartApi.remove(); } catch(e){} paChartApi = null; }
