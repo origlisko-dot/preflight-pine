@@ -9,7 +9,12 @@
 <meta property="og:site_name" content="PineCheck">
 <meta property="og:title" content="PineCheck — Docs">
 <meta property="og:description" content="Full guide: quick start, the 44-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://preflight-pine-production.up.railway.app/og/pinecheck-og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PineCheck: a Reality Gap report showing 10 of 12 backtest signals fired live.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://preflight-pine-production.up.railway.app/og/pinecheck-og.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -157,37 +162,70 @@
   footer{grid-column:1/-1;margin-top:24px;padding-top:16px;border-top:1px dashed var(--glass-border);text-align:center;color:var(--text-faint);font-size:11.5px;line-height:1.8;}
   footer a{color:var(--text-dim);}
   .copyright{margin-top:8px;font-family:var(--font-mono);font-size:10px;letter-spacing:.04em;color:var(--text-faint);opacity:.8;}
+
+  /* ================= 2026-11 design pass ================= */
+  .wrap{max-width:1160px;padding:clamp(32px,4vw,56px) var(--gutter,16px) var(--section-y,96px);grid-template-columns:220px minmax(0,1fr);gap:clamp(24px,4vw,56px);}
+  .side{top:76px;max-height:calc(100vh - 92px);}
+  .side a{font-size:14px;color:var(--text-dim);padding:7px 12px;}
+  .side .cap{font-family:var(--font-display);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);opacity:1;padding:18px 12px 6px;}
+  .doc{max-width:800px;}
+  .doc h1{font-size:var(--fs-2xl);line-height:1.08;letter-spacing:-.015em;margin:0 0 14px;background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--text);}
+  .doc > .lede{font-size:var(--fs-md);line-height:1.6;color:var(--text-dim);margin:0 0 36px;}
+  .sec{padding:clamp(22px,3vw,32px);margin-bottom:20px;scroll-margin-top:84px;border-color:var(--line);background:rgba(255,255,255,0.022);}
+  .sec h2{font-family:var(--font-serif-he);font-size:var(--fs-lg);line-height:1.2;letter-spacing:-.005em;margin:0 0 12px;gap:12px;}
+  .sec h3{font-family:var(--font-display);font-size:16px;letter-spacing:0;color:var(--text);margin:24px 0 10px;}
+  .sec p, .sec ol, .sec ul, .sec .lede{font-size:15.5px;line-height:1.7;color:var(--text-dim);}
+  .sec .lede{font-size:16.5px;}
+  .rule{grid-template-columns:44px minmax(0,1fr);}
+  .rule .rtext{font-size:14.5px;overflow-wrap:anywhere;}
+  .sec p, .sec li{overflow-wrap:break-word;}
+  .cmp{font-size:14.5px;}
+  .cmp thead th{font-family:var(--font-display);font-size:13px;letter-spacing:0;text-transform:none;}
+  .callout{font-size:15px;}
+  .statband{border:1px solid var(--line);}
+  .statcell .num{font-size:26px;font-weight:600;}
+  @media (max-width:820px){ .wrap{grid-template-columns:minmax(0,1fr);} .side{position:static;} }
+  @media (max-width:820px){ .side{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;gap:6px;max-height:none;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:8px;scrollbar-width:thin;} .side a{flex:0 0 auto;white-space:nowrap;} .side .cap{display:none;} .side a{padding:6px 10px;border:1px solid var(--line);} }
 </style>
+<link rel="stylesheet" href="assets/site.css">
+<script src="config.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 
-<div class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="home.html">
+<nav class="nav" aria-label="Main">
+  <div class="nav-inner">
+    <a class="brand" href="home.html" aria-label="PineCheck home">
       <svg width="26" height="26" viewBox="0 0 44 44" fill="none">
         <rect x="3" y="3" width="38" height="38" rx="12" fill="rgba(47,191,113,0.12)" stroke="rgba(47,191,113,0.55)" stroke-width="1.6"></rect>
         <line x1="13.5" y1="21.5" x2="13.5" y2="33" stroke="#2FBF71" stroke-width="1.6" stroke-linecap="round"></line><rect x="11" y="24" width="5" height="7" rx="1.4" fill="#2FBF71"></rect><line x1="22" y1="15" x2="22" y2="31" stroke="#2FBF71" stroke-width="1.6" stroke-linecap="round"></line><rect x="19.5" y="18.5" width="5" height="9" rx="1.4" fill="#2FBF71"></rect><line x1="30.5" y1="9.5" x2="30.5" y2="26.5" stroke="#9BE8C0" stroke-width="1.6" stroke-linecap="round"></line><rect x="28" y="12" width="5" height="10" rx="1.4" fill="#9BE8C0"></rect>
       </svg>
       <span class="brand-word">Pine<span class="accent">Check</span></span><span class="brand-badge" aria-label="Pine Script v6">v6</span>
     </a>
-    <div class="top-actions">
+    <div class="nav-links">
+      <a href="home.html#reality">Product</a>
+      <a href="home.html#how">How it works</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="docs.html" aria-current="page">Docs</a>
+    </div>
+    <div class="nav-actions">
       <button class="lang-toggle" id="langToggle" title="English / עברית">EN</button>
-      <a class="back-link plans" href="pricing.html" data-en="Plans">תוכניות</a>
-      <a class="back-link" href="index.html" data-en="← Back to the app">→ חזרה לאפליקציה</a>
+      <a class="nav-login" href="login.html">Log in</a>
+      <a class="btn sm primary" href="index.html">Open the app</a>
     </div>
   </div>
-</div>
+</nav>
 
-<div class="wrap">
-  <nav class="side" id="sideNav">
+<div class="wrap" id="main">
+  <nav class="side" id="sideNav" aria-label="Documentation sections">
     <span class="cap" data-en="Getting started">התחלה</span>
     <a href="#overview" data-en="Overview">סקירה כללית</a>
     <a href="#start" data-en="Quick start">התחלה מהירה</a>
     <a href="#demo" data-en="Video walkthrough">סרטון הדגמה</a>
     <span class="cap" data-en="Reference">רפרנס</span>
+    <a href="#reality" data-en="Reality Gap">פער המציאות</a>
     <a href="#checks" data-en="The 44 checks">44 הבדיקות</a>
     <a href="#edge" data-en="Edge assessment">הערכת יתרון</a>
-    <a href="#reality" data-en="Reality Gap">פער המציאות</a>
     <a href="#tester" data-en="Strategy Tester">Strategy Tester</a>
     <a href="#patterns" data-en="Pattern scanner">סורק הדפוסים</a>
     <a href="#inputs" data-en="Inputs & Properties">קלטים ומאפיינים</a>
@@ -201,24 +239,14 @@
   </nav>
 
   <div class="doc">
-    <span class="eyebrow" data-en="Reference">Reference</span>
-    <h1 data-en="PineCheck Documentation">התיעוד של PineCheck</h1>
-    <p class="lede" data-en="A complete reference to everything the platform does — and, just as important, exactly where its limits are. PineCheck is a pre-flight checker for TradingView Pine Script® v6: it runs entirely in your browser and never uploads your code.">רפרנס מלא לכל מה שהפלטפורמה עושה — ולא פחות חשוב, בדיוק איפה עוברים הגבולות שלה. PineCheck הוא בודק טרום-הרצה ל-Pine Script® v6 של TradingView: הכל רץ בדפדפן שלך, והקוד לעולם לא נשלח לשרת.</p>
-
-    <div class="statband">
-      <div class="statband-inner">
-        <div class="statcell"><div class="num">44</div><div class="lbl">deterministic checks</div></div>
-        <div class="statcell"><div class="num">0<span class="u"> </span></div><div class="lbl">uploads, runs in your browser</div></div>
-        <div class="statcell"><div class="num">19</div><div class="lbl">candlestick patterns</div></div>
-        <div class="statcell"><div class="num">&lt;1<span class="u">s</span></div><div class="lbl">from paste to verdict</div></div>
-        <div class="statcell"><div class="num">v6<span class="u"> </span></div><div class="lbl">native Pine Script target</div></div>
-      </div>
-    </div>
+    <h1>PineCheck documentation</h1>
+    <p class="lede">How the Reality Gap report and the 44 checks work, how to export from TradingView, and exactly where the limits are. PineCheck runs entirely in your browser and never uploads your files or your code.</p>
 
     <section class="sec" id="overview">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M7 10.2l2.2 2.2 4-4.4" stroke="#2FBF71" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="Overview">סקירה כללית</span></h2>
-      <p data-en="PineCheck brings four tools together so you can catch what a rushed backtest hides — before it costs you real money on a live chart:">PineCheck מאחד ארבעה כלים כדי לתפוס את מה שבקטסט חפוז מסתיר — לפני שזה עולה לך כסף אמיתי על גרף חי:</p>
+      <p>PineCheck's main tool is the Reality Gap report. Four more tools sit around it:</p>
       <ul>
+        <li><b>Reality Gap report</b>: compares TradingView's alert log with the Strategy Tester's list of trades and shows which signals never fired live. See <a href="#reality">Reality Gap</a>.</li>
         <li data-en="<b>Validator</b> — 44 deterministic static checks for v6 syntax, repainting, alerts and strategy realism, each linked to the exact line.">‏<b>ולידטור</b> — 44 בדיקות סטטיות דטרמיניסטיות לתחביר v6, ריפיינטינג, התראות ומציאותיות אסטרטגיה, כל אחת מקושרת לשורה המדויקת.</li>
         <li data-en="<b>Strategy Tester</b> — a cost-aware backtest simulator with synced price & equity charts and TradingView-style fills.">‏<b>Strategy Tester</b> — סימולטור בקטסט מודע-עלויות עם גרפי מחיר ו-Equity מסונכרנים ומילויים בסגנון TradingView.</li>
         <li data-en="<b>Edge assessment</b> — a full strategy-backtest-review pass: breakeven math, sample size, look-ahead/repaint contamination cross-checked against the Validator, cost realism, and a Monte Carlo trade-order robustness check.">‏<b>הערכת יתרון</b> — מעבר מלא בסגנון strategy-backtest-review: מתמטיקת נקודת איזון, גודל מדגם, בדיקת זיהום מול הולידטור לזיהומי עתיד/ריפיינטינג, מציאותיות עלויות, ובדיקת עמידות Monte Carlo על סדר העסקאות.</li>
@@ -230,10 +258,10 @@
     <section class="sec" id="start">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5 3.5v13l10-6.5z" fill="#2FBF71"/></svg></span><span data-en="Quick start">התחלה מהירה</span></h2>
       <ol>
-        <li data-en="Open the app and paste a Pine Script v6 strategy or indicator into the <b>Check</b> tab — or press <b>Load example</b> to try a ready-made one.">פתח את האפליקציה והדבק אסטרטגיה או אינדיקטור Pine Script v6 בטאב <b>הבדיקה</b> — או לחץ <b>טען דוגמה</b> כדי לנסות מוכן.</li>
-        <li data-en="Press <b>Run check</b>. The 44 rules produce a readiness score and grouped, line-linked findings.">לחץ <b>הרץ בדיקה</b>. 44 הכללים מפיקים ציון מוכנות וממצאים מקובצים ומקושרים לשורה.</li>
-        <li data-en="Move to the <b>Tester</b> tab, pick a demo regime (or upload a CSV on Pro) and run a backtest.">עבור לטאב <b>הטסטר</b>, בחר משטר דמו (או העלה CSV ב-Pro) והרץ בקטסט.</li>
-        <li data-en="The <b>Performance</b> tab auto-fills from the run, and the <b>Patterns</b> tab scans the same data for candlestick edges.">טאב <b>הביצועים</b> מתמלא אוטומטית מההרצה, וטאב <b>הדפוסים</b> סורק את אותה דאטה לחיפוש יתרון בדפוסי נרות.</li>
+        <li>Open the app. It opens on the <b>Reality</b> tab. Drop the alert log and the list of trades exported from TradingView, or press <b>Try with sample files</b>. See <a href="#reality">Reality Gap</a> for the export steps.</li>
+        <li>Tick the alerts that belong to the strategy and press <b>Compare</b>. The report shows the verdict, the timeline and every row.</li>
+        <li>Paste the script into the <b>Check</b> tab, or into the report's <b>Paste your script</b> box, and press <b>Run check</b>. The 44 rules produce a readiness score and line-linked findings.</li>
+        <li>For a rough backtest, the <b>Tester</b>, <b>Chart</b> and <b>Patterns</b> tabs sit under <b>Labs</b>. They approximate TradingView and say so on every run.</li>
       </ol>
       <p data-en="Tip: <span class='kbd ltr-inline'>⌘⏎</span> (or <span class='kbd ltr-inline'>Ctrl+↵</span>) runs the check straight from the editor."><b>טיפ:</b> <span class="kbd ltr-inline">⌘⏎</span> (או <span class="kbd ltr-inline">Ctrl+↵</span>) מריץ בדיקה ישירות מהעורך.</p>
     </section>
@@ -244,6 +272,50 @@
       <div style="position:relative;width:100%;aspect-ratio:16/9;margin-top:6px;border:1px solid var(--glass-border-bright);border-radius:14px;overflow:hidden;background:#050806;box-shadow:0 30px 60px -30px rgba(0,0,0,0.8);">
         <iframe src="demo.html" title="PineCheck demo" loading="lazy" allow="fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>
       </div>
+    </section>
+
+    <section class="sec" id="reality">
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M3 6h14M3 14h5M12 14h5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.3" fill="#E5615A"/></svg></span><span data-en="Reality Gap: did live match the backtest?">פער המציאות: האם הלייב תאם את הבקטסט?</span></h2>
+      <p class="lede" data-en="The Reality tab answers one question: of the signals your backtest shows, which ones actually fired as live alerts? It matches two files you export from TradingView and lists every signal that is missing on either side.">טאב המציאות עונה על שאלה אחת: מתוך האיתותים שהבקטסט מציג, אילו באמת נורו כהתראות חיות? הוא מתאים שני קבצים שמייצאים מ-TradingView ומפרט כל איתות שחסר באחד הצדדים.</p>
+      <h3 data-en="Export the two files">ייצוא שני הקבצים</h3>
+      <ol>
+        <li data-en="<b>Alerts log.</b> In TradingView open the Alerts panel, switch to <b>Log</b>, and choose <b>Export</b>.">‏<b>לוג ההתראות.</b> ב-TradingView פתחו את פאנל ההתראות, עברו ל-<b>Log</b> ובחרו <b>Export</b>.</li>
+        <li data-en="<b>List of trades.</b> In the Strategy Tester open <b>List of trades</b> and choose <b>Export</b>.">‏<b>רשימת העסקאות.</b> ב-Strategy Tester פתחו את <b>List of trades</b> ובחרו <b>Export</b>.</li>
+        <li data-en="Drop both files on the Reality tab, tick the alerts that belong to the strategy, and press Compare. The bar size and the time zone of the trades file are detected; you can correct either.">גררו את שני הקבצים לטאב המציאות, סמנו את ההתראות ששייכות לאסטרטגיה ולחצו Compare. גודל הבר ואזור הזמן של קובץ העסקאות מזוהים אוטומטית, ואפשר לתקן כל אחד מהם.</li>
+      </ol>
+      <p data-en="Both exports need a paid TradingView plan. No files yet? The tab's <b>Try with sample files</b> button loads a small example.">שני הייצואים דורשים מנוי TradingView בתשלום. אין עדיין קבצים? הכפתור <b>Try with sample files</b> בטאב טוען דוגמה קטנה.</p>
+      <h3 data-en="Reading the report">קריאת הדוח</h3>
+      <ul>
+        <li data-en="<b>Ghost signal.</b> The backtest shows an entry or exit, and no alert was logged for it.">‏<b>איתות רפאים.</b> הבקטסט מציג כניסה או יציאה, ושום התראה לא נרשמה עבורה.</li>
+        <li data-en="<b>Phantom alert.</b> An alert fired live, and the backtest has no signal at that bar.">‏<b>התראת פנטום.</b> התראה נורתה בלייב, ובבקטסט אין איתות באותו בר.</li>
+        <li data-en="<b>Duplicate.</b> More than one alert fired for the same backtest signal.">‏<b>כפילות.</b> יותר מהתראה אחת נורתה עבור אותו איתות בקטסט.</li>
+        <li data-en="<b>Match rate.</b> Matched signals divided by matched, ghost and phantom together.">‏<b>שיעור התאמה.</b> איתותים תואמים חלקי סך התואמים, הרפאים והפנטומים.</li>
+        <li data-en="<b>Ghost P&amp;L.</b> The backtest profit of trades whose entry or exit never fired, and its share of net profit. Shown when the trades file has a profit column.">‏<b>Ghost P&amp;L.</b> רווח הבקטסט של עסקאות שהכניסה או היציאה שלהן לא נורתה, וחלקו ברווח הנקי. מוצג כשבקובץ העסקאות יש עמודת רווח.</li>
+        <li data-en="<b>Median delay.</b> The typical number of seconds between a signal's bar and its alert.">‏<b>השהיה חציונית.</b> מספר השניות האופייני בין הבר של האיתות לבין ההתראה שלו.</li>
+      </ul>
+      <h3 data-en="The verdict">ההכרעה</h3>
+      <ul>
+        <li data-en="<b>Not enough live history yet.</b> Fewer than 10 backtest signals fall inside the live window. Treat the report as a preview.">‏<b>Not enough live history yet.</b> פחות מ-10 איתותי בקטסט נופלים בתוך חלון הלייב. התייחסו לדוח כתצוגה מקדימה.</li>
+        <li data-en="<b>Live matches backtest.</b> No ghost signals and no phantom alerts.">‏<b>Live matches backtest.</b> אין איתותי רפאים ואין התראות פנטום.</li>
+        <li data-en="<b>Minor gap.</b> Match rate of 95% or more.">‏<b>Minor gap.</b> שיעור התאמה של 95% ומעלה.</li>
+        <li data-en="<b>Significant gap.</b> Match rate from 80% up to 95%.">‏<b>Significant gap.</b> שיעור התאמה בין 80% ל-95%.</li>
+        <li data-en="<b>Severe gap.</b> Match rate below 80%.">‏<b>Severe gap.</b> שיעור התאמה מתחת ל-80%.</li>
+      </ul>
+      <p data-en="When the script is in the Check tab, or pasted into the report's own <b>Paste your script</b> box, the report also lists the repaint and alert rules found in it that can cause the gap, each linked to its line.">כשהסקריפט נמצא בטאב הבדיקה, או מודבק בתיבת <b>Paste your script</b> שבדוח עצמו, הדוח מפרט גם את כללי הריפיינטינג וההתראות שנמצאו בו ויכולים לגרום לפער, כל אחד מקושר לשורה שלו.</p>
+      <h3 data-en="Keep and print a report">שמירה והדפסה של דוח</h3>
+      <ul>
+        <li data-en="<b>Timeline.</b> Backtest signals on the top lane, live alerts below. Red marks never fired or are missing from the backtest; amber marks are duplicates. Click a mark to find its row in the table.">‏<b>ציר הזמן.</b> איתותי הבקטסט בנתיב העליון, ההתראות החיות מתחתיו. סימון אדום לא נורה או חסר בבקטסט; סימון כתום הוא כפילות. לחצו על סימון כדי למצוא את השורה שלו בטבלה.</li>
+        <li data-en="<b>Save report</b> keeps the report in this browser. It appears under Saved reports in the Library tab, and <b>Open</b> shows it again without uploading the files.">‏<b>Save report</b> שומר את הדוח בדפדפן הזה. הוא מופיע תחת Saved reports בטאב הספרייה, ו-<b>Open</b> מציג אותו שוב בלי להעלות את הקבצים.</li>
+        <li data-en="<b>Print report</b> prints the verdict, the figures, the timeline and every row on a light page. Your browser's print dialog can also save it as a PDF file.">‏<b>Print report</b> מדפיס את ההכרעה, המספרים, ציר הזמן וכל השורות על דף בהיר. חלון ההדפסה של הדפדפן יכול גם לשמור אותו כקובץ PDF.</li>
+      </ul>
+      <h3 data-en="Limits">מגבלות</h3>
+      <ul>
+        <li data-en="A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.">איתות רפאים פירושו שלא נרשמה התראה עבור אותו איתות בקטסט. הלוג לא יכול להראות אם ההתראה הייתה פעילה באותו רגע.</li>
+        <li data-en="Only the last 30 days and the last 100 triggers per alert are available.">זמינים רק 30 הימים האחרונים ו-100 ההפעלות האחרונות לכל התראה.</li>
+        <li data-en="Works for strategies only; indicators have no trade list.">עובד לאסטרטגיות בלבד; לאינדיקטורים אין רשימת עסקאות.</li>
+        <li data-en="Descriptive, not advice.">תיאורי, לא ייעוץ.</li>
+      </ul>
+      <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="Files are read in the browser and never uploaded."><b>פרטיות:</b> הקבצים נקראים בדפדפן ולא מועלים לשום מקום.</span></div>
     </section>
 
     <section class="sec" id="checks">
@@ -392,50 +464,6 @@
       <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="This methodology mirrors the strategy-backtest-review skill this tool is built on — a straight, technically grounded second opinion, not a hype machine."><b>המתודולוגיה כאן</b> משקפת את ה-skill strategy-backtest-review שעליו הכלי נבנה — חוות דעת שנייה ישרה ומבוססת טכנית, לא מכונת התלהבות.</span></div>
     </section>
 
-    <section class="sec" id="reality">
-      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M3 6h14M3 14h5M12 14h5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.3" fill="#E5615A"/></svg></span><span data-en="Reality Gap: did live match the backtest?">פער המציאות: האם הלייב תאם את הבקטסט?</span></h2>
-      <p class="lede" data-en="The Reality tab answers one question: of the signals your backtest shows, which ones actually fired as live alerts? It matches two files you export from TradingView and lists every signal that is missing on either side.">טאב המציאות עונה על שאלה אחת: מתוך האיתותים שהבקטסט מציג, אילו באמת נורו כהתראות חיות? הוא מתאים שני קבצים שמייצאים מ-TradingView ומפרט כל איתות שחסר באחד הצדדים.</p>
-      <h3 data-en="Export the two files">ייצוא שני הקבצים</h3>
-      <ol>
-        <li data-en="<b>Alerts log.</b> In TradingView open the Alerts panel, switch to <b>Log</b>, and choose <b>Export</b>.">‏<b>לוג ההתראות.</b> ב-TradingView פתחו את פאנל ההתראות, עברו ל-<b>Log</b> ובחרו <b>Export</b>.</li>
-        <li data-en="<b>List of trades.</b> In the Strategy Tester open <b>List of trades</b> and choose <b>Export</b>.">‏<b>רשימת העסקאות.</b> ב-Strategy Tester פתחו את <b>List of trades</b> ובחרו <b>Export</b>.</li>
-        <li data-en="Drop both files on the Reality tab, tick the alerts that belong to the strategy, and press Compare. The bar size and the time zone of the trades file are detected; you can correct either.">גררו את שני הקבצים לטאב המציאות, סמנו את ההתראות ששייכות לאסטרטגיה ולחצו Compare. גודל הבר ואזור הזמן של קובץ העסקאות מזוהים אוטומטית, ואפשר לתקן כל אחד מהם.</li>
-      </ol>
-      <p data-en="Both exports need a paid TradingView plan. No files yet? The tab's <b>Try with sample files</b> button loads a small example.">שני הייצואים דורשים מנוי TradingView בתשלום. אין עדיין קבצים? הכפתור <b>Try with sample files</b> בטאב טוען דוגמה קטנה.</p>
-      <h3 data-en="Reading the report">קריאת הדוח</h3>
-      <ul>
-        <li data-en="<b>Ghost signal.</b> The backtest shows an entry or exit, and no alert was logged for it.">‏<b>איתות רפאים.</b> הבקטסט מציג כניסה או יציאה, ושום התראה לא נרשמה עבורה.</li>
-        <li data-en="<b>Phantom alert.</b> An alert fired live, and the backtest has no signal at that bar.">‏<b>התראת פנטום.</b> התראה נורתה בלייב, ובבקטסט אין איתות באותו בר.</li>
-        <li data-en="<b>Duplicate.</b> More than one alert fired for the same backtest signal.">‏<b>כפילות.</b> יותר מהתראה אחת נורתה עבור אותו איתות בקטסט.</li>
-        <li data-en="<b>Match rate.</b> Matched signals divided by matched, ghost and phantom together.">‏<b>שיעור התאמה.</b> איתותים תואמים חלקי סך התואמים, הרפאים והפנטומים.</li>
-        <li data-en="<b>Ghost P&amp;L.</b> The backtest profit of trades whose entry or exit never fired, and its share of net profit. Shown when the trades file has a profit column.">‏<b>Ghost P&amp;L.</b> רווח הבקטסט של עסקאות שהכניסה או היציאה שלהן לא נורתה, וחלקו ברווח הנקי. מוצג כשבקובץ העסקאות יש עמודת רווח.</li>
-        <li data-en="<b>Median delay.</b> The typical number of seconds between a signal's bar and its alert.">‏<b>השהיה חציונית.</b> מספר השניות האופייני בין הבר של האיתות לבין ההתראה שלו.</li>
-      </ul>
-      <h3 data-en="The verdict">ההכרעה</h3>
-      <ul>
-        <li data-en="<b>Not enough live history yet.</b> Fewer than 10 backtest signals fall inside the live window. Treat the report as a preview.">‏<b>Not enough live history yet.</b> פחות מ-10 איתותי בקטסט נופלים בתוך חלון הלייב. התייחסו לדוח כתצוגה מקדימה.</li>
-        <li data-en="<b>Live matches backtest.</b> No ghost signals and no phantom alerts.">‏<b>Live matches backtest.</b> אין איתותי רפאים ואין התראות פנטום.</li>
-        <li data-en="<b>Minor gap.</b> Match rate of 95% or more.">‏<b>Minor gap.</b> שיעור התאמה של 95% ומעלה.</li>
-        <li data-en="<b>Significant gap.</b> Match rate from 80% up to 95%.">‏<b>Significant gap.</b> שיעור התאמה בין 80% ל-95%.</li>
-        <li data-en="<b>Severe gap.</b> Match rate below 80%.">‏<b>Severe gap.</b> שיעור התאמה מתחת ל-80%.</li>
-      </ul>
-      <p data-en="When the script is in the Check tab, or pasted into the report's own <b>Paste your script</b> box, the report also lists the repaint and alert rules found in it that can cause the gap, each linked to its line.">כשהסקריפט נמצא בטאב הבדיקה, או מודבק בתיבת <b>Paste your script</b> שבדוח עצמו, הדוח מפרט גם את כללי הריפיינטינג וההתראות שנמצאו בו ויכולים לגרום לפער, כל אחד מקושר לשורה שלו.</p>
-      <h3 data-en="Keep and print a report">שמירה והדפסה של דוח</h3>
-      <ul>
-        <li data-en="<b>Timeline.</b> Backtest signals on the top lane, live alerts below. Red marks never fired or are missing from the backtest; amber marks are duplicates. Click a mark to find its row in the table.">‏<b>ציר הזמן.</b> איתותי הבקטסט בנתיב העליון, ההתראות החיות מתחתיו. סימון אדום לא נורה או חסר בבקטסט; סימון כתום הוא כפילות. לחצו על סימון כדי למצוא את השורה שלו בטבלה.</li>
-        <li data-en="<b>Save report</b> keeps the report in this browser. It appears under Saved reports in the Library tab, and <b>Open</b> shows it again without uploading the files.">‏<b>Save report</b> שומר את הדוח בדפדפן הזה. הוא מופיע תחת Saved reports בטאב הספרייה, ו-<b>Open</b> מציג אותו שוב בלי להעלות את הקבצים.</li>
-        <li data-en="<b>Print report</b> prints the verdict, the figures, the timeline and every row on a light page. Your browser's print dialog can also save it as a PDF file.">‏<b>Print report</b> מדפיס את ההכרעה, המספרים, ציר הזמן וכל השורות על דף בהיר. חלון ההדפסה של הדפדפן יכול גם לשמור אותו כקובץ PDF.</li>
-      </ul>
-      <h3 data-en="Limits">מגבלות</h3>
-      <ul>
-        <li data-en="A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.">איתות רפאים פירושו שלא נרשמה התראה עבור אותו איתות בקטסט. הלוג לא יכול להראות אם ההתראה הייתה פעילה באותו רגע.</li>
-        <li data-en="Only the last 30 days and the last 100 triggers per alert are available.">זמינים רק 30 הימים האחרונים ו-100 ההפעלות האחרונות לכל התראה.</li>
-        <li data-en="Works for strategies only; indicators have no trade list.">עובד לאסטרטגיות בלבד; לאינדיקטורים אין רשימת עסקאות.</li>
-        <li data-en="Descriptive, not advice.">תיאורי, לא ייעוץ.</li>
-      </ul>
-      <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="Files are read in the browser and never uploaded."><b>פרטיות:</b> הקבצים נקראים בדפדפן ולא מועלים לשום מקום.</span></div>
-    </section>
-
     <section class="sec" id="patterns">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="4" y="7" width="2.4" height="5" rx="0.5" fill="#2FBF71"/><rect x="9" y="4.5" width="2.4" height="8" rx="0.5" fill="#2FBF71"/><circle cx="14.5" cy="13" r="2.6" stroke="#9BE8C0" stroke-width="1.3"/><line x1="16.4" y1="14.9" x2="18" y2="16.5" stroke="#9BE8C0" stroke-width="1.4" stroke-linecap="round"/></svg></span><span data-en="Pattern scanner">סורק הדפוסים</span></h2>
       <p class="lede" data-en="Scans the loaded series for 19 classic candlestick patterns and recurring 3-bar shape sequences, marks each occurrence on the chart, and measures its average return a chosen number of bars forward.">סורק את הסדרה הטעונה ל-19 דפוסי נרות קלאסיים ורצפים חוזרים של 3 נרות, מסמן כל מופע על הגרף, ומודד את התשואה הממוצעת שלו מספר ברים קדימה שתבחר.</p>
@@ -512,22 +540,50 @@
       <details open><summary><span data-en="Which Pine version is supported?">איזו גרסת Pine נתמכת?</span><span class="chev">⌄</span></summary><p class="a" data-en="Pine Script v6 specifically. The checks target v6 syntax and its differences from v5, and the interpreter supports ta.*, strategy.*, inputs and a practical subset of the language.">‏Pine Script v6 באופן ספציפי. הבדיקות מכוונות לתחביר v6 ולהבדלים מ-v5, והמפרש תומך ב-ta.*, strategy.*, קלטים ותת-קבוצה מעשית של השפה.</p></details>
       <details><summary><span data-en="Is the backtest the same as TradingView's?">הבקטסט זהה לזה של TradingView?</span><span class="chev">⌄</span></summary><p class="a" data-en="No — it is a transparent approximation. Fills follow TradingView's documented bar-path logic, and every skipped or approximated construct is listed in the run report. For a final result, run in TradingView itself.">לא — זהו קירוב שקוף. המילויים עוקבים אחר לוגיקת מסלול-הבר המתועדת, וכל דילוג/קירוב מופיע בדוח ההרצה. לתוצאה סופית — הרץ ב-TradingView עצמו.</p></details>
       <details><summary><span data-en="Does my code get uploaded anywhere?">הקוד שלי מועלה לאנשהו?</span><span class="chev">⌄</span></summary><p class="a" data-en="Never. Everything runs locally in your browser; there is no server component to send code to.">אף פעם. הכל רץ מקומית בדפדפן; אין רכיב שרת לשלוח אליו קוד.</p></details>
-      <details><summary><span data-en="Can I cancel Pro anytime?">אפשר לבטל Pro מתי שרוצים?</span><span class="chev">⌄</span></summary><p class="a" data-en="Yes — Pro is monthly with no commitment, and you keep Free forever with all your locally saved work. (Billing goes live at launch; today Pro is a demo toggle.)">כן — Pro חודשי בלי התחייבות, ונשארים על Free לתמיד עם כל העבודה השמורה מקומית. (החיוב יעלה בהשקה; היום Pro הוא מתג דמו.)</p></details>
+      <details><summary><span>Can I pay for Pro today?</span><span class="chev" aria-hidden="true">⌄</span></summary><p class="a">No. Payments are not open yet. In the app, Pro is a demo switch so you can see what it unlocks. Free stays free, and your locally saved work is never tied to a plan.</p></details>
     </section>
 
-    <footer>
-      <span data-en="PineCheck — a static checking tool and an approximation of the Strategy Tester. Not a substitute for real runs in TradingView, and not financial advice.">PineCheck — כלי בדיקה סטטית וקירוב ל-Strategy Tester. לא מחליף הרצה אמיתית ב-TradingView, ואינו ייעוץ פיננסי.</span><br>
-      <a href="https://www.tradingview.com/" target="_blank" rel="noopener" data-en="Open TradingView ↗">פתח את TradingView ↗</a> · <a href="index.html" data-en="Open the app">פתח את האפליקציה</a> · <a href="pricing.html" data-en="Plans &amp; pricing">תוכניות ומחירים</a>
-      <div class="copyright">© 2026 PineCheck</div>
-    </footer>
   </div>
 </div>
+
+<footer class="site-foot">
+  <div class="container">
+    <div class="foot-grid">
+      <div class="foot-brand foot-col">
+        <a class="brand" href="home.html" aria-label="PineCheck home"><span class="brand-word">Pine<span class="accent">Check</span></span></a>
+        <p>Compare your TradingView backtest with what fired live, and check the Pine Script v6 behind it. Everything runs in your browser.</p>
+      </div>
+      <div class="foot-col">
+        <div class="cap">Product</div>
+        <a href="index.html">The app</a>
+        <a href="home.html#reality">Reality Gap report</a>
+        <a href="home.html#checks">44 static checks</a>
+        <a href="pricing.html">Pricing</a>
+      </div>
+      <div class="foot-col">
+        <div class="cap">Resources</div>
+        <a href="#start">Quick start</a>
+        <a href="#reality">Exporting from TradingView</a>
+        <a href="#checks">The 44 checks</a>
+      </div>
+      <div class="foot-col">
+        <div class="cap">Company</div>
+        <a href="#privacy">Privacy</a>
+        <a href="#limits">Limitations</a>
+        <a href="login.html">Log in</a>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 PineCheck. A checking tool, not a substitute for TradingView, and not financial advice.</span>
+    </div>
+  </div>
+</footer>
 
 <script>
 (function(){
   const KEY = 'pinecheck.lang';
   /* Waitlist form for the features marked "coming next". Empty = no link is shown. */
-  const WAITLIST_URL = '';
+  const WAITLIST_URL = (window.PC_CONFIG && window.PC_CONFIG.waitlistUrl) || '';
   if (WAITLIST_URL) document.querySelectorAll('.js-waitlist').forEach(a => { a.href = WAITLIST_URL; a.hidden = false; });
   const els = Array.prototype.slice.call(document.querySelectorAll('[data-en]'));
   els.forEach(el => el.setAttribute('data-he', el.innerHTML));

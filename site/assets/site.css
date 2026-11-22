@@ -1,0 +1,137 @@
+/* PineCheck marketing pages: shared layer.
+   Loaded after each page's inline <style>, so it refines the page tokens and
+   components without rewriting them. The app (index.html) does not load it. */
+
+:root{
+  /* Text tones. --text-dim used to equal --text, which flattened every page. */
+  --text:#F2F7F3;
+  --text-dim:#B4C1B9;
+  --text-soft:#B4C1B9;
+  --text-faint:#8A988F;
+
+  --line:rgba(255,255,255,0.08);
+  --line-strong:rgba(255,255,255,0.14);
+
+  /* Type scale: one fluid scale for every marketing page. */
+  --fs-xs:12px;
+  --fs-sm:13.5px;
+  --fs-base:16px;
+  --fs-md:18px;
+  --fs-lg:clamp(20px, 1.6vw + 12px, 23px);
+  --fs-xl:clamp(26px, 2.4vw + 14px, 34px);
+  --fs-2xl:clamp(30px, 3.4vw + 14px, 46px);
+  --fs-hero:clamp(40px, 5.4vw + 12px, 70px);
+
+  /* Spacing rhythm (8px base). */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px; --s-6:32px; --s-7:48px; --s-8:64px; --s-9:96px;
+  --section-y:clamp(72px, 8vw + 24px, 128px);
+  --gutter:clamp(16px, 3vw, 32px);
+  --container:1160px;
+
+  --focus:0 0 0 2px var(--bg-0, #070C0A), 0 0 0 4px #2FBF71;
+}
+
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+body{font-size:var(--fs-base);line-height:1.6;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;overflow-x:hidden;}
+::selection{background:rgba(47,191,113,0.32);color:#fff;}
+img,svg{max-width:100%;}
+
+/* ---------- keyboard focus: one visible ring everywhere ---------- */
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible{
+  outline:none !important;
+  box-shadow:var(--focus) !important;
+  border-radius:8px;
+}
+.skip-link{position:absolute;left:12px;top:-60px;z-index:200;padding:10px 16px;border-radius:8px;background:#2FBF71;color:#06110B;font-weight:700;font-size:14px;text-decoration:none;transition:top .15s ease;}
+.skip-link:focus{top:12px;}
+
+/* ---------- containers ---------- */
+.container{max-width:var(--container);padding-inline:var(--gutter);}
+.nav-inner{max-width:var(--container) !important;padding-inline:var(--gutter) !important;}
+
+/* ---------- headings ---------- */
+.sec-h{font-size:var(--fs-2xl);line-height:1.08;letter-spacing:-.015em;margin:0 0 var(--s-4);text-wrap:balance;}
+.sec-lede{font-size:var(--fs-md);line-height:1.6;color:var(--text-dim);max-width:58ch;text-wrap:pretty;}
+.sec-pad{padding-block:var(--section-y);}
+
+/* Small section labels: sentence case and only where they carry information. */
+.eyebrow{font-family:var(--font-display);font-size:var(--fs-sm);font-weight:600;letter-spacing:0;text-transform:none;color:var(--green);margin-bottom:var(--s-3);}
+.eyebrow::before{display:none;}
+
+/* ---------- shared marketing nav (home, pricing, docs) ---------- */
+/* Base rules, so pages without home's inline nav CSS render the same header. */
+.nav{position:sticky;top:0;z-index:60;backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);}
+.nav-inner{margin:0 auto;display:flex;align-items:center;}
+.nav .brand{display:flex;align-items:center;gap:9px;flex:0 0 auto;color:var(--text);text-decoration:none;}
+.nav .brand-word{font-family:var(--font-serif);font-weight:700;font-size:18px;}
+.nav .brand-word .accent{color:var(--green);}
+.nav-links{display:flex;align-items:center;gap:4px;}
+.nav-links a{font-weight:500;padding:8px 12px;border-radius:8px;text-decoration:none;transition:color .15s ease, background .15s ease;}
+.nav-links a:hover{background:rgba(255,255,255,0.04);}
+.nav-actions{margin-inline-start:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto;}
+.nav-login{font-weight:500;padding:8px 10px;text-decoration:none;}
+.nav-login:hover{color:var(--text);}
+@media (max-width:840px){ .nav-links{display:none;} }
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;color:var(--text);border:1px solid var(--glass-border);background:var(--glass-strong);text-decoration:none;cursor:pointer;font-family:inherit;transition:border-color .16s ease, box-shadow .16s ease, transform .1s ease;}
+.btn:hover{border-color:var(--green);color:var(--text);}
+.btn:active{transform:scale(.97);}
+.btn.primary{border:1px solid transparent;background:linear-gradient(180deg, rgba(47,191,113,0.32), rgba(47,191,113,0.15)) padding-box, linear-gradient(180deg, rgba(47,191,113,0.8), rgba(47,191,113,0.28)) border-box;box-shadow:0 1px 0 rgba(255,255,255,0.12) inset, 0 12px 24px -12px rgba(47,191,113,0.6);}
+.btn.ghost{background:transparent;}
+
+.nav{background:rgba(7,12,10,0.78);border-bottom:1px solid var(--line);}
+.nav-inner{gap:clamp(12px, 2vw, 24px);padding-block:10px;min-height:60px;}
+.nav-links a{font-size:14px;color:var(--text-dim);}
+.nav-links a:hover, .nav-links a[aria-current="page"]{color:var(--text);}
+.nav-links a[aria-current="page"]{background:rgba(255,255,255,0.05);}
+.nav-login{font-size:14px;color:var(--text-dim);}
+.nav-actions .btn.sm{min-height:38px;padding:8px 16px;font-size:13.5px;}
+@media (max-width:420px){ .nav-login{display:none;} .brand-badge{display:none;} }
+
+/* ---------- buttons ---------- */
+.btn{font-size:14.5px;min-height:46px;padding:12px 22px;border-radius:10px;}
+.btn.ghost{border-color:var(--line-strong);}
+.btn.ghost:hover{border-color:var(--green);}
+
+/* ---------- quieter cards: border change on hover, no lift ---------- */
+.bcell, .pillar, .step{transition:border-color .18s var(--ease);}
+.bcell:hover, .pillar:hover{transform:none;}
+.bcell h4{font-size:var(--fs-md);line-height:1.3;}
+.bcell p{font-size:14.5px;line-height:1.6;color:var(--text-dim);}
+
+/* ---------- stat band ---------- */
+.statcell .lbl{font-size:13.5px;color:var(--text-faint);}
+
+/* ---------- FAQ ---------- */
+.faq summary{font-size:15.5px;padding-block:17px;}
+.faq details p, .faq details .a{font-size:15px;line-height:1.7;color:var(--text-dim);}
+.faq details{border-color:var(--line);}
+.faq details[open]{border-color:var(--line-strong);background:rgba(255,255,255,0.03);}
+
+/* ---------- shared site footer ---------- */
+.site-foot{border-top:1px solid var(--line);margin-top:0;padding:var(--s-8) 0 var(--s-5);background:rgba(3,8,5,0.45);}
+.site-foot .foot-grid{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:var(--s-6);}
+@media (max-width:760px){ .site-foot .foot-grid{grid-template-columns:1fr 1fr;gap:var(--s-5);} .site-foot .foot-brand{grid-column:1/-1;} }
+.site-foot .brand{display:inline-flex;align-items:center;gap:9px;color:var(--text);text-decoration:none;}
+.site-foot .brand-word{font-family:var(--font-serif);font-weight:700;font-size:18px;}
+.site-foot .brand-word .accent{color:var(--green);}
+.site-foot .foot-brand p{font-size:14px;color:var(--text-faint);max-width:36ch;margin:var(--s-3) 0 0;line-height:1.65;}
+.site-foot .cap{font-family:var(--font-display);font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);margin-bottom:var(--s-3);}
+.site-foot .foot-col a{display:block;font-size:14px;color:var(--text-dim);padding:6px 0;text-decoration:none;transition:color .15s ease;}
+.site-foot .foot-col a:hover{color:var(--green);}
+.site-foot .foot-bottom{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;margin-top:var(--s-7);padding-top:var(--s-4);border-top:1px solid var(--line);}
+.site-foot .foot-bottom span{font-size:13px;color:var(--text-faint);font-family:var(--font-display);}
+
+/* ---------- reduced motion: everything lands in its final state ---------- */
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{
+    animation-duration:.001ms !important;
+    animation-delay:0s !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+    transition-delay:0s !important;
+    scroll-behavior:auto !important;
+  }
+  html{scroll-behavior:auto !important;}
+  .reveal, .rise{opacity:1 !important;transform:none !important;}
+}
