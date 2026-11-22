@@ -43,6 +43,8 @@ else fail(`expected 44 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].so
 
 /* ---------- 2. Engine execution: buggy example => 14 findings ---------- */
 console.log('[2] Buggy-example anchor (engine executed in sandbox)');
+/* The evaluated page script, kept for later sections that call its functions. */
+let engine = null;
 try {
   // Absorb-everything stub: any property access or call returns another stub,
   // so top-level DOM wiring in the page script does not crash the sandbox.
@@ -89,6 +91,7 @@ try {
     if (typeof sandbox.runAllChecks !== 'function') throw e;
   }
   if (typeof sandbox.runAllChecks !== 'function') throw new Error('runAllChecks not defined after eval');
+  engine = sandbox;
   if (typeof sandbox.BUGGY_EXAMPLE !== 'string') {
     // Function declarations hoist, but consts do not — if top-level DOM wiring
     // threw mid-block, re-eval just the BUGGY_EXAMPLE declaration.
@@ -410,6 +413,45 @@ console.log('[9] Stage 5: app UX');
   const narrow = (indexHtml.match(/@media \(max-width:374px\)\{[^\n]*/) || [''])[0];
   if (/\.topbar-inner\{gap:6px;padding:10px 10px;?\}/.test(narrow) && /\.dock-btn\{padding:8px 8px;?\}/.test(narrow)) ok('360 px phones: one more tightening step keeps the bar from scrolling');
   else fail('no 374px step for 360 px phones');
+}
+
+/* ---------- 13. Stage 6: Reality, next five features ---------- */
+console.log('[10] Stage 6: Reality next');
+{
+  const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  /* Causes: the execution model is read from strategy() */
+  const model = engine && typeof engine.scriptModel === 'function' ? engine.scriptModel : null;
+  if (!model) fail('scriptModel(code) is not defined beside runAllChecks');
+  else {
+    const head = '//@version=6\n';
+    const none = { isStrategy: false, everyTick: null, onFills: null, pooc: null, pyramiding: null };
+    const cases = [
+      ['a default strategy calculates on bar close', head + 'strategy("X", overlay = true)\n',
+        { isStrategy: true, everyTick: false, onFills: false, pooc: false, pyramiding: 0 }],
+      ['named arguments are read, across lines', head + 'strategy("X",\n     calc_on_every_tick = true,\n     pyramiding = 3, process_orders_on_close=true)\n',
+        { isStrategy: true, everyTick: true, onFills: false, pooc: true, pyramiding: 3 }],
+      ['a flag that is not a literal is unknown', head + 'useTicks = input.bool(false)\nstrategy("X", calc_on_every_tick = useTicks, calc_on_order_fills = true)\n',
+        { isStrategy: true, everyTick: null, onFills: true, pooc: false, pyramiding: 0 }],
+      ['an indicator is not a strategy', head + 'indicator("X")\nplot(close)\n', none],
+      ['a strategy() inside a comment or string is ignored', head + '// strategy("old", calc_on_every_tick = true)\nindicator("X strategy(")\n', none],
+      ['many positional arguments leave the flags unknown', head + 'strategy("X", "x", true, format.price, 2, scale.right, 5, true, true)\n',
+        { isStrategy: true, everyTick: null, onFills: null, pooc: false, pyramiding: null }],
+      ['no entry point', head + 'plot(close)\n', null],
+      ['a strategy( that never closes', head + 'strategy("X", overlay = true\n', null],
+    ];
+    const bad = cases.filter(([, src, want]) => !same(model(src), want)).map(([name, src]) => name + ' -> ' + JSON.stringify(model(src)));
+    if (!bad.length) ok('scriptModel reads the execution model in ' + cases.length + ' cases');
+    else fail('scriptModel: ' + bad.join('; '));
+  }
+  const causes = (gapUi.match(/function causesHtml\([\s\S]*?\n\}/) || [''])[0];
+  if (/window\.scriptModel\(code\)/.test(causes) && /selectCauses\(report, [^)]*model\)/.test(causes)) ok('the report passes the script model to cause selection');
+  else fail('causesHtml does not pass scriptModel(code) to selectCauses');
+  if (/Can explain your /.test(causes) && /BAR_CLOSE_NOTE/.test(causes) && /EXIT_HINT/.test(causes)) ok('causes are grouped by what the report saw, with the bar-close note and the exit hint');
+  else fail('causesHtml lacks the "Can explain your" groups, the bar-close note or the exit hint');
+  if (!/\bcaused\b/i.test(gapUi)) ok('the Reality tab never says "caused"');
+  else fail('gap/ui.js says "caused"');
 }
 
 /* ---------- summary ---------- */

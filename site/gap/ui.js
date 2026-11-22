@@ -7,6 +7,7 @@ import { TIMEFRAMES, inferBarSeconds, matchSlots, detectOffset } from './match.j
 import {
   buildReport, selectCauses, summaryText,
   VERDICT_TEXT, NON_CODE_CAUSES, THRESHOLDS, fmtUtc, fmtOffset, fmtBar,
+  SYMPTOM_TITLE, BAR_CLOSE_NOTE, EXIT_HINT,
 } from './report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
 import { timelineMarks, statusCounts } from './timeline.js';
@@ -233,21 +234,36 @@ function causesHtml(report) {
   if (report.ghost + report.phantom + report.duplicates === 0) return '';
   const head = '<div class="gap-h">Likely causes in your script</div>';
   const code = ($('codeInput') ? $('codeInput').value : '').trim();
+  /* Not about the script, so it shows with or without one. */
+  const exitHint = selectCauses(report, []).exitHint ? '<div class="st-note gap-exit-hint">' + esc(EXIT_HINT) + '</div>' : '';
   if (!code) {
-    return head + '<details class="gap-paste" id="gapPaste"><summary>Paste your script to see which lines can cause this gap</summary>'
+    return head + exitHint + '<details class="gap-paste" id="gapPaste"><summary>Paste your script to see which lines can cause this gap</summary>'
       + '<textarea id="gapPasteText" class="gap-paste-text ltr" rows="12" spellcheck="false" aria-label="Your Pine Script"></textarea>'
       + '<button class="btn small primary" id="gapPasteBtn" type="button">Find causes</button></details>';
   }
-  const causes = selectCauses(report, window.runAllChecks(code));
-  const list = [...causes.repaint, ...causes.alerts];
-  if (!list.length) {
-    return head + '<div class="st-note">No rule in your script explains this gap. Check the non-code causes:</div>'
-      + '<ul class="gap-list">' + NON_CODE_CAUSES.map((c) => '<li>' + c + '</li>').join('') + '</ul>';
-  }
-  return head + list.map((f) => '<div class="gap-cause"><span class="gap-cause-id">' + esc(f.ruleId) + '</span>'
+  const findings = window.runAllChecks(code);
+  const model = window.scriptModel(code);
+  const causes = selectCauses(report, findings, model);
+  const row = (f, why) => '<div class="gap-cause"><span class="gap-cause-id">' + esc(f.ruleId) + '</span>'
     + '<span class="gap-cause-title">' + esc(f.title) + '</span>'
     + (f.line ? '<button class="btn small" data-gap-line="' + Number(f.line) + '">Line ' + Number(f.line) + '</button>' : '')
-    + '</div>').join('');
+    + (why ? '<span class="gap-cause-why">' + esc(why) + '</span>' : '')
+    + '</div>';
+  let html = head;
+  if (!causes.groups.length) {
+    html += '<div class="st-note">No rule in your script explains this gap. Check the non-code causes:</div>'
+      + '<ul class="gap-list">' + NON_CODE_CAUSES.map((c) => '<li>' + c + '</li>').join('') + '</ul>';
+  }
+  for (const g of causes.groups) {
+    html += '<div class="gap-group-h">Can explain your ' + g.count + ' ' + SYMPTOM_TITLE[g.symptom][g.count === 1 ? 0 : 1] + '</div>'
+      + g.items.map((i) => row(i.finding, i.why)).join('');
+  }
+  if (causes.notCause.length) {
+    html += '<div class="gap-group-h">Found in your script, set aside for this report</div>'
+      + causes.notCause.map((f) => row(f, '')).join('')
+      + '<div class="st-note gap-barclose-note">' + esc(BAR_CLOSE_NOTE) + '</div>';
+  }
+  return html + exitHint;
 }
 
 /* Two lanes, backtest over live. Mouse-only by design: the table below is the keyboard
@@ -357,6 +373,7 @@ function compare() {
     windowStart: inp.windowStart, windowEnd: inp.windowEnd, entriesOnly: inp.entriesOnly,
   });
   const report = buildReport(inp.slots, inp.trades, inp.alerts, match, inp.offsetSec);
+  report.entriesOnly = inp.entriesOnly;
 
   /* Build the markup first and only then reveal it, so a failure here can
      never leave an older report on screen. */

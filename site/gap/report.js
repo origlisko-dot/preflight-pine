@@ -11,8 +11,68 @@ export const VERDICT_TEXT = {
   severe: 'Severe gap',
 };
 
-export const REPAINT_RULES = ['R1', 'R2', 'R4', 'R5', 'R6', 'R7'];
-export const DUPLICATE_RULES = ['A2', 'A4'];
+/* Which engine rules can explain which observation. Order is display order. */
+export const SYMPTOM_RULES = {
+  ghost: ['R1', 'R2', 'R4', 'R5', 'R6', 'R7'],
+  phantom: ['R1', 'R2', 'R4', 'R5', 'R6', 'A2', 'A4'],
+  duplicate: ['A2', 'A4'],
+  ghostExit: ['A5'],
+  invalid: ['A3', 'A6'],
+};
+
+/* [singular, plural] for the group heading: "Can explain your 2 ghosts". */
+export const SYMPTOM_TITLE = {
+  ghost: ['ghost', 'ghosts'],
+  phantom: ['phantom', 'phantoms'],
+  duplicate: ['duplicate', 'duplicates'],
+  ghostExit: ['ghost exit', 'ghost exits'],
+  invalid: ['message that is not JSON', 'messages that are not JSON'],
+};
+
+/* These describe what the script does inside a live bar. A strategy whose code runs once
+   per bar close has no such moment, so they cannot explain its gap. */
+export const BAR_CLOSE_EXEMPT = ['R2', 'A2', 'A4', 'R6'];
+
+const SYNTHETIC = 'Renko, Kagi, Line Break and Point & Figure bars can be built differently in real time than in history';
+
+/* One sentence per (observation, rule): how that rule can lead to that observation.
+   "Can" and "may" throughout: a rule in the script is a candidate, never a proven reason. */
+export const CAN_EXPLAIN = {
+  ghost: {
+    R1: 'The backtest read a value from the future (lookahead_on). Live, that value did not exist yet, so the signal may never have formed.',
+    R2: 'Without barstate.isconfirmed the script can act inside a bar. An early live entry changes the position, so a later backtest signal may never form.',
+    R4: 'With calc_on_every_tick=true the strategy enters inside the bar live and on the bar close in history, so the two can take different trades.',
+    R5: SYNTHETIC + ', so a backtest signal may not form live. This does not apply to Heikin-Ashi.',
+    R6: 'varip keeps values between the ticks of a live bar and not in history, so logic that reads it can decide differently live.',
+    R7: 'With process_orders_on_close=true the backtest fills on the signal bar\'s close. Live, the order goes out after that close, so the logged time can differ from the trade list.',
+  },
+  phantom: {
+    R1: 'The backtest read a value from the future (lookahead_on). Live, the script saw a different value and may have signalled where the backtest did not.',
+    R2: 'Without barstate.isconfirmed a condition can be true inside a bar and false at its close. The alert fires; the backtest, which sees only the close, has no signal.',
+    R4: 'With calc_on_every_tick=true the strategy can enter inside a live bar on a condition that is gone at the close, where the backtest has no trade.',
+    R5: SYNTHETIC + ', so a live signal may have no backtest bar. This does not apply to Heikin-Ashi.',
+    R6: 'varip keeps values between the ticks of a live bar and not in history, so logic that reads it can signal live where the backtest does not.',
+    A2: 'No alert() call uses freq_once_per_bar_close, so an alert can fire inside a bar on a condition that is gone at the close.',
+    A4: 'alert.freq_all fires on every tick the condition holds, including inside a bar that closes without a signal.',
+  },
+  duplicate: {
+    A2: 'No alert() call uses freq_once_per_bar_close, so an alert can also fire on an unconfirmed bar next to the real signal and be counted twice.',
+    A4: 'alert.freq_all fires on every tick the condition holds, so one signal can send several alerts.',
+  },
+  ghostExit: {
+    A5: 'alertcondition() follows a condition, not the order. An exit filled by a stop, a limit or strategy.close may have no condition that fires for it.',
+  },
+  invalid: {
+    A3: 'This alert builds its JSON by hand with str.format. One missing quote or comma makes the whole message invalid.',
+    A6: 'Single braces inside str.format are read as argument slots, so the text that is sent is not valid JSON.',
+  },
+};
+
+export const BAR_CLOSE_NOTE = 'As written, this strategy calculates once per bar close (calc_on_every_tick and calc_on_order_fills are off), '
+  + 'so these rules do not apply to it. Orders with a stop or limit price, and order-fill alerts, can still fire inside a bar. '
+  + 'If "On every tick" or "After order is filled" is switched on in the strategy\'s Properties, the rules apply again.';
+
+export const EXIT_HINT = 'Every ghost is an exit. If your alert fires on entries only, tick "My alert fires on entries only" and compare again.';
 
 export const NON_CODE_CAUSES = [
   'The alert was paused or expired during this window.',
@@ -136,12 +196,39 @@ export function buildReport(slots, trades, alerts, match, offsetSec) {
   };
 }
 
-/** Rule findings that can explain what the report observed. */
-export function selectCauses(report, findings) {
-  const pick = (ids) => findings.filter((f) => ids.includes(f.ruleId));
+/**
+ * Rule findings that can explain what the report observed, grouped by observation.
+ * model is scriptModel(code) from the page, or null. Only a strategy that is known to
+ * calculate on bar close moves BAR_CLOSE_EXEMPT findings to notCause; an unknown flag
+ * (null) or no model exempts nothing.
+ */
+export function selectCauses(report, findings, model = null) {
+  const counts = {
+    ghost: report.ghost,
+    phantom: report.phantom,
+    duplicate: report.duplicates,
+    ghostExit: report.ghostExits ?? 0,
+    invalid: report.invalidJson ?? 0,
+  };
+  const barClose = !!model && model.isStrategy === true && model.everyTick === false && model.onFills === false;
+  const exempt = new Set();
+  const groups = [];
+  for (const [symptom, rules] of Object.entries(SYMPTOM_RULES)) {
+    if (!(counts[symptom] > 0)) continue;
+    const items = [];
+    for (const id of rules) {
+      for (const f of findings) {
+        if (f.ruleId !== id) continue;
+        if (barClose && BAR_CLOSE_EXEMPT.includes(id)) exempt.add(f);
+        else items.push({ finding: f, why: CAN_EXPLAIN[symptom][id] });
+      }
+    }
+    if (items.length) groups.push({ symptom, count: counts[symptom], items });
+  }
   return {
-    repaint: report.ghost > 0 || report.phantom > 0 ? pick(REPAINT_RULES) : [],
-    alerts: report.duplicates > 0 ? pick(DUPLICATE_RULES) : [],
+    groups,
+    notCause: findings.filter((f) => exempt.has(f)),
+    exitHint: report.ghost > 0 && report.ghostExits === report.ghost && !report.entriesOnly,
   };
 }
 

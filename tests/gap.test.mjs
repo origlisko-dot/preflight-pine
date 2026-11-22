@@ -9,7 +9,10 @@ import { parseCsv, resolveColumns, parseTime, parseNumber } from '../site/gap/cs
 import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
-import { buildReport, selectCauses, summaryText, fmtUtc, fmtOffset, fmtBar } from '../site/gap/report.js';
+import {
+  buildReport, selectCauses, summaryText, fmtUtc, fmtOffset, fmtBar,
+  SYMPTOM_RULES, SYMPTOM_TITLE, CAN_EXPLAIN, NON_CODE_CAUSES, BAR_CLOSE_NOTE, EXIT_HINT,
+} from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
 import { timelineMarks, statusCounts } from '../site/gap/timeline.js';
 import { REPORT_PREFIX, MAX_REPORT_CHARS, serializeReport, parseReport, listReports, deleteReport } from '../site/gap/store.js';
@@ -243,11 +246,68 @@ test('buildReport: no P&L column and non-positive net', () => {
   assert.equal(r.ghostPnlShare, null);
 });
 
-test('selectCauses: picks rule families by observation', () => {
+/* ids(c) → { ghost: ['R1'], duplicate: ['A4'] }: which rules each symptom group lists. */
+const ids = (c) => Object.fromEntries(c.groups.map((g) => [g.symptom, g.items.map((i) => i.finding.ruleId)]));
+const obs = (o) => ({ ghost: 0, phantom: 0, duplicates: 0, ghostExits: 0, ...o });
+const BAR_CLOSE = { isStrategy: true, everyTick: false, onFills: false, pooc: false, pyramiding: 0 };
+
+test('selectCauses: groups found rules under the symptom the report saw', () => {
   const f = [{ ruleId: 'R1' }, { ruleId: 'A4' }, { ruleId: 'S7' }, { ruleId: 'R3' }];
-  assert.deepEqual(selectCauses({ ghost: 1, phantom: 0, duplicates: 0 }, f), { repaint: [{ ruleId: 'R1' }], alerts: [] });
-  assert.deepEqual(selectCauses({ ghost: 0, phantom: 0, duplicates: 2 }, f), { repaint: [], alerts: [{ ruleId: 'A4' }] });
-  assert.deepEqual(selectCauses({ ghost: 0, phantom: 0, duplicates: 0 }, f), { repaint: [], alerts: [] });
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f)), { ghost: ['R1'] });
+  assert.deepEqual(ids(selectCauses(obs({ duplicates: 2 }), f)), { duplicate: ['A4'] });
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 2, phantom: 1, duplicates: 1 }), f)),
+    { ghost: ['R1'], phantom: ['R1', 'A4'], duplicate: ['A4'] });
+  assert.deepEqual(selectCauses(obs({}), f), { groups: [], notCause: [], exitHint: false });
+});
+
+test('selectCauses: each group carries its count and one sentence per rule', () => {
+  const c = selectCauses(obs({ ghost: 2, phantom: 1 }), [{ ruleId: 'R2' }]);
+  assert.deepEqual(c.groups.map((g) => [g.symptom, g.count]), [['ghost', 2], ['phantom', 1]]);
+  for (const g of c.groups) for (const i of g.items) assert.ok(i.why.length > 20, g.symptom + ' ' + i.finding.ruleId);
+  assert.notEqual(c.groups[0].items[0].why, c.groups[1].items[0].why);
+});
+
+test('selectCauses: a bar-close strategy does not list R2 under phantoms, an indicator does', () => {
+  const f = [{ ruleId: 'R2' }, { ruleId: 'A2' }, { ruleId: 'R1' }];
+  const strat = selectCauses(obs({ phantom: 1 }), f, BAR_CLOSE);
+  assert.deepEqual(ids(strat), { phantom: ['R1'] });
+  assert.deepEqual(strat.notCause.map((x) => x.ruleId), ['R2', 'A2']);
+  const indicator = selectCauses(obs({ phantom: 1 }), f, { isStrategy: false, everyTick: null, onFills: null, pooc: null, pyramiding: null });
+  assert.deepEqual(ids(indicator), { phantom: ['R1', 'R2', 'A2'] });
+  assert.deepEqual(indicator.notCause, []);
+});
+
+test('selectCauses: no model, an unreadable flag or intrabar calculation exempt nothing', () => {
+  const f = [{ ruleId: 'R2' }, { ruleId: 'R6' }];
+  const want = { ghost: ['R2', 'R6'] };
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f)), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, null)), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, { ...BAR_CLOSE, everyTick: null })), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, { ...BAR_CLOSE, onFills: true })), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, { ...BAR_CLOSE, everyTick: true })), want);
+});
+
+test('selectCauses: a rule that is exempt in every group is listed once as not a cause', () => {
+  const c = selectCauses(obs({ ghost: 1, phantom: 1, duplicates: 1 }), [{ ruleId: 'A4' }, { ruleId: 'R2' }], BAR_CLOSE);
+  assert.deepEqual(c.groups, []);
+  assert.deepEqual(c.notCause.map((x) => x.ruleId), ['A4', 'R2']);
+});
+
+test('selectCauses: ghost exits get their own group and, when every ghost is an exit, a hint', () => {
+  const c = selectCauses(obs({ ghost: 2, ghostExits: 2 }), [{ ruleId: 'A5' }]);
+  assert.deepEqual(ids(c), { ghostExit: ['A5'] });
+  assert.equal(c.exitHint, true);
+  assert.equal(selectCauses(obs({ ghost: 2, ghostExits: 1 }), []).exitHint, false);
+  assert.equal(selectCauses(obs({ ghost: 2, ghostExits: 2, entriesOnly: true }), []).exitHint, false);
+});
+
+test('report copy: no sentence claims a rule caused the gap', () => {
+  const all = Object.values(CAN_EXPLAIN).flatMap((m) => Object.values(m))
+    .concat(NON_CODE_CAUSES, Object.values(SYMPTOM_TITLE).flat(), [BAR_CLOSE_NOTE, EXIT_HINT]);
+  for (const s of all) assert.ok(!/\bcaused\b/i.test(s), s);
+  for (const [symptom, rules] of Object.entries(SYMPTOM_RULES)) {
+    for (const id of rules) assert.equal(typeof CAN_EXPLAIN[symptom][id], 'string', symptom + ' ' + id + ' has no sentence');
+  }
 });
 
 test('summaryText: headline and key numbers', () => {
