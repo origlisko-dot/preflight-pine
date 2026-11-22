@@ -190,6 +190,7 @@ function autoOffset() {
 /* Demo for a visitor with no export files: the samples go through the same path as a
    dropped file, then the strategy's alert is ticked and the comparison runs. */
 function loadSamples() {
+  $('gapRouteNote').hidden = true;
   loadText('trades', SAMPLE_TRADES_CSV, true);
   loadText('alerts', SAMPLE_ALERTS_CSV, true);
   state.selectedNames = new Set([SAMPLE_ALERT_NAME]);
@@ -237,6 +238,17 @@ async function takeFiles(files, zone) {
   const box = $('gapRouteNote');
   box.textContent = notes.join(' ');
   box.hidden = !notes.length;
+}
+
+/* True once per browser, for a visitor who has never entered the app. localStorage can
+   throw (blocked storage, some private modes): then nothing can be remembered, so the
+   automatic sample is skipped rather than shown on every visit. */
+function firstVisit() {
+  try {
+    if (localStorage.getItem('pc.seenSample')) return false;
+    localStorage.setItem('pc.seenSample', '1');
+    return !localStorage.getItem('preflight-profile');
+  } catch (e) { return false; }
 }
 
 function wireDrop(key) {
@@ -353,6 +365,7 @@ function reportHtml(report, meta) {
     + 'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd) + '<br>'
     + 'Alerts compared: ' + esc(meta.alertNames.join(', ')) + '<br>'
     + '<span class="gap-print-gen"></span></div>';
+  if (meta.sample) html += '<div class="gap-sample-banner" role="note">Sample data. Drop your own two files to replace it.</div>';
   html += '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
     + report.matched + ' of ' + (report.matched + report.ghost) + ' backtest signals fired live. '
     + report.ghost + ' never fired, ' + report.phantom + ' fired live and are missing from the backtest.'
@@ -422,7 +435,10 @@ function compare() {
       + day(inp.slots[0].t - inp.offsetSec) + ' – ' + day(inp.slots[inp.slots.length - 1].t - inp.offsetSec) + ' UTC.</div>';
   } else {
     lastReport = report;
-    lastMeta = { alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd };
+    lastMeta = {
+      alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd,
+      sample: FILES.trades.sample && FILES.alerts.sample,
+    };
     html = reportHtml(report, lastMeta);
   }
   const out = $('gapOut');
@@ -635,6 +651,17 @@ function init() {
     if ($('refreshLibBtn')) $('refreshLibBtn').addEventListener('click', renderSavedReports);
     renderSavedReports();
   }
+
+  /* The sample report is the first thing a new visitor sees, and what a #sample link opens. */
+  window.gapLoadSamples = loadSamples;
+  const wantsSample = () => location.hash === '#sample';
+  window.addEventListener('hashchange', () => {
+    if (!wantsSample()) return;
+    loadSamples();
+    window.activateTab('reality');
+  });
+  const first = firstVisit();
+  if (wantsSample() || first) loadSamples();
 }
 
 init();

@@ -21,6 +21,12 @@ import { classifyCsv, routeFiles } from '../site/gap/classify.js';
 
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
 
+test('summaryText: a sample report is marked as sample data', () => {
+  const meta = { windowStart: 0, windowEnd: 3600, alertNames: ['A'], barSec: 3600, offsetSec: 0 };
+  assert.ok(!summaryText(sampleReport(), meta).includes('Sample data'));
+  assert.equal(summaryText(sampleReport(), { ...meta, sample: true }).split('\n')[1], 'Sample data, not a real strategy.');
+});
+
 /* ---------- classify.js ---------- */
 
 test('classifyCsv: both sample files', () => {

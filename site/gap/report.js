@@ -235,6 +235,7 @@ export function selectCauses(report, findings, model = null) {
 export function summaryText(report, meta) {
   const lines = [
     'PineCheck Reality Gap — ' + VERDICT_TEXT[report.verdict],
+    ...(meta.sample ? ['Sample data, not a real strategy.'] : []),
     'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd),
     'Alerts compared: ' + meta.alertNames.join(', '),
     'Signals: ' + report.matched + ' matched, ' + report.ghost + ' ghost'

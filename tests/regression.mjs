@@ -474,6 +474,29 @@ console.log('[10] Stage 6: Reality next');
   const printBlock = printAt === -1 ? '' : indexHtml.slice(printAt, printAt + 4000);
   if (/\.gap-export/.test(printBlock) && /\.gap-route-note/.test(printBlock)) ok('the export guide and the routing note stay out of the printed report');
   else fail('the print rules do not hide .gap-export and .gap-route-note');
+
+  /* Sample report first, and links that carry their own destination */
+  const deep = (indexHtml.match(/const DEEP_LINK = [^\n]*/) || [''])[0];
+  const splashInit = (indexHtml.match(/\(function initSplash\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/code=/.test(deep) && /sample/.test(deep) && /gap/.test(deep) && /DEEP_LINK/.test(splashInit) && !/saveProfile|enterApp/.test(splashInit)) ok('#code=, #sample and #gap links skip the splash without saving a profile');
+  else fail('initSplash does not skip the splash for #code=, #sample and #gap, or it saves a profile for a link visitor');
+  const banner = 'Sample data. Drop your own two files to replace it.';
+  if (gapUi.includes(banner) && /\.gap-sample-banner\{/.test(indexHtml)) ok('a sample report says it is sample data');
+  else fail('no "' + banner + '" banner on a sample report');
+  const seen = (gapUi.match(/function firstVisit\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/try \{[\s\S]*pc\.seenSample[\s\S]*\} catch/.test(seen) && /catch \(e\) \{ return false; \}/.test(seen) && /preflight-profile/.test(seen)) ok('the automatic sample shows once, only to a new visitor, and never when storage is blocked');
+  else fail('firstVisit() does not guard pc.seenSample with try/catch, or does not skip returning users');
+  if (/window\.gapLoadSamples = loadSamples;/.test(gapUi) && /addEventListener\('hashchange'/.test(gapUi) && /location\.hash === '#sample'/.test(gapUi)) ok('#sample loads the sample report, on load and on a later hash change');
+  else fail('gap/ui.js does not export gapLoadSamples or does not react to #sample');
+  const shareLoad = (indexHtml.match(/\(function loadFromShareLinkIfPresent\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/if \(decoded\)\{[\s\S]*sharedScriptLoaded = true;/.test(shareLoad) && /if \(sharedScriptLoaded\) runBtn\.click\(\);/.test(indexHtml)
+    && indexHtml.indexOf('if (sharedScriptLoaded) runBtn.click();') > indexHtml.indexOf("runBtn.addEventListener('click'")) ok('a shared script is checked on arrival, after the Run handler exists');
+  else fail('a #code= link still needs a press on Run');
+  if (!/Coverage tab|טאב "כיסוי"/.test(indexHtml) && /href="docs\.html#limits"/.test(indexHtml)) ok('the clean-result note points to the docs, not to a tab that does not exist');
+  else fail('the clean-result note still points to a Coverage tab');
+  const claim = /example script[^.<]{0,80}(sample files|sample report|sample data)|(sample files|sample report|sample data)[^.<]{0,80}(from|by) the example script/i;
+  if (!claim.test(indexHtml) && !claim.test(gapUi)) ok('no copy ties the example script to the sample files');
+  else fail('some copy links the example script to the sample files');
 }
 
 /* ---------- summary ---------- */

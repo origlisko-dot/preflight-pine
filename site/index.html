@@ -467,6 +467,7 @@
   .line-jump{flex:0 0 auto;font-family:var(--font-mono);font-size:11px;background:transparent;border:1px solid var(--glass-border);color:var(--text-dim);border-radius:var(--r-sm);padding:4px 9px;min-height:28px;}
   .line-jump:hover{border-color:var(--info);color:var(--info);}
   .empty-state{color:var(--text-faint);font-size:13px;padding:30px 6px;text-align:center;}
+  .empty-state a{color:var(--gold);}
   .cat-chip-row{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:12px;}
   .cat-chip{font-size:11px;color:var(--text-dim);border:1px dashed var(--glass-border);border-radius:99px;padding:4px 12px;}
   .editor-filebar{display:flex;align-items:center;gap:8px;background:rgba(3,5,8,0.55);border:1px solid var(--glass-border);border-bottom:none;border-radius:var(--r-md) var(--r-md) 0 0;padding:7px 9px 6px;}
@@ -798,6 +799,7 @@
   .gap-cause{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:9px 12px;margin-bottom:6px;border:1px solid var(--glass-border);border-radius:var(--r-sm);background:var(--glass);font-size:13px;}
   .gap-cause-id{font-family:var(--font-mono);font-size:11.5px;color:var(--gold);}
   .gap-cause-title{flex:1;min-width:160px;color:var(--text);}
+  .gap-sample-banner{padding:8px 12px;margin-bottom:12px;border:1px solid var(--glass-border-bright);border-radius:var(--r-sm);background:var(--gold-dim);color:var(--text);font-size:13px;}
   .gap-group-h{font-size:12px;font-weight:600;color:var(--text-dim);margin:14px 0 6px;}
   .gap-cause-why{flex-basis:100%;color:var(--text-dim);font-size:12.5px;line-height:1.5;}
   .gap-list{margin:6px 0 0;padding-inline-start:18px;color:var(--text-dim);font-size:13px;line-height:1.7;}
@@ -2261,11 +2263,18 @@ function enterApp(profile){
   splash.classList.add('splash-hidden');
   showProfileChip(profile);
 }
+/* Links that carry their own destination: a shared script, the sample report, the Reality tab. */
+const DEEP_LINK = /^#(?:code=.+|sample|gap)$/.test(location.hash || '');
 (function initSplash(){
   const existing = loadProfile();
   if (existing){
     splash.classList.add('splash-hidden');
     showProfileChip(existing);
+  } else if (DEEP_LINK){
+    /* The visitor followed a link to something specific. The welcome screen would cover it,
+       and they have not chosen to enter, so nothing is stored for them. */
+    splash.style.transition = 'none';
+    splash.classList.add('splash-hidden');
   }
 })();
 document.querySelectorAll('.splash-tab').forEach(tab => {
@@ -2731,6 +2740,9 @@ shareBtn.addEventListener('click', async () => {
   }
   setTimeout(() => { shareBtn.innerHTML = orig; }, 1800);
 });
+/* Set when a #code= link put a script in the editor; the check then runs once the Run
+   handler below exists, so the recipient sees findings without pressing anything. */
+let sharedScriptLoaded = false;
 (function loadFromShareLinkIfPresent(){
   const hash = location.hash || '';
   const m = hash.match(/^#code=(.+)$/);
@@ -2742,6 +2754,7 @@ shareBtn.addEventListener('click', async () => {
     codeInput.value = decoded;
     updateMeta();
     updateHighlight();
+    sharedScriptLoaded = true;
   } else {
     const note = document.getElementById('shareLinkNote');
     if (note) note.hidden = false;
@@ -2816,7 +2829,7 @@ function renderResults(issues){
   copyReportBtn.style.display = issues.length ? 'inline-flex' : 'none';
 
   if (!issues.length){
-    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 44 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה טאב "כיסוי" למה זה לא בודק.', 'Nothing found from the 44-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See the Coverage tab for what is NOT checked.') + '</div>';
+    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 44 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה <a href="docs.html#limits">במסמכים</a> מה לא נבדק.', 'Nothing found from the 44-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See <a href="docs.html#limits">the docs</a> for what is not checked.') + '</div>';
     return;
   }
 
@@ -2849,6 +2862,7 @@ function renderResults(issues){
 }
 
 runBtn.addEventListener('click', () => renderResults(runAllChecks(codeInput.value)));
+if (sharedScriptLoaded) runBtn.click();
 
 clearBtn.addEventListener('click', () => {
   codeInput.value = ''; updateMeta(); updateHighlight();
