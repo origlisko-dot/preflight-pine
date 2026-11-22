@@ -320,6 +320,50 @@ console.log('[8] Reality report v2');
   else fail('docs do not mention Save report / Print report');
 }
 
+/* ---------- 12. Marketing site: share image, shared layer, honest pricing ---------- */
+console.log('[9] Marketing pages');
+{
+  const OG_URL = 'https://preflight-pine-production.up.railway.app/og/pinecheck-og.png';
+  const png = readFileSync(join(SITE, 'og', 'pinecheck-og.png'));
+  const isPng = png.slice(1, 4).toString('latin1') === 'PNG';
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+  if (isPng && w === 1200 && h === 630) ok('share image is a 1200x630 PNG');
+  else fail(`site/og/pinecheck-og.png is not a 1200x630 PNG (${isPng ? w + 'x' + h : 'not a PNG'})`);
+
+  for (const f of htmlFiles) {
+    const head = (readFileSync(join(SITE, f), 'utf8').match(/<head>[\s\S]*?<\/head>/i) || [''])[0];
+    const missing = [
+      `<meta property="og:image" content="${OG_URL}">`,
+      `<meta name="twitter:image" content="${OG_URL}">`,
+      '<meta name="twitter:card" content="summary_large_image">',
+    ].filter((tag) => !head.includes(tag));
+    if (missing.length) fail(`${f}: share meta missing: ${missing.join(' ')}`);
+  }
+  ok(`${htmlFiles.length} pages point og:image and twitter:image at the share image`);
+
+  const marketing = ['home.html', 'pricing.html', 'docs.html', 'login.html'];
+  for (const f of marketing) {
+    const text = readFileSync(join(SITE, f), 'utf8');
+    if (!text.includes('<link rel="stylesheet" href="assets/site.css">')) fail(`${f}: does not load assets/site.css`);
+    if (!/class="skip-link"/.test(text)) fail(`${f}: no skip link`);
+    /* Payments do not exist yet: nothing may suggest a purchase is possible today. */
+    const buy = text.match(/Join Pro|Upgrade to Pro|cancel anytime|no commitment|Broker-grade/gi);
+    if (buy) fail(`${f}: suggests a purchase or overclaims: ${[...new Set(buy)].join(', ')}`);
+    const wl = text.match(/const WAITLIST_URL = ([^;]+);/);
+    if (wl && wl[1].trim() !== "(window.PC_CONFIG && window.PC_CONFIG.waitlistUrl) || ''") fail(`${f}: WAITLIST_URL is not read from config.js`);
+  }
+  ok('marketing pages load the shared layer, have a skip link, and make no purchase claim');
+
+  const homeText = readFileSync(join(SITE, 'home.html'), 'utf8');
+  /* The hero ledger is built from the app's sample files; keep it in step with them. */
+  if (/10 of 12 backtest signals fired live/.test(homeText) && /76\.9%/.test(homeText) && /Severe gap/.test(homeText)) ok('home hero shows the sample report figures (10 of 12, 76.9%, Severe gap)');
+  else fail('home hero no longer shows the sample report figures');
+  const tourPanels = (homeText.match(/class="surf-panel[^"]*" data-surf="\d"/g) || []).length;
+  const tourTabs = (homeText.match(/class="surf-tab[^"]*" role="tab"/g) || []).length;
+  if (tourPanels === tourTabs && tourTabs === 4) ok('home tour has one panel per tab (4)');
+  else fail(`home tour has ${tourTabs} tabs and ${tourPanels} panels`);
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {
