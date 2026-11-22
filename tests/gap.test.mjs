@@ -17,7 +17,49 @@ import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site
 import { timelineMarks, statusCounts } from '../site/gap/timeline.js';
 import { REPORT_PREFIX, MAX_REPORT_CHARS, serializeReport, parseReport, listReports, deleteReport } from '../site/gap/store.js';
 
+import { classifyCsv, routeFiles } from '../site/gap/classify.js';
+
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
+
+/* ---------- classify.js ---------- */
+
+test('classifyCsv: both sample files', () => {
+  assert.equal(classifyCsv(parseCsv(fx('trades-sample.csv')).headers), 'trades');
+  assert.equal(classifyCsv(parseCsv(fx('alerts-sample.csv')).headers), 'alerts');
+});
+
+test('classifyCsv: other header spellings', () => {
+  assert.equal(classifyCsv(['Trade No', 'Type', 'Date and time', 'Profit USD']), 'trades');
+  assert.equal(classifyCsv(['Alert name', 'Time triggered', 'Message']), 'alerts');
+});
+
+test('classifyCsv: the fields both files share say nothing', () => {
+  assert.equal(classifyCsv(['Date/Time', 'Price']), null);
+  assert.equal(classifyCsv(['Time', 'Ticker', 'Description']), null);   /* an alerts log without a name */
+  assert.equal(classifyCsv(['Trade #', 'Date/Time']), null);            /* a trade number without a type */
+  assert.equal(classifyCsv(['Trade #', 'Type', 'Name', 'Date/Time']), null); /* could be either */
+  assert.equal(classifyCsv([]), null);
+});
+
+test('routeFiles: a recognised file goes to its slot, whatever zone it was dropped on', () => {
+  assert.deepEqual(routeFiles(['trades'], 'alerts'), [{ slot: 'trades', why: 'classified' }]);
+  assert.deepEqual(routeFiles(['alerts', 'trades'], null), [{ slot: 'alerts', why: 'classified' }, { slot: 'trades', why: 'classified' }]);
+});
+
+test('routeFiles: an unrecognised file falls back to the zone, or is refused without one', () => {
+  assert.deepEqual(routeFiles([null], 'alerts'), [{ slot: 'alerts', why: 'zone' }]);
+  assert.deepEqual(routeFiles([null], null), [{ slot: null, why: 'unknown' }]);
+});
+
+test('routeFiles: two files', () => {
+  /* one recognised: the other can only be the other file */
+  assert.deepEqual(routeFiles(['trades', null], null), [{ slot: 'trades', why: 'classified' }, { slot: 'alerts', why: 'pair' }]);
+  assert.deepEqual(routeFiles([null, 'alerts'], 'alerts'), [{ slot: 'trades', why: 'pair' }, { slot: 'alerts', why: 'classified' }]);
+  /* neither recognised: no way to tell them apart, even on a zone */
+  assert.deepEqual(routeFiles([null, null], 'trades'), [{ slot: null, why: 'unknown' }, { slot: null, why: 'unknown' }]);
+  /* both the same kind: the first is loaded */
+  assert.deepEqual(routeFiles(['trades', 'trades'], null), [{ slot: 'trades', why: 'classified' }, { slot: null, why: 'same' }]);
+});
 
 /* ---------- samples.js ---------- */
 

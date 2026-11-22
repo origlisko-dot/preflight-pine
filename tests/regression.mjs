@@ -452,6 +452,28 @@ console.log('[10] Stage 6: Reality next');
   else fail('causesHtml lacks the "Can explain your" groups, the bar-close note or the exit hint');
   if (!/\bcaused\b/i.test(gapUi)) ok('the Reality tab never says "caused"');
   else fail('gap/ui.js says "caused"');
+
+  /* One drop zone: files anywhere on the panel, each routed by its headers */
+  const take = (gapUi.match(/async function takeFiles\([\s\S]*?\n\}/) || [''])[0];
+  if (/from '\.\/classify\.js'/.test(gapUi) && /classifyCsv\(/.test(take) && /routeFiles\(/.test(take)) ok('dropped files are classified by their headers and routed to a slot');
+  else fail('gap/ui.js has no takeFiles() that uses classifyCsv and routeFiles');
+  if (/\$\('panel-reality'\)\.addEventListener\('drop'/.test(gapUi) && !/files\[0\]/.test(gapUi)) ok('a drop anywhere on the Reality panel is read, and more than the first file');
+  else fail('no panel-wide drop listener, or only files[0] is read');
+  if (/<p[^>]*id="gapRouteNote"[^>]*role="status"[^>]*hidden/.test(indexHtml) && /gapRouteNote/.test(take)) ok('routing is announced in a status line');
+  else fail('no #gapRouteNote status line, or takeFiles never writes to it');
+  if ((indexHtml.match(/<input type="file" id="gap(Alerts|Trades)File"[^>]*\smultiple/g) || []).length === 2) ok('each file picker accepts both files at once');
+  else fail('the Reality file pickers do not accept multiple files');
+
+  /* Export guide: the same steps as the docs, nothing more specific */
+  const guide = (indexHtml.match(/<details class="gap-export"[\s\S]*?<\/details>/) || [''])[0];
+  const steps = [...guide.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1].trim());
+  const loose = steps.filter((s) => !docsHtml.includes(s));
+  if (guide && steps.length === 2 && !loose.length && /href="docs\.html#reality"/.test(guide)) ok('the export guide repeats the two docs steps and links to the docs');
+  else fail('export guide missing, not two steps, not linked to docs.html#reality, or says more than the docs: ' + loose.join(' | '));
+  const printAt = indexHtml.indexOf('@media print');
+  const printBlock = printAt === -1 ? '' : indexHtml.slice(printAt, printAt + 4000);
+  if (/\.gap-export/.test(printBlock) && /\.gap-route-note/.test(printBlock)) ok('the export guide and the routing note stay out of the printed report');
+  else fail('the print rules do not hide .gap-export and .gap-route-note');
 }
 
 /* ---------- summary ---------- */

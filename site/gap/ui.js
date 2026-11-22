@@ -11,6 +11,7 @@ import {
 } from './report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
 import { timelineMarks, statusCounts } from './timeline.js';
+import { classifyCsv, routeFiles } from './classify.js';
 import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
@@ -198,23 +199,58 @@ function loadSamples() {
   compare();
 }
 
+const FILE_LABEL = { trades: 'a List of trades', alerts: 'an Alerts log' };
+
+/* One sentence per file that did not simply land where it was dropped. */
+function routeNote(route, zone, name, other) {
+  if (route.why === 'classified') {
+    return route.slot === zone ? '' : name + ' looked like ' + FILE_LABEL[route.slot] + ', so it went to the ' + route.slot + ' slot.';
+  }
+  if (route.why === 'pair') {
+    return name + ' was not recognised. It went to the ' + route.slot + ' slot because the other file took the ' + other + ' slot.';
+  }
+  if (route.why === 'same') return name + ' also looks like ' + FILE_LABEL[other] + ', so it was not loaded.';
+  if (route.why === 'unknown') return name + ' was not recognised as either file. Drop it on its own slot.';
+  return '';
+}
+
+/* Up to two files, from a drop anywhere on the panel or from either file picker. Each is
+   read here in the page, classified by its header row and loaded into its slot. zone is
+   the slot the drop landed on (or the picker used), null for a drop elsewhere. */
+async function takeFiles(files, zone) {
+  const picked = files.slice(0, 2);
+  if (!picked.length) return;
+  const texts = await Promise.all(picked.map((f) => f.text()));
+  const kinds = texts.map((text) => {
+    const nl = text.indexOf('\n');
+    try { return classifyCsv(parseCsv(nl === -1 ? text : text.slice(0, nl)).headers); } catch (e) { return null; }
+  });
+  const routes = routeFiles(kinds, zone);
+  const notes = [];
+  routes.forEach((r, i) => {
+    if (r.slot) loadText(r.slot, texts[i]);
+    const otherRoute = routes[1 - i];
+    const note = routeNote(r, zone, picked[i].name || 'This file', otherRoute ? otherRoute.slot : null);
+    if (note) notes.push(note);
+  });
+  if (files.length > 2) notes.push('Only the first two files were read.');
+  const box = $('gapRouteNote');
+  box.textContent = notes.join(' ');
+  box.hidden = !notes.length;
+}
+
 function wireDrop(key) {
   const f = FILES[key];
   const zone = $(f.ids.drop);
   const input = $(f.ids.file);
-  const take = (file) => { if (file) file.text().then((text) => loadText(key, text)); };
   zone.addEventListener('click', (e) => { if (e.target !== input) input.click(); });
   zone.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
   });
-  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('is-over'); });
+  /* The drop itself is handled once, on the panel; a zone only shows which slot is under the pointer. */
+  zone.addEventListener('dragover', () => zone.classList.add('is-over'));
   zone.addEventListener('dragleave', () => zone.classList.remove('is-over'));
-  zone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    zone.classList.remove('is-over');
-    take(e.dataTransfer && e.dataTransfer.files[0]);
-  });
-  input.addEventListener('change', () => { take(input.files[0]); input.value = ''; });
+  input.addEventListener('change', () => { takeFiles([...input.files], key); input.value = ''; });
   $(f.ids.map).addEventListener('change', (e) => {
     const field = e.target.getAttribute('data-field');
     if (!field) return;
@@ -546,6 +582,28 @@ function init() {
 
   wireDrop('alerts');
   wireDrop('trades');
+
+  /* Files can be dropped anywhere on the panel; where they land only matters for a file
+     whose headers are not recognised. */
+  const panel = $('panel-reality');
+  const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  const dragDone = () => {
+    panel.classList.remove('is-dragging');
+    for (const k of Object.keys(FILES)) $(FILES[k].ids.drop).classList.remove('is-over');
+  };
+  $('panel-reality').addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    panel.classList.add('is-dragging');
+  });
+  $('panel-reality').addEventListener('dragleave', (e) => { if (!panel.contains(e.relatedTarget)) dragDone(); });
+  $('panel-reality').addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const zone = e.target.closest ? e.target.closest('.gap-drop') : null;
+    dragDone();
+    takeFiles([...e.dataTransfer.files], zone ? Object.keys(FILES).find((k) => FILES[k].ids.drop === zone.id) : null);
+  });
 
   $('gapAlertPicker').addEventListener('change', (e) => {
     const idx = e.target.getAttribute('data-idx');

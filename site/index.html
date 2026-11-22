@@ -767,6 +767,14 @@
   .gap-drop{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px dashed var(--glass-border);border-radius:var(--r-md);background:var(--glass);cursor:pointer;transition:border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);}
   .gap-drop:hover, .gap-drop.is-over{border-color:var(--glass-border-bright);background:var(--gold-dim);}
   .gap-drop:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+  /* A file dragged anywhere over the panel lights both slots: either one will route it. */
+  #panel-reality.is-dragging .gap-drop{border-color:var(--glass-border-bright);}
+  .gap-route-note{margin:0 0 12px;font-size:12.5px;color:var(--text-dim);line-height:1.5;overflow-wrap:anywhere;}
+  .gap-export{margin:0 0 12px;font-size:13px;color:var(--text-dim);}
+  .gap-export summary{cursor:pointer;color:var(--text);width:fit-content;}
+  .gap-export ol{margin:8px 0 6px;padding-inline-start:20px;line-height:1.7;}
+  .gap-export p{margin:0;}
+  .gap-export a{color:var(--gold);}
   .gap-drop b{font-size:13.5px;color:var(--text);}
   .gap-hint{font-size:11.5px;color:var(--text-faint);font-family:var(--font-mono);}
   .gap-status{font-size:12px;color:var(--text-dim);margin-top:6px;}
@@ -851,7 +859,7 @@
     html:has(#panel-reality:not([hidden])) body::before, html:has(#panel-reality:not([hidden])) body::after{display:none !important;}
     html:has(#panel-reality:not([hidden])) :is(.topbar, .topnav, #splash, #pcUpgrade, #tweaksRoot, .sym-dd, .wrap > *:not(#panel-reality)){display:none !important;}
     html:has(#panel-reality:not([hidden])) #panel-reality .glass{background:none !important;border:none !important;box-shadow:none !important;backdrop-filter:none !important;}
-    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist){display:none !important;}
+    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-export, .gap-route-note, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist){display:none !important;}
     html:has(#panel-reality:not([hidden])) .gap-print-head{display:block;margin:0 0 12px;font-size:12px;color:#333;line-height:1.6;}
     html:has(#panel-reality:not([hidden])) .gap-print-head b{display:block;font-size:16px;color:#111;}
     html:has(#panel-reality:not([hidden])) #gapOut .st-table-wrap{overflow:visible !important;max-height:none !important;background:#fff !important;border-color:#ccc !important;}
@@ -1203,25 +1211,34 @@
       <div class="panel-head"><span class="panel-title">Reality Gap: did live match the backtest?</span></div>
       <div class="panel-body">
         <div class="gap-intro-row">
-          <p class="gap-intro">Export two files from TradingView and drop them here. Nothing is uploaded.</p>
+          <p class="gap-intro">Export two files from TradingView and drop them anywhere on this panel, together or one at a time. Nothing is uploaded.</p>
           <button class="btn ghost small" id="gapSampleBtn" type="button">Try with sample files</button>
         </div>
+        <details class="gap-export" id="gapExport">
+          <summary>How to export these files</summary>
+          <ol>
+            <li><b>Alerts log.</b> In TradingView open the Alerts panel, switch to <b>Log</b>, and choose <b>Export</b>.</li>
+            <li><b>List of trades.</b> In the Strategy Tester open <b>List of trades</b> and choose <b>Export</b>.</li>
+          </ol>
+          <p>Both exports need a paid TradingView plan. <a href="docs.html#reality">Read the full guide in the docs.</a></p>
+        </details>
         <div class="gap-grid">
           <div class="gap-drop" id="gapAlertsDrop" role="button" tabindex="0" aria-describedby="gapAlertsStatus">
-            <input type="file" id="gapAlertsFile" accept=".csv,text/csv" hidden>
+            <input type="file" id="gapAlertsFile" accept=".csv,text/csv" multiple hidden>
             <b>Alerts log CSV</b>
             <span class="gap-hint">Alerts panel → Log → Export</span>
             <span class="gap-status" id="gapAlertsStatus">Drop a file here or click to browse</span>
             <span class="gap-err" id="gapAlertsErr" role="alert"></span>
           </div>
           <div class="gap-drop" id="gapTradesDrop" role="button" tabindex="0" aria-describedby="gapTradesStatus">
-            <input type="file" id="gapTradesFile" accept=".csv,text/csv" hidden>
+            <input type="file" id="gapTradesFile" accept=".csv,text/csv" multiple hidden>
             <b>List of trades CSV</b>
             <span class="gap-hint">Strategy Tester → List of trades → Export</span>
             <span class="gap-status" id="gapTradesStatus">Drop a file here or click to browse</span>
             <span class="gap-err" id="gapTradesErr" role="alert"></span>
           </div>
         </div>
+        <p class="gap-route-note" id="gapRouteNote" role="status" hidden></p>
         <div class="gap-map" id="gapAlertsMap" hidden></div>
         <div class="gap-map" id="gapTradesMap" hidden></div>
         <fieldset class="gap-picker" id="gapAlertPicker" hidden></fieldset>
