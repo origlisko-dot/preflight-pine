@@ -364,6 +364,98 @@ console.log('[9] Marketing pages');
   else fail(`home tour has ${tourTabs} tabs and ${tourPanels} panels`);
 }
 
+/* ---------- 13. Stage 5: app UX ---------- */
+console.log('[10] Stage 5: app UX');
+{
+  const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+  let configJs = '';
+  try { configJs = readFileSync(join(SITE, 'config.js'), 'utf8'); } catch { configJs = ''; }
+
+  /* UX-4: the top-bar button must not imply that Pro can be bought today */
+  if (!/Upgrade to Pro|שדרוג ל-Pro/.test(indexHtml)) ok('the app never says "Upgrade to Pro"');
+  else fail('index.html still says "Upgrade to Pro"');
+  const proTag = (indexHtml.match(/<a [^>]*id="proBtn"[^>]*>/) || [''])[0];
+  if (/aria-label="Pricing"/.test(proTag)) ok('the top-bar Pricing button has an accessible name');
+  else fail('#proBtn has no aria-label="Pricing"');
+  if (/window\.PC_CONFIG\s*=\s*Object\.freeze\(\{\s*waitlistUrl:/.test(configJs) && /<script src="config\.js"><\/script>/.test(indexHtml)) ok('one shared waitlist setting in site/config.js, loaded by the app');
+  else fail('site/config.js with PC_CONFIG.waitlistUrl is missing or not loaded by index.html');
+  if (/const GAP_WAITLIST_URL = \(globalThis\.PC_CONFIG && globalThis\.PC_CONFIG\.waitlistUrl\) \|\| '';/.test(gapUi)) ok('the Reality tab reads the shared waitlist setting');
+  else fail('GAP_WAITLIST_URL does not read PC_CONFIG.waitlistUrl');
+  const proScript = (indexHtml.match(/const b = document\.getElementById\('proBtn'\);[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/waitlistUrl/.test(proScript) && /Join waitlist/.test(proScript) && /class="pro-label"/.test(proScript) && /setAttribute\('aria-label'/.test(proScript)) ok('the button switches to "Join waitlist" when a form is set, and keeps a hideable label and a name in the Pro-demo state');
+  else fail('the proBtn script lacks the waitlist branch, a .pro-label in the Pro-demo state, or an aria-label');
+
+  /* UX-1 / UX-2: the bar fits at 375 px and does not scroll at 701-999 px */
+  const tablet = (indexHtml.match(/@media \(max-width:999px\)\{[^\n]*/) || [''])[0];
+  const iTablet = indexHtml.indexOf('@media (max-width:999px){');
+  const iPhone = indexHtml.indexOf('@media (max-width:700px){ .dock-label{display:none;}');
+  const tabletNeeds = ['.brand-word{display:none', '.brand-badge{display:none', '.pro-cta .pro-label{display:none', '#profileChipText{', 'clip-path:inset(50%)', '.dock-btn{padding:8px 10px'];
+  const tabletMissing = tabletNeeds.filter((s) => !tablet.includes(s));
+  if (iTablet !== -1 && iTablet < iPhone && !tabletMissing.length) ok('701-999 px: tab labels stay, the wordmark, Pricing label and chip text step aside');
+  else fail('the 999px bar rule is missing, below the phone rule, or lacks: ' + tabletMissing.join(', '));
+  const phone = (indexHtml.match(/@media \(max-width:700px\)\{ \.dock-label\{display:none;\}[^\n]*/) || [''])[0];
+  if (/\.bar-divider\{display:none;?\}/.test(phone) && /\.topbar-inner\{gap:8px;padding:10px 12px;?\}/.test(phone) && /\.dock-btn\{padding:8px 9px;?\}/.test(phone)) ok('375 px: the bar drops its dividers and tightens so all five buttons fit');
+  else fail('the phone bar rule does not drop the dividers or tighten gaps and button padding');
+
+  /* UX-5a: visible keyboard focus */
+  const focusRule = (indexHtml.match(/\n {2}button:focus-visible,[^{]*\{/) || [''])[0];
+  const focusMissing = ['select:focus-visible', 'summary:focus-visible', 'a:focus-visible', '[tabindex]'].filter((s) => !focusRule.includes(s));
+  if (focusRule && !focusMissing.length) ok('buttons, fields, selects, summaries, links and tabindex elements share one focus ring');
+  else fail('the shared focus ring misses: ' + (focusRule ? focusMissing.join(', ') : 'the rule itself'));
+  if (!/\.symbol-input:focus\{[^}]*outline:none/.test(indexHtml)) ok('no field removes its focus outline without a replacement');
+  else fail('.symbol-input:focus still sets outline:none');
+  if (/\.flyout-menu\{[^}]*visibility:hidden/.test(indexHtml) && /\.flyout-menu\.open\{[^}]*visibility:visible/.test(indexHtml)) ok('a closed flyout menu cannot take keyboard focus');
+  else fail('a closed .flyout-menu is only transparent, so its links stay in the Tab order');
+
+  /* UX-5b: WCAG AA contrast of report text on its surfaces, computed from the :root tokens */
+  const root = (indexHtml.match(/:root\{([\s\S]*?)\n {2}\}/) || ['', ''])[1];
+  const tok = (name) => (root.match(new RegExp('--' + name + ':\\s*([^;]+);')) || [])[1];
+  /* Strict: a token in any other format must fail the check, not slip through as NaN. */
+  const hex = (h) => { if (!/^#[0-9a-f]{6}$/i.test(String(h || '').trim())) throw new Error('not #RRGGBB: ' + h); return [1, 3, 5].map((i) => parseInt(h.trim().slice(i, i + 2), 16)); };
+  const over = (top, a, base) => top.map((c, i) => c * a + base[i] * (1 - a));
+  const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const white = [255, 255, 255];
+  const lows = [];
+  try {
+    const panel = over(white, 0.045, hex(tok('bg-1')));            /* .glass top stop over --bg-1 */
+    const card = over(white, 0.065, panel);                         /* .stat-card: --glass-strong on the panel */
+    const dropHover = over(hex(tok('gold')), 0.14, panel);           /* .gap-drop:hover: --gold-dim on the panel */
+    for (const t of ['text', 'text-dim', 'text-faint', 'pass', 'warn', 'error']) {
+      for (const [sName, s] of [['panel', panel], ['card', card], ['drop-hover', dropHover]]) {
+        const r = ratio(hex(tok(t)), s);
+        if (!Number.isFinite(r) || r < 4.5) lows.push(`--${t} on ${sName} ${Number.isFinite(r) ? r.toFixed(2) : 'unreadable'}`);
+      }
+    }
+  } catch (e) { lows.push(e.message); }
+  if (!lows.length) ok('report text tokens meet WCAG AA (4.5:1) on panel, card and hovered drop zone');
+  else fail('below WCAG AA: ' + lows.join('; '));
+
+  /* UX-6: the chart library is a separate file, loaded on first use */
+  let vendor = '';
+  try { vendor = readFileSync(join(SITE, 'vendor', 'lightweight-charts-5.2.0.js'), 'utf8'); } catch { vendor = ''; }
+  if (!/@license/.test(indexHtml) && !/window\.LightweightCharts=/.test(indexHtml) && /@license[\s\S]*Apache License 2\.0/.test(vendor) && /window\.LightweightCharts=/.test(vendor)) ok('the chart library lives in site/vendor/ with its licence, not inline');
+  else fail('the chart library is still inline, or site/vendor/lightweight-charts-5.2.0.js is missing or lost its licence');
+  if (!/<script[^>]+src="vendor\/lightweight-charts/.test(indexHtml) && /function ensureCharts\(\)[\s\S]{0,600}'vendor\/lightweight-charts-5\.2\.0\.js'/.test(indexHtml)) ok('the library is requested by ensureCharts(), never by a static script tag');
+  else fail('no ensureCharts() loader, or a static <script src> still loads the library on every visit');
+  const guards = indexHtml.match(/if \(typeof LightweightCharts === 'undefined'\)\{/g) || [];
+  const waits = indexHtml.match(/if \(typeof LightweightCharts === 'undefined'\)\{\s*if \(chartsLater\(/g) || [];
+  if (guards.length === 4 && waits.length === 4) ok('all four chart consumers wait for the library before showing an error');
+  else fail(`chart consumers that do not wait for the library: ${guards.length - waits.length} of ${guards.length}`);
+
+  /* Review fixes (stage 5) */
+  const later = (indexHtml.match(/function chartsLater\([\s\S]*?\n\}/) || [''])[0];
+  const panelArgs = indexHtml.match(/chartsLater\(\(\) => [a-zA-Z]+\([^)]*\), 'panel-(chart|tester|patterns)'\)/g) || [];
+  if (/MutationObserver/.test(later) && /\.hidden/.test(later) && panelArgs.length === 4) ok('a chart that loads while its panel is hidden waits for the panel to show before drawing');
+  else fail('chartsLater can draw into a hidden panel (no visibility wait, or a consumer does not name its panel)');
+  const flyout = (indexHtml.match(/\(function wireFlyout\([\s\S]*?\n\}\)\(/) || [''])[0];
+  if (/Escape[\s\S]{0,500}menu\.contains\(document\.activeElement\)[\s\S]{0,120}trigger\.focus\(\)/.test(flyout)) ok('Escape in a flyout menu returns focus to its button');
+  else fail('Escape in a flyout menu leaves focus on an item that is about to become hidden');
+  const narrow = (indexHtml.match(/@media \(max-width:374px\)\{[^\n]*/) || [''])[0];
+  if (/\.topbar-inner\{gap:6px;padding:10px 10px;?\}/.test(narrow) && /\.dock-btn\{padding:8px 8px;?\}/.test(narrow)) ok('360 px phones: one more tightening step keeps the bar from scrolling');
+  else fail('no 374px step for 360 px phones');
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {

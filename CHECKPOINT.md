@@ -227,6 +227,18 @@ Roadmap: `docs/superpowers/specs/2026-11-15-next-stages-roadmap.md`. Spec: `docs
 - **בדיקות:** `tests/gap.test.mjs` 55 (היו 45); `tests/regression.mjs` מקטע [8] "Reality report v2".
 - **ידוע ולא טופל (minors מהסקירה):** Ctrl+P מדפיס בלי שורת "Generated"; `Math.min/max` עם spread בציר הזמן (בעיה רק מעל ~65 אלף סימונים); רשומה שנערכה ידנית יכולה להיעצר באמצע פתיחה; הודעת "Storage full" גם כשהאחסון חסום; דוחות גדולים חולקים את מכסת ה-localStorage עם סקריפטים; בכרטיסי הדוחות אין aria-label לכל דוח ואין אישור למחיקה. ההדפסה נבדקה בהחלפת ה-media ל-screen, לא בתצוגת הדפסה אמיתית. RG-6 (קובצי ייצוא אמיתיים) ממתין לקבצים מהבעלים.
 
+## 11e. סבב 2026-11-17/19 — שלב 5: UX של האפליקציה
+
+Spec ותוכנית: `docs/superpowers/specs/2026-11-17-stage5-app-ux-design.md`. ענף `feature/stage5-app-ux`. UX-3 (תמונת שיתוף) ודפי השיווק עברו לסשן נפרד (`site-design`, ענף `design-site-upgrade`), שצריך להתמזג אחרי הענף הזה כי הדפים שלו טוענים את `config.js`.
+
+- **UX-4:** הכפתור בסרגל אומר "Pricing" (לא "Upgrade to Pro"), עם `aria-label` בכל מצב; כתובת רשימת ההמתנה במקום אחד: `site/config.js` (`window.PC_CONFIG.waitlistUrl`), ש-`GAP_WAITLIST_URL` ב-`gap/ui.js` קורא ממנו. כשהיא מוגדרת הכפתור הופך ל-"Join waitlist" עם קישור ישיר. מצב דמו Pro: התווית ב-`.pro-label` כדי שכללי הרוחב יסתירו אותה.
+- **UX-1/UX-2:** שורת `@media (max-width:999px)` (תוויות הטאבים נשארות; שם המותג, תווית Pricing וטקסט הצ'יפ מוסתרים), כלל הטלפון מצמצם מרווחים ומסתיר מפרידים, ושלב `@media (max-width:374px)` לטלפונים של 360px. נמדד ב-Chrome headless: הסרגל לא נגלל ב-344, 360, 375, 701, 768, 900, 999, 1000px (כולל מצב דמו Pro).
+- **UX-5:** טבעת פוקוס אחת גם ל-select, summary, קישורים ו-tabindex; `.flyout-menu` סגור הוא `visibility:hidden` (לא נגיש ב-Tab), ו-Escape מחזיר פוקוס לכפתור; `--text-faint #939F97`, `--error #EA7770` (WCAG AA 4.5:1 על פאנל, כרטיס ואזור גרירה; בדיקה מחשבת את היחסים); צבעי הדפסה כהים יותר. 140 לחיצות Tab אמיתיות ב-Reality/Check/Library — לכל עצירה טבעת גלויה.
+- **UX-6:** ספריית הגרפים עברה ל-`site/vendor/lightweight-charts-5.2.0.js` (עם הרישיון); `ensureCharts()` טוען פעם אחת, `chartsLater(retry, panelId)` מחכה שהפאנל יוצג אם הוא מוסתר, ופתיחת תפריט Labs טוענת מראש. `index.html` ירד מ-645KB ל-451KB. Reality לא מבקש את הקובץ; Chart/Tester/Patterns מציירים אחרי בקשה אחת; קובץ חסום מציג את הודעת השגיאה.
+- **בדיקות:** `tests/regression.mjs` מקטע [9] "Stage 5: app UX"; `tests/gap.test.mjs` 55.
+- **כלי בדיקה:** `cdp.mjs` בתיקיית ה-scratchpad — מריץ Chrome headless דרך DevTools Protocol (WebSocket מובנה של Node 24) למדידות רוחב, לחיצות Tab ובקשות רשת, כשחלונית הדפדפן לא זמינה.
+- **ידוע ולא טופל:** ב-320px הסרגל עדיין נגלל (Labs נעוץ כגיבוי); עוגני ה-regression של הגרפים סופרים בדיוק 4 צרכנים; ההחלטה על "$12/mo" בדפי השיווק פתוחה.
+
 ## 12. הצעדים הבאים האפשריים
 
 - דחיפה ל-GitHub/Railway (דורש אישור מפורש).
