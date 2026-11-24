@@ -534,6 +534,13 @@ console.log('[10] Stage 6: Reality next');
   else fail('no CSS for wrong-side');
   if (/counted as matched by time/.test(gapUi) && /on the wrong side/.test(gapUi)) ok('the card and the verdict sentence say a wrong-side signal still counts as matched (ruling R-4)');
   else fail('the wrong-side card or verdict sentence is missing');
+
+  /* Found during the stage 6 browser check: each gutter number is a block span inside a
+     white-space:pre gutter, so a "\n" after it added a blank row and the numbers and issue
+     dots drifted one row further from their code line on every line. */
+  const gutter = (indexHtml.match(/function renderGutter\(\)\{[\s\S]*?\n\}/) || [''])[0];
+  if (gutter && !/'<\/span>\\n'/.test(gutter) && /\.code-gutter \.gl\{display:block;/.test(indexHtml)) ok('each gutter number sits on its own code line (no newline after a block span)');
+  else fail('renderGutter puts a newline after each block span, so line numbers drift from the code');
 }
 
 /* ---------- summary ---------- */

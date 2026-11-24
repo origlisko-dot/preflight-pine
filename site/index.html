@@ -2352,7 +2352,8 @@ function renderGutter(){
   let html = '';
   for (let i = 1; i <= n; i++){
     const sev = lastIssueLineMap && lastIssueLineMap[i];
-    html += '<span class="gl' + (sev ? ' has-issue sev-' + sev : '') + '">' + i + '</span>\n';
+    /* Block spans stack one per line on their own; a "\n" here would add a blank row in this white-space:pre gutter. */
+    html += '<span class="gl' + (sev ? ' has-issue sev-' + sev : '') + '">' + i + '</span>';
   }
   codeGutter.innerHTML = html;
 }
