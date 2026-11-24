@@ -16,12 +16,14 @@ export function parsePayload(message) {
 /**
  * The order direction a slot's rows imply: entry long and exit short buy, exit long and
  * entry short sell. A slot with a row of unknown side (a Type with no long/short word)
- * returns an empty set: half a picture would flag a correct alert as wrong.
+ * returns an empty set: half a picture would flag a correct alert as wrong. In entries-only
+ * mode the alert fires for entries only, so exit rows say nothing about it.
  */
-export function expectedActions(slot) {
+export function expectedActions(slot, entriesOnly = false) {
   const out = new Set();
   const sides = slot.sides || [];
   for (let i = 0; i < slot.kinds.length; i++) {
+    if (entriesOnly && slot.kinds[i] !== 'entry') continue;
     const side = sides[i] ?? null;
     if (side === null) return new Set();
     const buys = (slot.kinds[i] === 'entry') === (side === 'long');
@@ -108,6 +110,7 @@ export function auditPayloads(alerts) {
     total: alerts.length, json, notJson, empty,
     keys: [...keys.values()].sort(byCount).map((e) => ({ ...e, values: [...e.values].sort() })),
     tickers: tickerList,
-    tickerOutliers: tickerList.slice(1),
+    /* Only when one ticker clearly leads: a tie gives no "expected" ticker to differ from. */
+    tickerOutliers: tickerList.length > 1 && tickerList[0].count > tickerList[1].count ? tickerList.slice(1) : [],
   };
 }

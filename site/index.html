@@ -1723,9 +1723,14 @@ function scriptModel(code){
   args.push(call.args.slice(start));
   const named = {};
   let positional = 0;
+  /* Masking keeps lengths, so the same slice of the original text says whether an argument is
+     empty: a masked string literal is all spaces but is still an argument. */
+  let at = 0;
   args.forEach(a => {
+    const original = call.argsOriginal.slice(at, at + a.length);
+    at += a.length + 1;
     const m = /^\s*([A-Za-z_]\w*)\s*=(?!=)\s*([\s\S]*?)\s*$/.exec(a);
-    if (m) named[m[1]] = m[2]; else if (a.trim() !== '') positional++;
+    if (m) named[m[1]] = m[2]; else if (original.trim() !== '') positional++;
   });
   /* strategy(title, shorttitle, overlay, format, precision, scale, pyramiding, calc_on_order_fills,
      calc_on_every_tick, ...): past six positional arguments these three may be set by position. */
@@ -1738,7 +1743,9 @@ function scriptModel(code){
     everyTick: read('calc_on_every_tick', false, bool),
     onFills: read('calc_on_order_fills', false, bool),
     pooc: 'process_orders_on_close' in named ? bool(named.process_orders_on_close) : false,
-    pyramiding: read('pyramiding', 0, int)
+    pyramiding: read('pyramiding', 0, int),
+    /* Heikin-Ashi is the only synthetic source (R5's other sources change live bars; HA does not). */
+    haOnly: /\bticker\.heikinashi\s*\(/.test(maskedFull) && !/\bticker\.(renko|linebreak|kagi|pointfigure)\s*\(/.test(maskedFull)
   };
 }
 

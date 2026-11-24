@@ -828,14 +828,74 @@ test('buildReport: wrong-side beats duplicate on a row; the duplicate count is u
   assert.deepEqual(r.rows.find((x) => x.status === 'wrong-side').tradeNos, [5]);
 });
 
-test('buildReport: a trades file with no long/short word judges no direction', () => {
+test('buildReport: a trades file with no long/short word judges no direction, so wrongSide is not a measured 0', () => {
   const csv = fx('trades-sample.csv').replace(/Entry long/g, 'Entry').replace(/Exit long/g, 'Exit');
   const { slots, trades } = parseTrades(parseCsv(csv));
   const all = parseAlerts(parseCsv(fx('alerts-flipped.csv'))).alerts;
   const alerts = all.filter((a) => a.name === 'Trend Rider');
   const s = { slots, trades, alerts, windowStart: alerts[0].t, windowEnd: all.at(-1).t };
   const r = buildReport(slots, trades, alerts, matchSlots(slots, alerts, opts(s)), 10800, DIR);
-  assert.equal(r.wrongSide, 0);
+  assert.equal(r.directionJudged, 0);
+  assert.equal(r.wrongSide, null);
+});
+
+test('buildReport: a mapping whose values no alert sends judges nothing (review C2/C8/C13)', () => {
+  const r = reportWith('alerts-flipped.csv', { key: 'action', buy: 'long', sell: 'short' });
+  assert.equal(r.directionJudged, 0);
+  assert.equal(r.wrongSide, null);
+  const ok = reportWith('alerts-flipped.csv', DIR);
+  assert.equal(ok.directionJudged, 10);
+  assert.equal(ok.wrongSide, 1);
+  assert.equal(reportWith('alerts-sample.csv', null).directionJudged, null);
+});
+
+test('buildReport: in entries-only mode a shared exit+entry bar is judged by its entry alone (review C3)', () => {
+  const slots = [
+    { t: 0, rows: 1, kinds: ['entry'], sides: ['long'], tradeNos: [1] },
+    { t: 3600, rows: 2, kinds: ['exit', 'entry'], sides: ['long', 'long'], tradeNos: [1, 2] },
+  ];
+  const trades = [{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 5 }, { no: 2, entrySlot: 1, exitSlot: null, pnl: null }];
+  const alerts = [{ t: 2, name: 'A', ticker: '', message: '{"action":"buy"}' }, { t: 3602, name: 'A', ticker: '', message: '{"action":"sell"}' }];
+  const o = { offsetSec: 0, tolSec: 3600, windowStart: 2, windowEnd: 3602 };
+  assert.equal(buildReport(slots, trades, alerts, matchSlots(slots, alerts, { ...o, entriesOnly: true }), 0, DIR).wrongSide, 1);
+  assert.equal(buildReport(slots, trades, alerts, matchSlots(slots, alerts, { ...o, entriesOnly: false }), 0, DIR).wrongSide, 0);
+});
+
+test('buildReport: counts messages that are not JSON when others are, so A3/A6 can be named (review C0)', () => {
+  const slots = [{ t: 0, rows: 1, kinds: ['entry'], sides: ['long'], tradeNos: [1] }];
+  const msg = (t, m) => ({ t, name: 'A', ticker: '', message: m });
+  const o = { offsetSec: 0, tolSec: 3600, windowStart: 0, windowEnd: 60, entriesOnly: false };
+  const mixed = [msg(1, '{"action":"buy"}'), msg(2, '{action:buy}'), msg(3, '')];
+  const r = buildReport(slots, [], mixed, matchSlots(slots, mixed, o), 0);
+  assert.equal(r.invalidJson, 1);
+  const groups = selectCauses(r, [{ ruleId: 'A3', title: 'x', line: 3 }]).groups;
+  assert.deepEqual(groups.map((g) => [g.symptom, g.count]), [['invalid', 1]]);
+  const plain = [msg(1, 'price cross'), msg(2, 'buy now')];
+  assert.equal(buildReport(slots, [], plain, matchSlots(slots, plain, o), 0).invalidJson, 0, 'plain-text alerts are a choice, not broken JSON');
+});
+
+test('selectCauses: R5 is no cause when Heikin-Ashi is the only synthetic source (review C14)', () => {
+  const r = sampleReport();
+  const f = [{ ruleId: 'R5', title: 'Synthetic', line: null }];
+  assert.ok(selectCauses(r, f, { ...BAR_CLOSE, haOnly: false }).groups.some((g) => g.items.some((i) => i.finding.ruleId === 'R5')));
+  const ha = selectCauses(r, f, { ...BAR_CLOSE, haOnly: true });
+  assert.ok(!ha.groups.some((g) => g.items.some((i) => i.finding.ruleId === 'R5')));
+  assert.ok(!ha.notCause.some((x) => x.ruleId === 'R5'), 'not under the bar-close note either');
+});
+
+test('tradeStats: a file with breakeven trades and no loss has an average loss of +0, never -0', () => {
+  const { all } = tradeStats([{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 100 }, { no: 2, entrySlot: 2, exitSlot: 3, pnl: 0 }], ['matched', 'matched', 'matched', 'matched']);
+  assert.ok(Object.is(all.avgLoss, 0));
+  assert.equal(all.wins, 1);
+  assert.equal(all.count, 2);
+});
+
+test('auditPayloads: a tie for most common ticker names no outlier (review C6)', () => {
+  const msg = (ticker) => ({ t: 0, name: 'A', ticker, message: '' });
+  const a = auditPayloads([msg('BTC'), msg('ETH'), msg('BTC'), msg('ETH')]);
+  assert.deepEqual(a.tickerOutliers, []);
+  assert.equal(a.tickers.length, 2);
+  assert.deepEqual(auditPayloads([msg('BTC'), msg('ETH'), msg('BTC')]).tickerOutliers, [{ ticker: 'ETH', count: 1 }]);
 });
 
 test('summaryText: names the wrong-side count once direction is checked', () => {

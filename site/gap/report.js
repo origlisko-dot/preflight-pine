@@ -1,5 +1,5 @@
 /* Reality Gap — metrics, verdict, cause selection, summary text. Pure. */
-import { expectedActions, alertAction } from './payload.js';
+import { expectedActions, alertAction, parsePayload } from './payload.js';
 
 /* Product decision, not derived from data — tune as real reports come in. */
 export const THRESHOLDS = { minSlots: 10, minor: 0.95, significant: 0.80 };
@@ -135,6 +135,9 @@ export function buildReport(slots, trades, alerts, match, offsetSec, direction =
   let matched = 0;
   let ghost = 0;
   let wrongSide = 0;
+  /* Matched slots where the mapping could actually be applied: the slot's sides are known
+     and at least one of its alerts sent a recognised value. Zero means nothing was checked. */
+  let judged = 0;
   let outsideWindow = 0;
   const delays = [];
   const rows = [];
@@ -154,11 +157,10 @@ export function buildReport(slots, trades, alerts, match, offsetSec, direction =
     const kinds = slots[i].kinds;
     let rowStatus = st;
     if (st === 'matched') {
-      const want = direction ? expectedActions(slots[i]) : null;
-      const wrong = !!want && want.size > 0 && slotAlerts[i].some((a) => {
-        const act = alertAction(alerts[a].message, direction);
-        return act !== null && !want.has(act);
-      });
+      const want = direction ? expectedActions(slots[i], !!match.entriesOnly) : null;
+      const acts = want && want.size ? slotAlerts[i].map((a) => alertAction(alerts[a].message, direction)).filter((x) => x !== null) : [];
+      if (acts.length) judged++;
+      const wrong = acts.some((act) => !want.has(act));
       if (wrong) { rowStatus = 'wrong-side'; wrongSide++; }
       else if (n > (match.expected ? match.expected[i] : slots[i].rows)) rowStatus = 'duplicate';
     }
@@ -205,11 +207,26 @@ export function buildReport(slots, trades, alerts, match, offsetSec, direction =
     ignored: match.ignored,
     alertsOutside: match.alertsOutside ?? 0,
     matchRate, ghostPnl, ghostPnlShare, ghostExits,
-    wrongSide: direction ? wrongSide : null,
+    /* null, not 0, when no mapping was given or it judged nothing: a 0 must mean "checked, all fine". */
+    wrongSide: direction && judged ? wrongSide : null,
+    directionJudged: direction ? judged : null,
+    /* Messages that are not JSON while others are: the symptom A3/A6 can explain. All-plain-text
+       alerts are the user's choice, not broken JSON. */
+    invalidJson: invalidJsonCount(alerts),
     medianDelaySec: median(delays),
     verdict: verdictOf(matched, ghost, phantom, matchRate),
     rows,
   };
+}
+
+function invalidJsonCount(alerts) {
+  let json = 0;
+  let not = 0;
+  for (const a of alerts) {
+    if (!String(a.message ?? '').trim()) continue;
+    if (parsePayload(a.message)) json++; else not++;
+  }
+  return json ? not : 0;
 }
 
 /* Win = P&L above 0. Every other trade counts against the win rate and its loss (0 for a
@@ -234,7 +251,8 @@ function pnlStats(pnls) {
     wins: winList.length,
     winRate: count ? (winList.length / count) * 100 : 0,
     avgWin: winList.length ? sum(winList) / winList.length : 0,
-    avgLoss: lossList.length ? -sum(lossList) / lossList.length : 0,
+    /* "0 - x" rather than "-x": a breakeven-only loss list must give +0, which prints and compares as 0. */
+    avgLoss: lossList.length ? 0 - sum(lossList) / lossList.length : 0,
     expectancy: count ? net / count : 0,
     net,
     maxDrawdown,
@@ -285,6 +303,9 @@ export function selectCauses(report, findings, model = null) {
     for (const id of rules) {
       for (const f of findings) {
         if (f.ruleId !== id) continue;
+        /* Heikin-Ashi bars are computed the same way live and in history, so R5 cannot explain
+           a timing gap; its fill-price problem is what the Check tab reports. */
+        if (id === 'R5' && model && model.haOnly === true) continue;
         if (barClose && BAR_CLOSE_EXEMPT.includes(id)) exempt.add(f);
         else items.push({ finding: f, why: CAN_EXPLAIN[symptom][id] });
       }
