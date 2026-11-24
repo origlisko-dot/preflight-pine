@@ -24,10 +24,11 @@ export function parseTrades(csv, overrides = {}) {
     const no = parseNumber(row[map.tradeNo]);
     const type = String(row[map.type] ?? '').toLowerCase();
     const kind = type.includes('entry') ? 'entry' : type.includes('exit') ? 'exit' : null;
+    const side = /\blong\b/.test(type) ? 'long' : /\bshort\b/.test(type) ? 'short' : null;
     const t = parseTime(row[map.time]);
     if (!kind || Number.isNaN(t) || !Number.isInteger(no)) { skipped++; continue; }
     const pnl = map.pnl === undefined ? NaN : parseNumber(row[map.pnl]);
-    events.push({ t, kind, no, pnl, order: events.length });
+    events.push({ t, kind, side, no, pnl, order: events.length });
   }
   events.sort((a, b) => a.t - b.t || a.order - b.order);
 
@@ -36,11 +37,12 @@ export function parseTrades(csv, overrides = {}) {
   for (const e of events) {
     let slot = slots[slots.length - 1];
     if (!slot || slot.t !== e.t) {
-      slot = { t: e.t, rows: 0, kinds: [], tradeNos: [] };
+      slot = { t: e.t, rows: 0, kinds: [], sides: [], tradeNos: [] };
       slots.push(slot);
     }
     slot.rows++;
     slot.kinds.push(e.kind);
+    slot.sides.push(e.side);
     if (!slot.tradeNos.includes(e.no)) slot.tradeNos.push(e.no);
 
     let trade = byNo.get(e.no);

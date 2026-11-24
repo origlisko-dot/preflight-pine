@@ -821,6 +821,14 @@
   .gap-status-matched.gap-pill{border-color:transparent;padding-inline:0;}
   #gapOut tr[data-status="ghost"] td, #gapOut tr[data-status="phantom"] td{background:color-mix(in srgb, var(--error) 8%, transparent);}
   #gapOut tr[data-status="duplicate"] td{background:color-mix(in srgb, var(--warn) 8%, transparent);}
+  .gap-status-wrong-side{color:var(--gold);}
+  #gapOut tr[data-status="wrong-side"] td{background:color-mix(in srgb, var(--gold) 10%, transparent);}
+  .gap-payload .st-note{margin:4px 0;}
+  .gap-warn{color:var(--warn) !important;}
+  .gap-keys code{font-family:var(--font-mono);color:var(--text);}
+  .gap-dir{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:10px 0 4px;}
+  .gap-dir label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-dim);}
+  .gap-dir select, .gap-dir input{min-width:120px;max-width:100%;padding:6px 8px;border-radius:var(--r-sm);border:1px solid var(--glass-border);background:rgba(255,255,255,0.03);color:var(--text);font-family:var(--font-mono);font-size:12px;}
   #gapOut tr.gap-row-flash td{background:var(--gold-dim);outline:1px solid var(--glass-border-bright);transition:background var(--dur-base) var(--ease-standard);}
   .gap-count{font-family:var(--font-mono);opacity:.75;margin-inline-start:2px;}
   .gap-filters .btn[disabled]{opacity:.45;cursor:default;}
@@ -850,6 +858,7 @@
   .gap-mk{cursor:pointer;}
   .gap-mk-matched{fill:var(--pass);opacity:.7;}
   .gap-mk-duplicate{fill:var(--warn);}
+  .gap-mk-wrong-side{fill:var(--gold);}
   .gap-mk-ghost, .gap-mk-phantom{fill:var(--error);}
   .gap-mk:hover{opacity:1;stroke:var(--text);stroke-width:1;}
   .gap-tl-axis{grid-column:2;display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-faint);font-family:var(--font-mono);margin-top:3px;}
@@ -869,7 +878,7 @@
     html:has(#panel-reality:not([hidden])) body::before, html:has(#panel-reality:not([hidden])) body::after{display:none !important;}
     html:has(#panel-reality:not([hidden])) :is(.topbar, .topnav, #splash, #pcUpgrade, #tweaksRoot, .sym-dd, .wrap > *:not(#panel-reality)){display:none !important;}
     html:has(#panel-reality:not([hidden])) #panel-reality .glass{background:none !important;border:none !important;box-shadow:none !important;backdrop-filter:none !important;}
-    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-export, .gap-route-note, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist){display:none !important;}
+    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-export, .gap-route-note, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist, .gap-dir, #gapDirErr){display:none !important;}
     html:has(#panel-reality:not([hidden])) .gap-print-head{display:block;margin:0 0 12px;font-size:12px;color:#333;line-height:1.6;}
     html:has(#panel-reality:not([hidden])) .gap-print-head b{display:block;font-size:16px;color:#111;}
     html:has(#panel-reality:not([hidden])) #gapOut .st-table-wrap{overflow:visible !important;max-height:none !important;background:#fff !important;border-color:#ccc !important;}

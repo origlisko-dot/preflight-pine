@@ -1,4 +1,5 @@
 /* Reality Gap — metrics, verdict, cause selection, summary text. Pure. */
+import { expectedActions, alertAction } from './payload.js';
 
 /* Product decision, not derived from data — tune as real reports come in. */
 export const THRESHOLDS = { minSlots: 10, minor: 0.95, significant: 0.80 };
@@ -125,11 +126,15 @@ function verdictOf(matched, ghost, phantom, matchRate) {
  * ghost   — backtest signal with no live alert.
  * phantom — live alert with no backtest signal.
  * Slots outside the live window or dropped (entries-only) take no part.
+ * wrong-side — with a direction mapping, a matched slot where an alert's action is not one
+ * the slot's rows imply. It stays matched in every count and in the verdict (ruling R-4):
+ * the signal fired on time, the payload said the other thing.
  */
-export function buildReport(slots, trades, alerts, match, offsetSec) {
+export function buildReport(slots, trades, alerts, match, offsetSec, direction = null) {
   const { status, slotAlerts, phantoms } = match;
   let matched = 0;
   let ghost = 0;
+  let wrongSide = 0;
   let outsideWindow = 0;
   const delays = [];
   const rows = [];
@@ -147,11 +152,21 @@ export function buildReport(slots, trades, alerts, match, offsetSec) {
       delays.push(delaySec);
     } else ghost++;
     const kinds = slots[i].kinds;
+    let rowStatus = st;
+    if (st === 'matched') {
+      const want = direction ? expectedActions(slots[i]) : null;
+      const wrong = !!want && want.size > 0 && slotAlerts[i].some((a) => {
+        const act = alertAction(alerts[a].message, direction);
+        return act !== null && !want.has(act);
+      });
+      if (wrong) { rowStatus = 'wrong-side'; wrongSide++; }
+      else if (n > (match.expected ? match.expected[i] : slots[i].rows)) rowStatus = 'duplicate';
+    }
     rows.push({
       t: slotUtc,
       kind: kinds.includes('entry') && kinds.includes('exit') ? 'entry+exit' : kinds[0],
       tradeNos: slots[i].tradeNos,
-      status: st === 'matched' && n > (match.expected ? match.expected[i] : slots[i].rows) ? 'duplicate' : st,
+      status: rowStatus,
       alerts: n,
       delaySec,
     });
@@ -190,6 +205,7 @@ export function buildReport(slots, trades, alerts, match, offsetSec) {
     ignored: match.ignored,
     alertsOutside: match.alertsOutside ?? 0,
     matchRate, ghostPnl, ghostPnlShare, ghostExits,
+    wrongSide: direction ? wrongSide : null,
     medianDelaySec: median(delays),
     verdict: verdictOf(matched, ghost, phantom, matchRate),
     rows,
@@ -290,7 +306,8 @@ export function summaryText(report, meta) {
     'Alerts compared: ' + meta.alertNames.join(', '),
     'Signals: ' + report.matched + ' matched, ' + report.ghost + ' ghost'
       + (report.ghostExits ? ' (' + report.ghostExits + (report.ghostExits === 1 ? ' exit)' : ' exits)') : '')
-      + ', ' + report.phantom + ' phantom, ' + report.duplicates + ' duplicate',
+      + ', ' + report.phantom + ' phantom, ' + report.duplicates + ' duplicate'
+      + (report.wrongSide === null || report.wrongSide === undefined ? '' : ', ' + report.wrongSide + ' wrong side'),
     'Match rate: ' + (report.matchRate === null ? '—' : (report.matchRate * 100).toFixed(1) + '%'),
   ];
   if (report.ghostPnl !== null) {

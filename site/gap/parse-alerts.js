@@ -23,7 +23,7 @@ export function parseAlerts(csv, overrides = {}) {
     alerts.push({ t, name: cell(row, 'name'), ticker: cell(row, 'ticker'), message: cell(row, 'message') });
   }
   alerts.sort((a, b) => a.t - b.t);
-  return { ok: true, alerts, skipped };
+  return { ok: true, alerts, skipped, hasMessage: map.message !== undefined };
 }
 
 /** Distinct alert names with trigger counts, most frequent first. */

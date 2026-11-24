@@ -26,7 +26,7 @@ export function timelineMarks(rows) {
 
 /** Rows per status, which is exactly what each filter chip shows. */
 export function statusCounts(rows) {
-  const counts = { all: rows.length, matched: 0, ghost: 0, phantom: 0, duplicate: 0 };
+  const counts = { all: rows.length, matched: 0, ghost: 0, phantom: 0, duplicate: 0, 'wrong-side': 0 };
   for (const r of rows) if (r.status !== 'all' && r.status in counts) counts[r.status]++;
   return counts;
 }

@@ -12,6 +12,7 @@ import {
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
 import { timelineMarks, statusCounts } from './timeline.js';
 import { classifyCsv, routeFiles } from './classify.js';
+import { auditPayloads, suggestDirection } from './payload.js';
 import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
@@ -29,6 +30,11 @@ const state = {
   /* True once the user picks a time zone by hand; detection then leaves it alone
      until a new trades file is loaded. */
   offsetManual: false,
+  /* Whether the alerts log has a message column at all. */
+  hasMessage: true,
+  /* { key, buy, sell } once the user confirms a mapping (the sample confirms its own).
+     A new alerts file clears it: its key and values are the user's to confirm again. */
+  direction: null,
 };
 
 /* One entry per input file: its parser, DOM ids, and the labels for manual column mapping. */
@@ -97,6 +103,7 @@ function loadText(key, text, sample = false, saved = false) {
   f.text = text;
   $(f.ids.map).hidden = true;
   if (key === 'trades') state.offsetManual = false;
+  if (key === 'alerts') state.direction = null;
   clearParsed(key);
   try {
     const csv = parseCsv(text);
@@ -131,6 +138,7 @@ function applyFile(key) {
       + (f.sample ? ' (sample data)' : f.saved ? ' (saved report)' : ''), true);
     if (key === 'alerts') {
       state.alertsAll = r.alerts; state.alertsSkipped = skipped;
+      state.hasMessage = r.hasMessage;
       state.names = alertNames(r.alerts);
       state.selectedNames = new Set(state.names.length === 1 ? [state.names[0].name] : []);
       renderPicker();
@@ -194,6 +202,8 @@ function loadSamples() {
   $('gapRouteNote').hidden = true;
   loadText('trades', SAMPLE_TRADES_CSV, true);
   loadText('alerts', SAMPLE_ALERTS_CSV, true);
+  /* The sample's alerts send {"action":"buy"|"sell"}: ours, so known (ruling R-5). */
+  state.direction = { key: 'action', buy: 'buy', sell: 'sell' };
   state.selectedNames = new Set([SAMPLE_ALERT_NAME]);
   renderPicker();
   autoOffset();
@@ -317,7 +327,7 @@ function causesHtml(report) {
 
 /* Two lanes, backtest over live. Mouse-only by design: the table below is the keyboard
    and screen-reader route to every row, and the strip carries a spoken summary. */
-const MARK_ORDER = { matched: 0, duplicate: 1, ghost: 2, phantom: 2 };
+const MARK_ORDER = { matched: 0, duplicate: 1, 'wrong-side': 1, ghost: 2, phantom: 2 };
 function timelineHtml(report) {
   const m = timelineMarks(report.rows);
   if (!m.backtest.length && !m.live.length) return '';
@@ -342,9 +352,57 @@ function timelineHtml(report) {
 /* Each chip counts the rows its filter shows; an empty filter cannot be picked. */
 function filterChipsHtml(report) {
   const c = statusCounts(report.rows);
-  return ['all', 'ghost', 'phantom', 'duplicate'].map((f) =>
+  /* Wrong side is a chip only once a direction mapping is applied. */
+  return ['all', 'ghost', 'phantom', 'duplicate', 'wrong-side'].filter((f) => f !== 'wrong-side' || report.wrongSide !== null).map((f) =>
     '<button class="btn ghost small" data-gap-filter="' + f + '" aria-pressed="' + (f === 'all') + '"' + (c[f] === 0 ? ' disabled' : '') + '>'
-    + f[0].toUpperCase() + f.slice(1) + ' <span class="gap-count">' + c[f] + '</span></button>').join('');
+    + (f === 'wrong-side' ? 'Wrong side' : f[0].toUpperCase() + f.slice(1)) + ' <span class="gap-count">' + c[f] + '</span></button>').join('');
+}
+
+/* What the selected alerts sent, and the side each one traded. The mapping is the user's
+   to confirm: a suggestion only fills the fields. */
+function payloadHtml(report, p) {
+  let html = '<div class="gap-h">Alert messages</div><div class="gap-payload">';
+  if (!p.hasMessage) {
+    html += '<div class="st-note">This Alerts log has no message column, so what the alerts sent cannot be checked.</div>';
+  } else {
+    const a = p.audit;
+    html += '<div class="st-note">' + plural(a.total, 'selected alert', 'selected alerts') + ': ' + a.json + ' JSON, '
+      + a.notJson + ' not JSON' + (a.empty ? ', ' + a.empty + ' empty' : '') + '.</div>';
+    if (a.json && a.notJson) {
+      html += '<div class="st-note gap-warn">' + plural(a.notJson, 'message is', 'messages are') + ' not JSON while the rest are. '
+        + 'A webhook that expects JSON rejects ' + (a.notJson === 1 ? 'it' : 'them') + '.</div>';
+    }
+    if (a.tickerOutliers.length) {
+      html += '<div class="st-note gap-warn">' + a.tickerOutliers.map((o) => plural(o.count, 'alert', 'alerts') + ' went to ' + esc(o.ticker)).join(', ')
+        + ', not ' + esc(a.tickers[0].ticker) + '.</div>';
+    }
+    if (a.keys.length) {
+      html += '<ul class="gap-list gap-keys">' + a.keys.map((k) => '<li><code>' + esc(k.key) + '</code> in ' + k.count + ': '
+        + k.values.map(esc).join(', ') + '</li>').join('') + '</ul>';
+    }
+    if (!a.keys.length) {
+      html += '<div class="st-note">' + (a.json ? 'These JSON messages carry no keys' : 'These messages are plain text')
+        + ', so the side of each order cannot be read from them.</div>';
+    } else if (!p.sidesKnown) {
+      html += '<div class="st-note">The List of trades does not say long or short, so the side of each alert cannot be checked against it.</div>';
+    } else {
+      const d = state.direction || p.suggestion || { key: a.keys[0].key, buy: '', sell: '' };
+      html += '<div class="gap-dir"><label>Key <select id="gapDirKey">' + a.keys.map((k) => '<option value="' + esc(k.key) + '"'
+        + (k.key === d.key ? ' selected' : '') + '>' + esc(k.key) + '</option>').join('') + '</select></label>'
+        + '<label>Buy value <input id="gapDirBuy" type="text" value="' + esc(d.buy) + '"></label>'
+        + '<label>Sell value <input id="gapDirSell" type="text" value="' + esc(d.sell) + '"></label>'
+        + '<button class="btn small primary" id="gapDirBtn" type="button">Check direction</button>'
+        + (state.direction ? '<button class="btn small ghost" id="gapDirClear" type="button">Stop checking</button>' : '')
+        + '</div><div class="gap-note gap-err" id="gapDirErr" role="status"></div>';
+      html += '<div class="st-note">' + (state.direction
+        ? (report.wrongSide
+          ? plural(report.wrongSide, 'signal', 'signals') + ' fired on time but sent the other side. Filter by Wrong side to see ' + (report.wrongSide === 1 ? 'it' : 'them') + '.'
+          : 'Every alert with a recognised value sent the side its backtest row trades.')
+        : (p.suggestion ? 'Suggested from your messages. Check the values, then press Check direction.' : 'Pick the key that carries the order side, and its two values.'))
+        + '</div>';
+    }
+  }
+  return html + '<div class="st-note">Saving a report keeps both files, including these messages, in this browser.</div></div>';
 }
 
 /* The pasted script becomes the Check editor's script, so Check, the causes here and
@@ -368,7 +426,8 @@ function reportHtml(report, meta) {
     + '<span class="gap-print-gen"></span></div>';
   if (meta.sample) html += '<div class="gap-sample-banner" role="note">Sample data. Drop your own two files to replace it.</div>';
   html += '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
-    + report.matched + ' of ' + (report.matched + report.ghost) + ' backtest signals fired live. '
+    + report.matched + ' of ' + (report.matched + report.ghost) + ' backtest signals fired live'
+    + (report.wrongSide ? ' (' + report.wrongSide + ' of them on the wrong side)' : '') + '. '
     + report.ghost + ' never fired, ' + report.phantom + ' fired live and are missing from the backtest.'
     + (report.verdict === 'insufficient' ? ' Fewer than ' + THRESHOLDS.minSlots + ' signals in the live window — treat this as a preview.' : '')
     + '</div>';
@@ -384,6 +443,7 @@ function reportHtml(report, meta) {
       + (report.ghostExits ? ' · ' + report.ghostExits + (report.ghostExits === 1 ? ' exit' : ' exits') + ' among them' : ''))
     + card('Phantom alerts', report.phantom, 'fired, not in backtest')
     + card('Duplicate alerts', report.duplicates)
+    + (report.wrongSide === null ? '' : card('Wrong side', report.wrongSide, 'alert sent the other side · counted as matched by time'))
     + (report.ghostPnl === null ? '' : card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
       (report.ghostPnlShare === null ? '' : pct(report.ghostPnlShare) + ' of net · ') + 'from trades that never fired'))
     + card('Median delay', secs(report.medianDelaySec))
@@ -399,6 +459,8 @@ function reportHtml(report, meta) {
   html += timelineHtml(report);
 
   html += '<div id="gapCauses">' + causesHtml(report) + '</div>';
+
+  html += '<div id="gapPayload">' + payloadHtml(report, meta.payload) + '</div>';
 
   html += '<div class="gap-filters" role="group" aria-label="Filter events">'
     + filterChipsHtml(report)
@@ -424,7 +486,7 @@ function compare() {
     offsetSec: inp.offsetSec, tolSec: Math.max(60, inp.barSec),
     windowStart: inp.windowStart, windowEnd: inp.windowEnd, entriesOnly: inp.entriesOnly,
   });
-  const report = buildReport(inp.slots, inp.trades, inp.alerts, match, inp.offsetSec);
+  const report = buildReport(inp.slots, inp.trades, inp.alerts, match, inp.offsetSec, state.direction);
   report.entriesOnly = inp.entriesOnly;
 
   /* Build the markup first and only then reveal it, so a failure here can
@@ -444,6 +506,13 @@ function compare() {
     };
     const stats = tradeStats(inp.trades, match.status);
     lastMeta.perf = stats ? { stats, pnlColumn: state.pnlColumn, sample: FILES.trades.sample } : null;
+    /* Selected alerts only: another alert's messages say nothing about this strategy. */
+    lastMeta.payload = {
+      audit: auditPayloads(inp.alerts),
+      suggestion: suggestDirection(inp.alerts),
+      hasMessage: state.hasMessage,
+      sidesKnown: inp.slots.some((s) => s.sides.length && s.sides.every((x) => x !== null)),
+    };
     html = reportHtml(report, lastMeta);
   }
   const out = $('gapOut');
@@ -468,6 +537,7 @@ function saveReport(btn) {
       tradesOverrides: { ...FILES.trades.overrides }, alertsOverrides: { ...FILES.alerts.overrides },
       selectedNames: [...state.selectedNames],
       barSec: state.barSec, offsetSec: state.offsetSec, offsetManual: state.offsetManual, entriesOnly: state.entriesOnly,
+      direction: state.direction,
     },
   };
   const s = serializeReport(entry);
@@ -501,6 +571,8 @@ function openReport(key) {
   $('gapBarSel').value = String(i.barSec);
   state.entriesOnly = i.entriesOnly;
   $('gapEntriesOnly').checked = i.entriesOnly;
+  /* Reports saved before stage 6 have no direction: they open as not checked. */
+  state.direction = i.direction ?? null;
   state.offsetManual = i.offsetManual;
   if (i.offsetManual) {
     state.offsetSec = i.offsetSec;
@@ -612,6 +684,22 @@ function onOutClick(e) {
   if (saveBtn) { saveReport(saveBtn); return; }
 
   if (e.target.closest('#gapPerfBtn')) { sendToPerformance(); return; }
+
+  if (e.target.closest('#gapDirBtn')) {
+    const d = { key: $('gapDirKey').value, buy: $('gapDirBuy').value.trim(), sell: $('gapDirSell').value.trim() };
+    if (!d.key || !d.buy || !d.sell) { $('gapDirErr').textContent = 'Fill in a buy value and a sell value.'; return; }
+    if (d.buy.toLowerCase() === d.sell.toLowerCase()) { $('gapDirErr').textContent = 'The buy and sell values must differ.'; return; }
+    state.direction = d;
+    compare();
+    $('gapPayload').scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (e.target.closest('#gapDirClear')) {
+    state.direction = null;
+    compare();
+    $('gapPayload').scrollIntoView({ block: 'nearest' });
+    return;
+  }
 
   if (e.target.closest('#gapPrintBtn')) {
     const gen = $('gapOut').querySelector('.gap-print-gen');

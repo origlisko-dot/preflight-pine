@@ -514,6 +514,26 @@ console.log('[10] Stage 6: Reality next');
   else fail('stAutofillPerf does not clear window.__perfSource');
   if (/\['trades', 'winRate', 'avgWin', 'avgLoss'\]\.forEach[\s\S]{0,200}addEventListener\('input'[\s\S]{0,200}__perfSource = null/.test(indexHtml)) ok('typing your own numbers drops the trade list as the Monte Carlo source');
   else fail('editing a Performance field by hand leaves the trade list as the Monte Carlo source');
+
+  /* Task 5: payload and direction audit */
+  if (/auditPayloads\(inp\.alerts\)/.test(gapUi) && !/auditPayloads\(state\.alertsAll\)/.test(gapUi)) ok('the payload audit reads only the selected alerts');
+  else fail('the payload audit does not run on the selected alerts (inp.alerts)');
+  const storeNote = 'Saving a report keeps both files, including these messages, in this browser.';
+  if (gapUi.includes(storeNote)) ok('the Payload block carries the storage note');
+  else fail('no storage note "' + storeNote + '" in the Payload block');
+  if (/id="gapDirBtn"/.test(gapUi) && /suggestDirection\(/.test(gapUi) && /buildReport\([^)]*state\.direction\)/.test(gapUi)) ok('the direction mapper is offered, prefilled, and its mapping reaches buildReport');
+  else fail('no Check direction button, no suggested mapping, or buildReport is not given state.direction');
+  const samplesFn = (gapUi.match(/function loadSamples\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/state\.direction = \{ key: 'action', buy: 'buy', sell: 'sell' \}/.test(samplesFn)) ok('the sample confirms its own direction mapping (ruling R-5)');
+  else fail('loadSamples does not apply the sample\'s own mapping');
+  if (/direction: state\.direction/.test(gapUi) && /i\.direction \?\? null/.test(gapUi)) ok('a saved report keeps its direction, and an older one opens as not checked');
+  else fail('saveReport/openReport do not carry direction, or an older report would not open');
+  if (/\['all', 'ghost', 'phantom', 'duplicate', 'wrong-side'\]/.test(gapUi) && /'wrong-side': 1/.test(gapUi)) ok('the filter chips and the timeline know wrong-side');
+  else fail('filter chips or MARK_ORDER miss wrong-side');
+  if (/\.gap-status-wrong-side/.test(indexHtml) && /\.gap-mk-wrong-side/.test(indexHtml) && /tr\[data-status="wrong-side"\]/.test(indexHtml)) ok('wrong-side has its pill, row and timeline colour');
+  else fail('no CSS for wrong-side');
+  if (/counted as matched by time/.test(gapUi) && /on the wrong side/.test(gapUi)) ok('the card and the verdict sentence say a wrong-side signal still counts as matched (ruling R-4)');
+  else fail('the wrong-side card or verdict sentence is missing');
 }
 
 /* ---------- summary ---------- */
