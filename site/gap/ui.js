@@ -5,7 +5,7 @@ import { parseTrades } from './parse-trades.js';
 import { parseAlerts, alertNames } from './parse-alerts.js';
 import { TIMEFRAMES, inferBarSeconds, matchSlots, detectOffset } from './match.js';
 import {
-  buildReport, selectCauses, summaryText,
+  buildReport, selectCauses, summaryText, tradeStats,
   VERDICT_TEXT, NON_CODE_CAUSES, THRESHOLDS, fmtUtc, fmtOffset, fmtBar,
   SYMPTOM_TITLE, BAR_CLOSE_NOTE, EXIT_HINT,
 } from './report.js';
@@ -136,6 +136,7 @@ function applyFile(key) {
       renderPicker();
     } else {
       state.slots = r.slots; state.trades = r.trades; state.tradesSkipped = skipped;
+      state.pnlColumn = r.columns.pnl ?? null;
       state.barSec = inferBarSeconds(r.slots);
       $('gapBarSel').value = state.barSec ? String(state.barSec) : '';
     }
@@ -401,7 +402,9 @@ function reportHtml(report, meta) {
 
   html += '<div class="gap-filters" role="group" aria-label="Filter events">'
     + filterChipsHtml(report)
-    + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapSaveBtn">Save report</button>'
+    + '<span class="gap-spacer"></span>'
+    + (meta.perf ? '<button class="btn ghost small" id="gapPerfBtn">Check this edge</button>' : '')
+    + '<button class="btn ghost small" id="gapSaveBtn">Save report</button>'
     + '<button class="btn ghost small" id="gapPrintBtn">Print report</button>'
     + '<button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
 
@@ -439,6 +442,8 @@ function compare() {
       alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd,
       sample: FILES.trades.sample && FILES.alerts.sample,
     };
+    const stats = tradeStats(inp.trades, match.status);
+    lastMeta.perf = stats ? { stats, pnlColumn: state.pnlColumn, sample: FILES.trades.sample } : null;
     html = reportHtml(report, lastMeta);
   }
   const out = $('gapOut');
@@ -541,9 +546,72 @@ function onLibReportsClick(e) {
   }
 }
 
+/* ---------- the backtest's own trade list, into the Performance tab ---------- */
+
+const money = (v) => v.toFixed(2);
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+
+function perfRealHtml(perf, capital) {
+  const { all, kept, ghostNos, outside, noPnl } = perf.stats;
+  const row = (label, f) => '<tr><td>' + label + '</td><td>' + f(all) + '</td><td>' + f(kept) + '</td></tr>';
+  const notes = [];
+  notes.push(ghostNos.length
+    ? 'Without ghost trades leaves out ' + plural(ghostNos.length, 'trade', 'trades') + ' whose entry never fired live (trade #' + ghostNos.join(', #') + ').'
+    : 'No trade\'s entry was a ghost, so both columns are the same.');
+  if (outside) notes.push(plural(outside, 'trade', 'trades') + ' opened outside the live window ' + (outside === 1 ? 'stays' : 'stay') + ' in both columns: nothing says whether ' + (outside === 1 ? 'it' : 'they') + ' would have fired.');
+  if (noPnl) notes.push(plural(noPnl, 'trade has', 'trades have') + ' no P&amp;L in the file and ' + (noPnl === 1 ? 'is' : 'are') + ' left out.');
+  notes.push('Removing ghost trades does not reproduce what live did; phantom alerts have no P&amp;L in the backtest.');
+  return '<div class="perf-real-h">' + (perf.sample ? 'From the sample List of trades' : 'From your List of trades') + '</div>'
+    + '<div class="st-table-wrap"><table class="st-table perf-real-table"><thead><tr><th></th>'
+    + '<th>Backtest, all trades</th><th>Backtest without ghost trades</th></tr></thead><tbody>'
+    + row('Trades', (s) => s.count)
+    + row('Win rate', (s) => s.winRate.toFixed(1) + '%')
+    + row('Average win', (s) => money(s.avgWin))
+    + row('Average loss', (s) => money(s.avgLoss))
+    + row('Expectancy per trade', (s) => money(s.expectancy))
+    + row('Net P&amp;L', (s) => money(s.net))
+    + row('Max drawdown, in file order', (s) => money(s.maxDrawdown))
+    + '</tbody></table></div>'
+    + '<p class="st-note">' + notes.join('<br>') + '</p>'
+    + '<div class="field perf-capital"><label for="perfCapital">Starting capital (optional, for drawdown as a share)</label>'
+    + '<input type="number" id="perfCapital" min="0" step="1" placeholder="10000" value="' + esc(capital) + '"></div>';
+}
+
+/* Fills the four Performance fields from all trades and names where they came from. The
+   break-even check runs only when there is both a win and a loss to compare. */
+function sendToPerformance() {
+  const perf = lastMeta && lastMeta.perf;
+  if (!perf) return;
+  const { all } = perf.stats;
+  const prevCapital = $('perfCapital') ? $('perfCapital').value : '';
+  $('trades').value = all.count;
+  $('winRate').value = +all.winRate.toFixed(1);
+  $('avgWin').value = +all.avgWin.toFixed(2);
+  $('avgLoss').value = +all.avgLoss.toFixed(2);
+  window.__perfSource = { trades: all.pnls.map((pnl) => ({ pnl })), sample: perf.sample };
+  const chip = $('perfAutoChip');
+  chip.style.display = 'inline-flex';
+  chip.textContent = 'Filled from ' + (perf.sample ? 'the sample' : 'your') + ' List of trades · ' + plural(all.count, 'trade', 'trades')
+    + (perf.pnlColumn ? ' · P&L column: ' + perf.pnlColumn : '');
+  const box = $('perfReal');
+  box.innerHTML = perfRealHtml(perf, prevCapital);
+  box.hidden = false;
+  if (all.avgLoss > 0 && all.avgWin > 0) {
+    $('calcBtn').click();
+  } else {
+    $('calcOut').style.display = 'none';
+    $('calcErr').textContent = all.avgWin > 0
+      ? 'Every trade in this file is a win, so there is no average loss for the break-even check.'
+      : 'No trade in this file is a win, so there is no average win for the break-even check.';
+  }
+  window.activateTab('performance');
+}
+
 function onOutClick(e) {
   const saveBtn = e.target.closest('#gapSaveBtn');
   if (saveBtn) { saveReport(saveBtn); return; }
+
+  if (e.target.closest('#gapPerfBtn')) { sendToPerformance(); return; }
 
   if (e.target.closest('#gapPrintBtn')) {
     const gen = $('gapOut').querySelector('.gap-print-gen');

@@ -62,5 +62,7 @@ export function parseTrades(csv, overrides = {}) {
       pnl: !Number.isNaN(tr.exitPnl) ? tr.exitPnl : !Number.isNaN(tr.entryPnl) ? tr.entryPnl : null,
     }));
 
-  return { ok: true, slots, trades, skipped };
+  /* field → the header text it was read from, so the UI can name the P&L column it used */
+  const columns = Object.fromEntries(Object.entries(map).map(([field, idx]) => [field, csv.headers[idx]]));
+  return { ok: true, slots, trades, skipped, columns };
 }

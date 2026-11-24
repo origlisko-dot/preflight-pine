@@ -10,7 +10,7 @@ import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
 import {
-  buildReport, selectCauses, summaryText, fmtUtc, fmtOffset, fmtBar,
+  buildReport, selectCauses, summaryText, tradeStats, fmtUtc, fmtOffset, fmtBar,
   SYMPTOM_RULES, SYMPTOM_TITLE, CAN_EXPLAIN, NON_CODE_CAUSES, BAR_CLOSE_NOTE, EXIT_HINT,
 } from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
@@ -642,6 +642,79 @@ test('store: list returns valid reports newest first and skips the rest', () => 
   const list = listReports(st);
   assert.deepEqual(list.map((r) => r.key), [b.key, a.key]);
   assert.equal(list[0].entry.savedAt, '2026-11-02T10:00:00.000Z');
+});
+
+/* ---------- tradeStats: the real trade list for the Performance tab ---------- */
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' is not ' + b);
+
+test('parseTrades: reports which header each column was read from', () => {
+  const { columns } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  assert.equal(columns.pnl, 'Net P&L USDT');
+  assert.equal(columns.time, 'Date/Time');
+});
+
+test('tradeStats: all trades of the sample', () => {
+  const s = sample();
+  const { all, noPnl } = tradeStats(s.trades, matchSlots(s.slots, s.alerts, opts(s)).status);
+  assert.equal(noPnl, 0);
+  assert.equal(all.count, 6);
+  assert.equal(all.wins, 4);
+  near(all.winRate, 400 / 6);
+  near(all.avgWin, 137.5);
+  near(all.avgLoss, 35);
+  near(all.net, 480);
+  near(all.expectancy, 80);
+  near(all.maxDrawdown, 40);
+  assert.deepEqual(all.pnls, [120, -40, 200, 80, -30, 150]);
+});
+
+test('tradeStats: kept drops the trades whose entry was a ghost', () => {
+  const s = sample();
+  const { kept, ghostNos, outside } = tradeStats(s.trades, matchSlots(s.slots, s.alerts, opts(s)).status);
+  assert.deepEqual(ghostNos, [3]);
+  assert.equal(outside, 0);
+  assert.equal(kept.count, 5);
+  assert.equal(kept.wins, 3);
+  near(kept.winRate, 60);
+  near(kept.avgWin, 350 / 3);
+  near(kept.net, 280);
+  assert.deepEqual(kept.pnls, [120, -40, 80, -30, 150]);
+});
+
+test('tradeStats: trades outside the live window stay in and are counted', () => {
+  const trades = [
+    { no: 1, entrySlot: 0, exitSlot: 1, pnl: 10 },
+    { no: 2, entrySlot: 2, exitSlot: 3, pnl: -5 },
+    { no: 3, entrySlot: 4, exitSlot: 5, pnl: 7 },
+  ];
+  const r = tradeStats(trades, ['outside', 'outside', 'ghost', 'matched', 'matched', 'matched']);
+  assert.equal(r.outside, 1);
+  assert.deepEqual(r.ghostNos, [2]);
+  assert.deepEqual(r.kept.pnls, [10, 7]);
+});
+
+test('tradeStats: a file where every trade wins has an average loss of 0, never NaN', () => {
+  const trades = [{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 10 }, { no: 2, entrySlot: 2, exitSlot: 3, pnl: 30 }];
+  const { all } = tradeStats(trades, ['matched', 'matched', 'matched', 'matched']);
+  assert.equal(all.avgLoss, 0);
+  assert.equal(all.maxDrawdown, 0);
+  near(all.winRate, 100);
+  for (const v of Object.values(all)) if (typeof v === 'number') assert.ok(Number.isFinite(v));
+});
+
+test('tradeStats: trades with no P&L are left out and counted; none at all gives null', () => {
+  const st = ['matched', 'matched', 'matched', 'matched'];
+  const r = tradeStats([{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 10 }, { no: 2, entrySlot: 2, exitSlot: null, pnl: null }], st);
+  assert.equal(r.noPnl, 1);
+  assert.equal(r.all.count, 1);
+  assert.equal(tradeStats([{ no: 1, entrySlot: 0, exitSlot: null, pnl: null }], st), null);
+});
+
+test('tradeStats: when every trade is a ghost, kept is empty and finite', () => {
+  const r = tradeStats([{ no: 1, entrySlot: 0, exitSlot: 1, pnl: -10 }], ['ghost', 'ghost']);
+  assert.equal(r.kept.count, 0);
+  assert.equal(r.kept.winRate, 0);
+  assert.equal(r.kept.expectancy, 0);
 });
 
 test('store: delete removes the key', () => {

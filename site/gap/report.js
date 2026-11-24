@@ -196,6 +196,56 @@ export function buildReport(slots, trades, alerts, match, offsetSec) {
   };
 }
 
+/* Win = P&L above 0. Every other trade counts against the win rate and its loss (0 for a
+   breakeven trade) goes into the average loss, so winRate·avgWin − (1−winRate)·avgLoss is
+   exactly the mean P&L, the same model the Performance tab uses. */
+function pnlStats(pnls) {
+  const count = pnls.length;
+  const winList = pnls.filter((p) => p > 0);
+  const lossList = pnls.filter((p) => !(p > 0));
+  const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+  const net = sum(pnls);
+  let equity = 0;
+  let peak = 0;
+  let maxDrawdown = 0;
+  for (const p of pnls) {
+    equity += p;
+    if (equity > peak) peak = equity;
+    if (peak - equity > maxDrawdown) maxDrawdown = peak - equity;
+  }
+  return {
+    count,
+    wins: winList.length,
+    winRate: count ? (winList.length / count) * 100 : 0,
+    avgWin: winList.length ? sum(winList) / winList.length : 0,
+    avgLoss: lossList.length ? -sum(lossList) / lossList.length : 0,
+    expectancy: count ? net / count : 0,
+    net,
+    maxDrawdown,
+    pnls,
+  };
+}
+
+/**
+ * The backtest's own trade list, twice: all trades, and without the trades whose entry was
+ * a ghost. Trades outside the live window stay in `kept` (nothing says they would have
+ * been ghosts) and are counted in `outside`. null when no trade has a P&L.
+ */
+export function tradeStats(trades, status) {
+  const withPnl = trades.filter((tr) => tr.pnl !== null && Number.isFinite(tr.pnl));
+  if (!withPnl.length) return null;
+  const entryStatus = (tr) => (tr.entrySlot === null ? null : status[tr.entrySlot]);
+  const ghosts = withPnl.filter((tr) => entryStatus(tr) === 'ghost');
+  const kept = withPnl.filter((tr) => entryStatus(tr) !== 'ghost');
+  return {
+    all: pnlStats(withPnl.map((tr) => tr.pnl)),
+    kept: pnlStats(kept.map((tr) => tr.pnl)),
+    ghostNos: ghosts.map((tr) => tr.no),
+    outside: kept.filter((tr) => entryStatus(tr) === 'outside').length,
+    noPnl: trades.length - withPnl.length,
+  };
+}
+
 /**
  * Rule findings that can explain what the report observed, grouped by observation.
  * model is scriptModel(code) from the page, or null. Only a strategy that is known to

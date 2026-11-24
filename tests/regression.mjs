@@ -497,6 +497,23 @@ console.log('[10] Stage 6: Reality next');
   const claim = /example script[^.<]{0,80}(sample files|sample report|sample data)|(sample files|sample report|sample data)[^.<]{0,80}(from|by) the example script/i;
   if (!claim.test(indexHtml) && !claim.test(gapUi)) ok('no copy ties the example script to the sample files');
   else fail('some copy links the example script to the sample files');
+
+  /* Task 4: the real trade list goes into Performance */
+  if (/id="gapPerfBtn"/.test(gapUi) && /tradeStats\(/.test(gapUi) && /window\.__perfSource = \{/.test(gapUi)) ok('a report with P&L offers "Check this edge" and hands its trades to Performance');
+  else fail('gap/ui.js has no #gapPerfBtn, does not call tradeStats(), or does not set window.__perfSource');
+  if (/<div id="perfReal"[^>]*hidden><\/div>/.test(indexHtml)) ok('Performance has a #perfReal box, hidden until a trade list is sent');
+  else fail('no hidden #perfReal box in the Performance panel');
+  const caveat = 'Removing ghost trades does not reproduce what live did; phantom alerts have no P&amp;L in the backtest.';
+  if (gapUi.includes(caveat) && gapUi.includes('Backtest, all trades') && gapUi.includes('Backtest without ghost trades')) ok('the two-column table is labelled as the spec rules and carries its caveat');
+  else fail('the Performance table misses its column labels or the caveat "' + caveat + '"');
+  const edge = (indexHtml.match(/function renderEdgeFlags\(input\)\{[\s\S]*?\n\}/) || [''])[0];
+  if (edge.includes('window.__perfSource') && edge.indexOf('window.__perfSource') < edge.indexOf('__stGetLast')) ok('the Monte Carlo box reads the trade list before the Strategy Tester run');
+  else fail('renderEdgeFlags does not prefer window.__perfSource over __stGetLast');
+  const autofill = (indexHtml.match(/function stAutofillPerf\(\)\{[\s\S]*?\n  \}/) || [''])[0];
+  if (/window\.__perfSource = null;/.test(autofill)) ok('a Strategy Tester fill replaces the trade list as the Monte Carlo source');
+  else fail('stAutofillPerf does not clear window.__perfSource');
+  if (/\['trades', 'winRate', 'avgWin', 'avgLoss'\]\.forEach[\s\S]{0,200}addEventListener\('input'[\s\S]{0,200}__perfSource = null/.test(indexHtml)) ok('typing your own numbers drops the trade list as the Monte Carlo source');
+  else fail('editing a Performance field by hand leaves the trade list as the Monte Carlo source');
 }
 
 /* ---------- summary ---------- */
