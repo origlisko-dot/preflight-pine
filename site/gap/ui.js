@@ -12,7 +12,7 @@ import {
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
 import { timelineMarks, statusCounts } from './timeline.js';
 import { classifyCsv, routeFiles } from './classify.js';
-import { auditPayloads, suggestDirection } from './payload.js';
+import { auditPayloads, suggestDirection, alertAction } from './payload.js';
 import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
@@ -199,7 +199,7 @@ function autoOffset() {
 /* Demo for a visitor with no export files: the samples go through the same path as a
    dropped file, then the strategy's alert is ticked and the comparison runs. */
 function loadSamples() {
-  $('gapRouteNote').hidden = true;
+  $('gapRouteNote').textContent = '';
   loadText('trades', SAMPLE_TRADES_CSV, true);
   loadText('alerts', SAMPLE_ALERTS_CSV, true);
   /* The sample's alerts send {"action":"buy"|"sell"}: ours, so known (ruling R-5). */
@@ -222,7 +222,10 @@ function routeNote(route, zone, name, other) {
     return name + ' was not recognised. It went to the ' + route.slot + ' slot because the other file took the ' + other + ' slot.';
   }
   if (route.why === 'same') return name + ' also looks like ' + FILE_LABEL[other] + ', so it was not loaded.';
-  if (route.why === 'unknown') return name + ' was not recognised as either file. Drop it on its own slot.';
+  if (route.why === 'unknown') {
+    /* With a zone, two unrecognised files arrived together and cannot be told apart. */
+    return name + ' was not recognised as either file. ' + (zone ? 'Two unrecognised files cannot be told apart: add them one at a time.' : 'Drop it on its own slot.');
+  }
   return '';
 }
 
@@ -246,9 +249,9 @@ async function takeFiles(files, zone) {
     if (note) notes.push(note);
   });
   if (files.length > 2) notes.push('Only the first two files were read.');
-  const box = $('gapRouteNote');
-  box.textContent = notes.join(' ');
-  box.hidden = !notes.length;
+  /* Never hidden (an empty note takes no space): a live region must be rendered before its
+     text changes, or the change is not announced. */
+  $('gapRouteNote').textContent = notes.join(' ');
 }
 
 /* True once per browser, for a visitor who has never entered the app. localStorage can
@@ -290,7 +293,7 @@ const card = (label, value, sub) => '<div class="stat-card"><div class="gap-card
 const secs = (n) => (n === null ? '—' : (Number.isInteger(n) ? n : n.toFixed(1)) + ' s');
 
 function causesHtml(report) {
-  if (report.ghost + report.phantom + report.duplicates === 0) return '';
+  if (report.ghost + report.phantom + report.duplicates + (report.invalidJson || 0) === 0) return '';
   const head = '<div class="gap-h">Likely causes in your script</div>';
   const code = ($('codeInput') ? $('codeInput').value : '').trim();
   /* Not about the script, so it shows with or without one. */
@@ -375,31 +378,46 @@ function payloadHtml(report, p) {
     if (a.tickerOutliers.length) {
       html += '<div class="st-note gap-warn">' + a.tickerOutliers.map((o) => plural(o.count, 'alert', 'alerts') + ' went to ' + esc(o.ticker)).join(', ')
         + ', not ' + esc(a.tickers[0].ticker) + '.</div>';
+    } else if (a.tickers.length > 1) {
+      /* A tie: no ticker is the expected one, so none is called the odd one out. */
+      html += '<div class="st-note gap-warn">Alerts went to ' + a.tickers.length + ' tickers: '
+        + a.tickers.map((o) => esc(o.ticker) + ' (' + o.count + ')').join(', ') + '.</div>';
     }
     if (a.keys.length) {
       html += '<ul class="gap-list gap-keys">' + a.keys.map((k) => '<li><code>' + esc(k.key) + '</code> in ' + k.count + ': '
         + k.values.map(esc).join(', ') + '</li>').join('') + '</ul>';
     }
     if (!a.keys.length) {
-      html += '<div class="st-note">' + (a.json ? 'These JSON messages carry no keys' : 'These messages are plain text')
+      html += '<div class="st-note">' + (a.json ? 'These JSON messages carry no keys' : a.notJson ? 'These messages are plain text' : 'These messages are empty')
         + ', so the side of each order cannot be read from them.</div>';
     } else if (!p.sidesKnown) {
       html += '<div class="st-note">The List of trades does not say long or short, so the side of each alert cannot be checked against it.</div>';
     } else {
       const d = state.direction || p.suggestion || { key: a.keys[0].key, buy: '', sell: '' };
-      html += '<div class="gap-dir"><label>Key <select id="gapDirKey">' + a.keys.map((k) => '<option value="' + esc(k.key) + '"'
-        + (k.key === d.key ? ' selected' : '') + '>' + esc(k.key) + '</option>').join('') + '</select></label>'
+      /* The applied key stays listed even if these messages lack it, so the form shows what was used. */
+      const keyNames = a.keys.map((k) => k.key);
+      if (!keyNames.includes(d.key)) keyNames.unshift(d.key);
+      html += '<div class="gap-dir"><label>Key <select id="gapDirKey">' + keyNames.map((k) => '<option value="' + esc(k) + '"'
+        + (k === d.key ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select></label>'
         + '<label>Buy value <input id="gapDirBuy" type="text" value="' + esc(d.buy) + '"></label>'
         + '<label>Sell value <input id="gapDirSell" type="text" value="' + esc(d.sell) + '"></label>'
         + '<button class="btn small primary" id="gapDirBtn" type="button">Check direction</button>'
         + (state.direction ? '<button class="btn small ghost" id="gapDirClear" type="button">Stop checking</button>' : '')
         + '</div><div class="gap-note gap-err" id="gapDirErr" role="status"></div>';
-      html += '<div class="st-note">' + (state.direction
-        ? (report.wrongSide
-          ? plural(report.wrongSide, 'signal', 'signals') + ' fired on time but sent the other side. Filter by Wrong side to see ' + (report.wrongSide === 1 ? 'it' : 'them') + '.'
-          : 'Every alert with a recognised value sent the side its backtest row trades.')
-        : (p.suggestion ? 'Suggested from your messages. Check the values, then press Check direction.' : 'Pick the key that carries the order side, and its two values.'))
-        + '</div>';
+      let result;
+      if (!state.direction) {
+        result = p.suggestion ? 'Suggested from your messages. Check the values, then press Check direction.' : 'Pick the key that carries the order side, and its two values.';
+      } else if (report.directionJudged === 0) {
+        /* Nothing was judged: say so, instead of a 0 that reads as a pass. */
+        result = 'This mapping checked no signal: no matched alert sent ' + esc(state.direction.key) + ' as ' + esc(state.direction.buy)
+          + ' or ' + esc(state.direction.sell) + ' on a bar whose trades say long or short.';
+      } else if (report.wrongSide) {
+        result = plural(report.directionJudged, 'signal', 'signals') + ' checked: ' + plural(report.wrongSide, 'fired', 'fired')
+          + ' on time but sent the other side. Filter by Wrong side to see ' + (report.wrongSide === 1 ? 'it' : 'them') + '.';
+      } else {
+        result = plural(report.directionJudged, 'signal', 'signals') + ' checked: none sent the other side.';
+      }
+      html += '<div class="st-note" id="gapDirResult" role="status">' + result + '</div>';
     }
   }
   return html + '<div class="st-note">Saving a report keeps both files, including these messages, in this browser.</div></div>';
@@ -558,6 +576,8 @@ function openReport(key) {
   let entry = null;
   try { entry = parseReport(localStorage.getItem(key)); } catch (e) { entry = null; }
   if (!entry) { renderSavedReports(); return; }
+  /* A note about an earlier drop would name files that are no longer loaded. */
+  $('gapRouteNote').textContent = '';
   const i = entry.inputs;
   const restore = (k, text, overrides) => {
     loadText(k, text, entry.sample, !entry.sample);
@@ -642,7 +662,7 @@ function perfRealHtml(perf, capital) {
     + row('Average loss', (s) => money(s.avgLoss))
     + row('Expectancy per trade', (s) => money(s.expectancy))
     + row('Net P&amp;L', (s) => money(s.net))
-    + row('Max drawdown, in file order', (s) => money(s.maxDrawdown))
+    + row('Max drawdown, in trade order', (s) => money(s.maxDrawdown))
     + '</tbody></table></div>'
     + '<p class="st-note">' + notes.join('<br>') + '</p>'
     + '<div class="field perf-capital"><label for="perfCapital">Starting capital (optional, for drawdown as a share)</label>'
@@ -656,10 +676,13 @@ function sendToPerformance() {
   if (!perf) return;
   const { all } = perf.stats;
   const prevCapital = $('perfCapital') ? $('perfCapital').value : '';
+  /* Two decimals for ordinary amounts; three significant digits below 1, so a crypto average
+     of 0.004 does not become 0 and fail the check it was sent to. */
+  const amount = (v) => (Math.abs(v) >= 1 || v === 0 ? +v.toFixed(2) : +v.toPrecision(3));
   $('trades').value = all.count;
   $('winRate').value = +all.winRate.toFixed(1);
-  $('avgWin').value = +all.avgWin.toFixed(2);
-  $('avgLoss').value = +all.avgLoss.toFixed(2);
+  $('avgWin').value = amount(all.avgWin);
+  $('avgLoss').value = amount(all.avgLoss);
   window.__perfSource = { trades: all.pnls.map((pnl) => ({ pnl })), sample: perf.sample };
   const chip = $('perfAutoChip');
   chip.style.display = 'inline-flex';
@@ -672,11 +695,21 @@ function sendToPerformance() {
     $('calcBtn').click();
   } else {
     $('calcOut').style.display = 'none';
-    $('calcErr').textContent = all.avgWin > 0
-      ? 'Every trade in this file is a win, so there is no average loss for the break-even check.'
-      : 'No trade in this file is a win, so there is no average win for the break-even check.';
+    $('calcErr').textContent = !(all.avgWin > 0)
+      ? 'No trade in this file is a win, so there is no average win for the break-even check.'
+      : all.wins === all.count
+        ? 'Every trade in this file is a win, so there is no average loss for the break-even check.'
+        : 'No trade in this file lost money (the rest broke even), so there is no average loss for the break-even check.';
   }
   window.activateTab('performance');
+}
+
+/* The report is redrawn, which destroys the focused button: put focus back on the mapper so a
+   keyboard user stays in place. The result line is a status region and is announced. */
+function rerunDirection() {
+  compare();
+  $('gapPayload').scrollIntoView({ block: 'nearest' });
+  if ($('gapDirBtn')) $('gapDirBtn').focus();
 }
 
 function onOutClick(e) {
@@ -689,15 +722,17 @@ function onOutClick(e) {
     const d = { key: $('gapDirKey').value, buy: $('gapDirBuy').value.trim(), sell: $('gapDirSell').value.trim() };
     if (!d.key || !d.buy || !d.sell) { $('gapDirErr').textContent = 'Fill in a buy value and a sell value.'; return; }
     if (d.buy.toLowerCase() === d.sell.toLowerCase()) { $('gapDirErr').textContent = 'The buy and sell values must differ.'; return; }
+    if (!selectedAlerts().some((a) => alertAction(a.message, d) !== null)) {
+      $('gapDirErr').textContent = 'No selected alert sent ' + d.key + ' as ' + d.buy + ' or ' + d.sell + '. Check the values against the list above.';
+      return;
+    }
     state.direction = d;
-    compare();
-    $('gapPayload').scrollIntoView({ block: 'nearest' });
+    rerunDirection();
     return;
   }
   if (e.target.closest('#gapDirClear')) {
     state.direction = null;
-    compare();
-    $('gapPayload').scrollIntoView({ block: 'nearest' });
+    rerunDirection();
     return;
   }
 
@@ -782,6 +817,8 @@ function init() {
     if (idx === null) return;
     const name = state.names[Number(idx)].name;
     if (e.target.checked) state.selectedNames.add(name); else state.selectedNames.delete(name);
+    /* A mapping was confirmed for the messages that were selected; other alerts may use other keys. */
+    state.direction = null;
     autoOffset();
     inputsChanged();
   });

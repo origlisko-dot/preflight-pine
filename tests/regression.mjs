@@ -465,8 +465,10 @@ console.log('[10] Stage 6: Reality next');
   else fail('gap/ui.js has no takeFiles() that uses classifyCsv and routeFiles');
   if (/\$\('panel-reality'\)\.addEventListener\('drop'/.test(gapUi) && !/files\[0\]/.test(gapUi)) ok('a drop anywhere on the Reality panel is read, and more than the first file');
   else fail('no panel-wide drop listener, or only files[0] is read');
-  if (/<p[^>]*id="gapRouteNote"[^>]*role="status"[^>]*hidden/.test(indexHtml) && /gapRouteNote/.test(take)) ok('routing is announced in a status line');
-  else fail('no #gapRouteNote status line, or takeFiles never writes to it');
+  /* Never hidden: a live region that is display:none when its text changes is not announced (review C27). */
+  if (/<p[^>]*id="gapRouteNote"[^>]*role="status"/.test(indexHtml) && !/id="gapRouteNote"[^>]*hidden/.test(indexHtml)
+    && !/gapRouteNote'\)\.hidden/.test(gapUi) && !/box\.hidden/.test(take) && /gapRouteNote/.test(take)) ok('routing is announced in a status line that is never hidden');
+  else fail('no #gapRouteNote status line, it is hidden, or takeFiles never writes to it');
   if ((indexHtml.match(/<input type="file" id="gap(Alerts|Trades)File"[^>]*\smultiple/g) || []).length === 2) ok('each file picker accepts both files at once');
   else fail('the Reality file pickers do not accept multiple files');
 
@@ -540,6 +542,39 @@ console.log('[10] Stage 6: Reality next');
   else fail('no CSS for wrong-side');
   if (/counted as matched by time/.test(gapUi) && /on the wrong side/.test(gapUi)) ok('the card and the verdict sentence say a wrong-side signal still counts as matched (ruling R-4)');
   else fail('the wrong-side card or verdict sentence is missing');
+
+  /* Stage 6 review fixes (UI) */
+  const picker = (gapUi.match(/\$\('gapAlertPicker'\)\.addEventListener\('change'[\s\S]*?\n  \}\);/) || [''])[0];
+  if (/state\.direction = null;/.test(picker)) ok('changing the alert selection drops the direction mapping (review C7)');
+  else fail('the alert picker keeps a direction mapping made for other messages');
+  if (/directionJudged === 0/.test(gapUi) && /checked no signal/.test(gapUi) && /alertAction\(/.test(gapUi)) ok('a mapping that judges nothing says so, and Check direction refuses values no message sends (review C2/C8/C13/C21)');
+  else fail('a mapping that judged nothing still reads as a pass, or Check direction accepts values no message sends');
+  if (/No trade in this file lost money/.test(gapUi) && /all\.wins === all\.count/.test(gapUi)) ok('a file with breakeven trades is not called "every trade is a win" (review C1/C16/C20)');
+  else fail('sendToPerformance still says every trade is a win when some broke even');
+  if (/toPrecision\(/.test((gapUi.match(/function sendToPerformance\(\) \{[\s\S]*?\n\}/) || [''])[0])) ok('small averages are not rounded to 0 before the break-even check (review C28)');
+  else fail('sendToPerformance rounds small averages to 0');
+  if (/These messages are empty/.test(gapUi)) ok('empty messages are not called plain text (review C5/C18/C24)');
+  else fail('empty messages are still described as plain text');
+  if (/Alerts went to ' \+ a\.tickers\.length \+ ' tickers/.test(gapUi)) ok('a ticker tie is reported without naming an outlier (review C6)');
+  else fail('no wording for a tie between tickers');
+  if (/Max drawdown, in trade order/.test(gapUi) && !/in file order/.test(gapUi)) ok('the drawdown row names the order it uses (review C17)');
+  else fail('the drawdown row still says "in file order"');
+  if (/--wrong:#/.test(indexHtml) && /\.gap-mk-wrong-side\{fill:var\(--wrong\)/.test(indexHtml) && /--wrong:#[0-9A-Fa-f]{6};background:#fff/.test(indexHtml)) ok('wrong-side has its own colour, also in print (review C23)');
+  else fail('wrong-side still shares the brand green, or has no print colour');
+  if (/#perfAutoChip\{[^}]*white-space:normal/.test(indexHtml) && /\.gap-keys\{[^}]*overflow-wrap:anywhere/.test(indexHtml)) ok('the Performance chip and long payload values wrap on a phone (review C25/C29)');
+  else fail('the chip or payload values are still clipped at 375 px');
+  const autofill2 = (indexHtml.match(/function stAutofillPerf\(\)\{[\s\S]*?\n  \}/) || [''])[0];
+  if (/calcOut'\)\.style\.display = 'none'/.test(autofill2) && /calcErr'\)\.textContent = ''/.test(autofill2)) ok('a Strategy Tester fill clears results left from the trade list (review C9)');
+  else fail('stAutofillPerf leaves older results or errors on screen');
+  if (/\$\('gapDirBtn'\)\.focus\(\)/.test(gapUi) && /id="gapDirResult" role="status"/.test(gapUi)) ok('Check direction keeps focus on the mapper and announces the result (review C26)');
+  else fail('Check direction drops focus or does not announce its result');
+  const openFn = (gapUi.match(/function openReport\(key\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/gapRouteNote/.test(openFn)) ok('opening a saved report clears the routing note (review C10)');
+  else fail('openReport leaves an older routing note on screen');
+  if (/add them one at a time/.test(gapUi)) ok('two unrecognised files picked on a slot get a note that fits (review C19)');
+  else fail('two unrecognised files on a slot are told to drop on their own slot');
+  if (/report\.invalidJson/.test((gapUi.match(/function causesHtml\(report\) \{[\s\S]*?\n\}/) || [''])[0])) ok('the causes block shows for broken JSON even with no ghost or phantom');
+  else fail('causesHtml hides the A3/A6 group when nothing else is wrong');
 
   /* Found during the stage 6 browser check: each gutter number is a block span inside a
      white-space:pre gutter, so a "\n" after it added a blank row and the numbers and issue

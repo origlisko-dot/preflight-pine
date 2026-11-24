@@ -35,6 +35,8 @@
     --info-dim:rgba(111,168,201,0.14);
     --gold:#2FBF71;
     --gold-dim:rgba(47,191,113,0.14);
+    /* Wrong side: an alert that fired on time but sent the other side. Its own hue, apart from pass/warn/error. */
+    --wrong:#B79CFF;
     --violet:#B49BD9;
     --font-display:'Heebo','Frank Ruhl Libre',system-ui,-apple-system,sans-serif;
     --font-serif:'GFS Didot','Didot','Frank Ruhl Libre',serif;
@@ -771,6 +773,7 @@
   /* A file dragged anywhere over the panel lights both slots: either one will route it. */
   #panel-reality.is-dragging .gap-drop{border-color:var(--glass-border-bright);}
   .gap-route-note{margin:0 0 12px;font-size:12.5px;color:var(--text-dim);line-height:1.5;overflow-wrap:anywhere;}
+  .gap-route-note:empty{margin:0;}
   .gap-export{margin:0 0 12px;font-size:13px;color:var(--text-dim);}
   .gap-export summary{cursor:pointer;color:var(--text);width:fit-content;}
   .gap-export ol{margin:8px 0 6px;padding-inline-start:20px;line-height:1.7;}
@@ -807,6 +810,8 @@
   @media (max-width:520px){ .perf-real-table th, .perf-real-table td{padding:8px 6px;} }
   .perf-real .st-note{margin:8px 0 10px;}
   .perf-capital{max-width:320px;}
+  /* The chip names the file's P&L column, so it wraps instead of being cut off on a phone. */
+  #perfAutoChip{white-space:normal;max-width:100%;height:auto;line-height:1.45;overflow-wrap:anywhere;}
   .gap-sample-banner{padding:8px 12px;margin-bottom:12px;border:1px solid var(--glass-border-bright);border-radius:var(--r-sm);background:var(--gold-dim);color:var(--text);font-size:13px;}
   .gap-group-h{font-size:12px;font-weight:600;color:var(--text-dim);margin:14px 0 6px;}
   .gap-cause-why{flex-basis:100%;color:var(--text-dim);font-size:12.5px;line-height:1.5;}
@@ -821,10 +826,11 @@
   .gap-status-matched.gap-pill{border-color:transparent;padding-inline:0;}
   #gapOut tr[data-status="ghost"] td, #gapOut tr[data-status="phantom"] td{background:color-mix(in srgb, var(--error) 8%, transparent);}
   #gapOut tr[data-status="duplicate"] td{background:color-mix(in srgb, var(--warn) 8%, transparent);}
-  .gap-status-wrong-side{color:var(--gold);}
-  #gapOut tr[data-status="wrong-side"] td{background:color-mix(in srgb, var(--gold) 10%, transparent);}
+  .gap-status-wrong-side{color:var(--wrong);}
+  #gapOut tr[data-status="wrong-side"] td{background:color-mix(in srgb, var(--wrong) 10%, transparent);}
   .gap-payload .st-note{margin:4px 0;}
   .gap-warn{color:var(--warn) !important;}
+  .gap-keys{overflow-wrap:anywhere;}
   .gap-keys code{font-family:var(--font-mono);color:var(--text);}
   .gap-dir{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:10px 0 4px;}
   .gap-dir label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-dim);}
@@ -858,7 +864,7 @@
   .gap-mk{cursor:pointer;}
   .gap-mk-matched{fill:var(--pass);opacity:.7;}
   .gap-mk-duplicate{fill:var(--warn);}
-  .gap-mk-wrong-side{fill:var(--gold);}
+  .gap-mk-wrong-side{fill:var(--wrong);}
   .gap-mk-ghost, .gap-mk-phantom{fill:var(--error);}
   .gap-mk:hover{opacity:1;stroke:var(--text);stroke-width:1;}
   .gap-tl-axis{grid-column:2;display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-faint);font-family:var(--font-mono);margin-top:3px;}
@@ -871,7 +877,7 @@
      Reality tab, so printing any other tab behaves as it did before this layout existed. */
   @media print{
     @page{margin:14mm;}
-    html:has(#panel-reality:not([hidden])){--text:#111;--text-dim:#444;--text-faint:#666;--glass:#f2f2f2;--glass-strong:#f6f6f6;--glass-border:#cfcfcf;--glass-border-bright:#999;--gold-dim:#eee;--pass:#1E7A4C;--warn:#8A5F00;--error:#B3261E;background:#fff !important;}
+    html:has(#panel-reality:not([hidden])){--text:#111;--text-dim:#444;--text-faint:#666;--glass:#f2f2f2;--glass-strong:#f6f6f6;--glass-border:#cfcfcf;--glass-border-bright:#999;--gold-dim:#eee;--pass:#1E7A4C;--warn:#8A5F00;--error:#B3261E;--wrong:#5B2FB0;background:#fff !important;}
     html:has(#panel-reality:not([hidden])) .gap-cause-id{color:#1E7A4C !important;}
     html:has(#panel-reality:not([hidden])) *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
     html:has(#panel-reality:not([hidden])) body{background:#fff !important;color:#111 !important;}
@@ -1258,7 +1264,7 @@
             <span class="gap-err" id="gapTradesErr" role="alert"></span>
           </div>
         </div>
-        <p class="gap-route-note" id="gapRouteNote" role="status" hidden></p>
+        <p class="gap-route-note" id="gapRouteNote" role="status"></p>
         <div class="gap-map" id="gapAlertsMap" hidden></div>
         <div class="gap-map" id="gapTradesMap" hidden></div>
         <fieldset class="gap-picker" id="gapAlertPicker" hidden></fieldset>
@@ -6563,6 +6569,9 @@ function stComputeMetrics(broker, data, props, runCfg){
     if (!m.all.count) return;
     window.__perfSource = null;
     $('perfReal').hidden = true;
+    /* Results and errors on screen may belong to a List of trades sent from Reality. */
+    $('calcOut').style.display = 'none';
+    $('calcErr').textContent = '';
     $('trades').value = m.all.count;
     $('winRate').value = isFinite(m.all.winPct) ? +m.all.winPct.toFixed(1) : '';
     $('avgWin').value = isFinite(m.all.avgWin) ? +m.all.avgWin.toFixed(2) : '';
