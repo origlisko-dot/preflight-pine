@@ -808,6 +808,15 @@ console.log('[11] Stage 7: Reality depth');
     && /(?:<b>)?Share snapshot(?:<\/b>)? copies a read-only link to this report; see <a href="#privacy">Privacy<\/a>\./.test(docsHtml)) ok('the privacy docs describe snapshot links');
   else fail('docs.html lacks the snapshot privacy paragraph or the #reality line');
 
+  /* Task 5: docs describe the delay figures, the 100-trigger note and the reminder */
+  const realityDoc = (docsHtml.match(/<section class="sec" id="reality">[\s\S]*?<\/section>/) || [''])[0];
+  const s7docs = [
+    ["TradingView's fire time", 'the delay definition'], ['9 in 10', 'the delay spread'], ['not always lag', 'the bar-open caveat'],
+    ['oldest kept trigger', 'the truncation note'], ['calendar file (.ics)', 'the export reminder'], ['21:00 UTC', 'the cleanup time'],
+  ].filter(([s]) => !realityDoc.includes(s)).map(([, what]) => what);
+  if (!s7docs.length && !/between a signal's bar and its alert/.test(realityDoc)) ok('the Reality docs describe the delay figures, the 100-trigger note and the reminder');
+  else fail('docs #reality does not describe: ' + s7docs.join(', ') + (/between a signal's bar and its alert/.test(realityDoc) ? ' (old median-delay line still there)' : ''));
+
   const edge = (indexHtml.match(/function renderEdgeFlags\(input\)\{[\s\S]*?\n\}/) || [''])[0];
   if (/can differ from live/.test(edge) && !/looks better than live/.test(edge) && /if a request\.security timeframe is higher than the chart/.test(edge)) ok('the Edge repaint flag says a backtest can differ from live, and conditions R9');
   else fail('the Edge repaint flag still says "looks better than live", or does not condition R9');

@@ -291,7 +291,7 @@
         <li data-en="<b>Duplicate.</b> More than one alert fired for the same backtest signal.">‏<b>כפילות.</b> יותר מהתראה אחת נורתה עבור אותו איתות בקטסט.</li>
         <li data-en="<b>Match rate.</b> Matched signals divided by matched, ghost and phantom together.">‏<b>שיעור התאמה.</b> איתותים תואמים חלקי סך התואמים, הרפאים והפנטומים.</li>
         <li data-en="<b>Ghost P&amp;L.</b> The backtest profit of trades whose entry or exit never fired, and its share of net profit. Shown when the trades file has a profit column.">‏<b>Ghost P&amp;L.</b> רווח הבקטסט של עסקאות שהכניסה או היציאה שלהן לא נורתה, וחלקו ברווח הנקי. מוצג כשבקובץ העסקאות יש עמודת רווח.</li>
-        <li data-en="<b>Median delay.</b> The typical number of seconds between a signal's bar and its alert.">‏<b>השהיה חציונית.</b> מספר השניות האופייני בין הבר של האיתות לבין ההתראה שלו.</li>
+        <li><b>Median delay.</b> For matched signals, the time from the trade's time in the List of trades to TradingView's fire time for its first alert in the Alerts log. The card also shows the delay 9 in 10 signals came within (from 10 matched signals), 99 in 100 (from 100) and the slowest one. A delay of a minute or more is not always lag: for a backtest trade TradingView lists the open time of the bar it filled on, so a stop or limit fill later in that bar adds that time. A signal that fired before its listed trade time is counted and named, not hidden.</li>
         <li><b>Wrong side.</b> Shown once you check direction (see below): the alert fired on time, but its message sent the other side of the trade. It still counts as matched in the match rate and the verdict, and the verdict sentence names how many there are.</li>
       </ul>
       <h3 data-en="The verdict">ההכרעה</h3>
@@ -319,6 +319,7 @@
       <h3 data-en="Keep and print a report">שמירה והדפסה של דוח</h3>
       <ul>
         <li><b>Timeline.</b> Backtest signals on the top lane, live alerts below. Red marks never fired or are missing from the backtest; amber marks are duplicates; violet marks sent the wrong side. Click a mark to find its row in the table.</li>
+        <li><b>Export reminder.</b> The report says when to export the Alerts log again before TradingView deletes triggers: 30 days after they were logged, in a cleanup that runs daily at 21:00 UTC, or sooner for an alert that fires often, because only its last 100 triggers are kept. While there is time, it offers a calendar file (.ics) made in the browser, with dates and generic text only. The sample report has no reminder.</li>
         <li data-en="<b>Save report</b> keeps the report in this browser. It appears under Saved reports in the Library tab, and <b>Open</b> shows it again without uploading the files.">‏<b>Save report</b> שומר את הדוח בדפדפן הזה. הוא מופיע תחת Saved reports בטאב הספרייה, ו-<b>Open</b> מציג אותו שוב בלי להעלות את הקבצים.</li>
         <li data-en="<b>Print report</b> prints the verdict, the figures, the timeline and every row on a light page. Your browser's print dialog can also save it as a PDF file.">‏<b>Print report</b> מדפיס את ההכרעה, המספרים, ציר הזמן וכל השורות על דף בהיר. חלון ההדפסה של הדפדפן יכול גם לשמור אותו כקובץ PDF.</li>
         <li><b>Share snapshot</b> copies a read-only link to this report; see <a href="#privacy">Privacy</a>.</li>
@@ -327,6 +328,7 @@
       <ul>
         <li data-en="A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.">איתות רפאים פירושו שלא נרשמה התראה עבור אותו איתות בקטסט. הלוג לא יכול להראות אם ההתראה הייתה פעילה באותו רגע.</li>
         <li data-en="Only the last 30 days and the last 100 triggers per alert are available.">זמינים רק 30 הימים האחרונים ו-100 ההפעלות האחרונות לכל התראה.</li>
+        <li>When an alert has 100 or more triggers in the file, TradingView has probably deleted older ones. The report says so and starts the live window at that alert's oldest kept trigger, so the cut part is not counted as ghosts; other selected alerts from before that point are not compared.</li>
         <li data-en="Works for strategies only; indicators have no trade list.">עובד לאסטרטגיות בלבד; לאינדיקטורים אין רשימת עסקאות.</li>
         <li data-en="Descriptive, not advice.">תיאורי, לא ייעוץ.</li>
       </ul>
