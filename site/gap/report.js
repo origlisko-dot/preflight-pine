@@ -196,7 +196,7 @@ export function median(values) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-function verdictOf(matched, ghost, phantom, matchRate) {
+export function verdictOf(matched, ghost, phantom, matchRate) {
   if (matched + ghost < THRESHOLDS.minSlots) return 'insufficient';
   if (ghost === 0 && phantom === 0) return 'clean';
   if (matchRate >= THRESHOLDS.minor) return 'minor';

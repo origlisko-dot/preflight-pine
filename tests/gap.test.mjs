@@ -1202,3 +1202,185 @@ test('CAN_EXPLAIN: R9 sentences are conditional and differ', () => {
   assert.deepEqual(SYMPTOM_RULES.ghost.slice(0, 2), ['R1', 'R9']);
   assert.deepEqual(SYMPTOM_RULES.phantom.slice(0, 2), ['R1', 'R9']);
 });
+
+/* ---------- stage 7: shared snapshot links ---------- */
+const share = await import('../site/gap/share.js');
+const { deflateRawSync } = await import('node:zlib');
+const NONE = { names: false, pnl: false, time: false };
+const snapOpen = () => {
+  const s = sample();
+  const r = buildReport(s.slots, s.trades, s.alerts, matchSlots(s.slots, s.alerts, opts(s)), 10800, DIR);
+  r.entriesOnly = false;
+  const meta = { alertNames: ['Trend Rider'], barSec: 3600, offsetSec: 10800, windowStart: s.windowStart, windowEnd: s.windowEnd,
+    entriesOnly: false, capped: [], alertsBeforeWindow: 0 };
+  return { r, meta };
+};
+const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const zLink = (obj) => '#snap=z' + b64url(deflateRawSync(Buffer.from(JSON.stringify(obj))));
+const openData = () => { const { r, meta } = snapOpen(); return share.snapshotData(r, meta, NONE); };
+const crafted = async (mutate) => { const d = openData(); mutate(d); return share.decodeSnapshot(zLink(d)); };
+
+test('share: the sample round-trips with nothing hidden', async () => {
+  const { r, meta } = snapOpen();
+  const e = await share.encodeSnapshot(r, meta, { redact: NONE, baseUrl: 'https://x.test/index.html' });
+  assert.equal(e.ok, true);
+  assert.equal(e.compressed, true);
+  assert.ok(e.hash.startsWith('#snap=z'));
+  assert.ok(e.length < 600, String(e.length));
+  assert.equal(e.url, 'https://x.test/index.html' + e.hash);
+  const d = await share.decodeSnapshot(e.hash);
+  assert.equal(d.ok, true);
+  assert.deepEqual(d.report.rows, r.rows);
+  for (const k of ['matched', 'ghost', 'phantom', 'duplicates', 'ghostPnl', 'ghostExits', 'medianDelaySec', 'wrongSide', 'verdict']) assert.deepEqual(d.report[k], r[k], k);
+  near(d.report.matchRate, 10 / 13);
+  assert.deepEqual(d.report.delay, r.delay);
+  assert.deepEqual(d.meta.alertNames, ['Trend Rider']);
+  assert.equal(d.meta.offsetSec, 10800);
+  assert.equal(d.meta.windowStart, 1791183602);
+  assert.equal(d.meta.windowEnd, 1791316800);
+});
+
+test('share: redacted by default, in the link itself', async () => {
+  const { r, meta } = snapOpen();
+  const data = share.snapshotData(r, meta, share.REDACT_DEFAULT);
+  assert.equal(data.t0, 0);
+  assert.equal(data.offsetSec, 0);
+  assert.deepEqual(data.names, ['']);
+  assert.equal(data.pnl, null);
+  assert.equal(data.hasPnl, true);
+  near(data.share, 200 / 480);
+  const json = JSON.stringify(data);
+  for (const bad of ['Trend Rider', 'BTCUSDT', 'action', '1791']) assert.ok(!json.includes(bad), bad);
+  const e = await share.encodeSnapshot(r, meta);
+  const d = await share.decodeSnapshot(e.hash);
+  assert.equal(d.ok, true);
+  assert.equal(d.report.ghostPnl, null);
+  near(d.report.ghostPnlShare, 200 / 480);
+  assert.equal(d.meta.alertNames, null);
+  assert.equal(d.meta.alertCount, 1);
+  assert.equal(d.meta.offsetSec, null);
+  assert.equal(d.meta.snapshot.timeHidden, true);
+  assert.equal(d.meta.windowStart, 2);
+  assert.equal(d.meta.windowEnd, 133200);
+  assert.equal(d.report.rows[0].t, 0);
+  assert.equal(d.report.rows[12].t, 126000);
+  assert.equal(d.report.matched, 10);
+  assert.equal(d.report.verdict, 'severe');
+});
+
+test('share: fmtElapsed', () => {
+  assert.equal(share.fmtElapsed(0), '+0d 00:00:00');
+  assert.equal(share.fmtElapsed(70205), '+0d 19:30:05');
+  assert.equal(share.fmtElapsed(126000), '+1d 11:00:00');
+});
+
+test('share: plain fallback without compression; a compressed link there is unsupported', async () => {
+  const { r, meta } = snapOpen();
+  const e = await share.encodeSnapshot(r, meta, { env: {} });
+  assert.equal(e.ok, true);
+  assert.equal(e.compressed, false);
+  assert.ok(e.hash.startsWith('#snap=j'));
+  const d = await share.decodeSnapshot(e.hash, {});
+  assert.equal(d.ok, true);
+  assert.equal(d.report.matched, 10);
+  const z = await share.encodeSnapshot(r, meta);
+  assert.deepEqual(await share.decodeSnapshot(z.hash, {}), { ok: false, reason: 'unsupported' });
+  assert.ok((await share.encodeSnapshot(r, meta, { compress: false })).hash.startsWith('#snap=j'));
+});
+
+test('share: the 8,000-character cap and the base URL', async () => {
+  assert.equal((await share.decodeSnapshot('#snap=z' + 'A'.repeat(8000))).reason, 'too-long');
+  const { r, meta } = snapOpen();
+  const long = await share.encodeSnapshot(r, meta, { baseUrl: 'https://x.test/' + 'a'.repeat(8000) });
+  assert.equal(long.ok, false);
+  assert.equal(long.reason, 'too-long');
+  assert.ok(long.length > 8000);
+  await assert.rejects(() => share.encodeSnapshot(r, meta, { baseUrl: 'https://x.test/index.html#code=abc' }));
+  await assert.rejects(() => share.encodeSnapshot(r, meta, { baseUrl: 'https://x.test/index.html?x=1' }));
+});
+
+test('share: a zip bomb is refused by its inflated size', async () => {
+  const d = openData();
+  d.names = ['a'.repeat(5_000_000)];
+  const link = zLink(d);
+  assert.ok(link.length < 8000, String(link.length));
+  assert.equal((await share.decodeSnapshot(link)).reason, 'too-large');
+});
+
+test('share: a strict schema refuses crafted links', async () => {
+  const cases = {
+    'status <b>': (d) => { d.rows[0][3] = '<b>'; },
+    'status constructor': (d) => { d.rows[0][3] = 'constructor'; },
+    'status __proto__': (d) => { d.rows[0][3] = '__proto__'; },
+    'kind toString': (d) => { d.rows[0][1] = 'toString'; },
+    'an extra key': (d) => { d.html = '<script>'; },
+    'red as an array': (d) => { d.red = [false, false, false]; },
+    'a bidi name': (d) => { d.names = ['Trend\u202eRider']; },
+    'a name under red.names': (d) => { d.red.names = true; },
+    't0 under red.time': (d) => { d.red.time = true; d.offsetSec = 0; },
+    'offset under red.time': (d) => { d.red.time = true; d.t0 = 0; },
+    't0 1e17': (d) => { d.t0 = 1e17; },
+    'offset not on a half hour': (d) => { d.offsetSec = 900; },
+    'barSec 61': (d) => { d.barSec = 61; },
+    'wrong side without dir': (d) => { d.dir = false; d.rows[0][3] = 'w'; },
+    'delay out of range': (d) => { d.rows[0][5] = 99999; },
+    'rows reversed': (d) => { d.rows.reverse(); },
+    'P&L under red.pnl': (d) => { d.red.pnl = true; },
+    'a ghost with an alert': (d) => { const g = d.rows.find((x) => x[3] === 'g'); g[4] = 1; },
+    'a phantom with a trade': (d) => { const p = d.rows.find((x) => x[3] === 'p'); p[2] = [1]; },
+    'markup in tradeNos': (d) => { d.rows[0][2] = ['<img>']; },
+    'tradeNos not ascending': (d) => { const b = d.rows.find((x) => x[2].length === 1); b[2] = [3, 2]; },
+    'a row of length 5': (d) => { d.rows[0] = d.rows[0].slice(0, 5); },
+    'dup too large': (d) => { d.dup = 50; },
+    'a fractional dt': (d) => { d.rows[1][0] = 0.5; },
+    'no names': (d) => { d.names = []; },
+    '51 names': (d) => { d.names = Array.from({ length: 51 }, (_, i) => 'n' + i); },
+    'a 101-char name': (d) => { d.names = ['x'.repeat(101)]; },
+    'v as a string': (d) => { d.v = '1'; },
+  };
+  for (const [name, mutate] of Object.entries(cases)) {
+    const res = await crafted(mutate);
+    assert.deepEqual(res, { ok: false, reason: 'damaged' }, name);
+  }
+  assert.deepEqual(await crafted((d) => { d.v = 2; }), { ok: false, reason: 'newer' });
+});
+
+test('share: markup in a shown alert name decodes as plain text', async () => {
+  const res = await crafted((d) => { d.names = ['<img src=x onerror=alert(1)>']; });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.meta.alertNames, ['<img src=x onerror=alert(1)>']);
+});
+
+test('share: charset and base64 errors are damaged', async () => {
+  for (const t of ['#snap=zAB"<x>', '#snap=zAAECAwQF', '#snap=j' + b64url(Buffer.from('{"v":1')), '#snap=', '#snap=j' + b64url(Buffer.from([0xff, 0xfe]))]) {
+    assert.deepEqual(await share.decodeSnapshot(t), { ok: false, reason: 'damaged' }, t);
+  }
+  assert.deepEqual(await share.decodeSnapshot(null), { ok: false, reason: 'damaged' });
+});
+
+test('share: encode refuses names a link cannot carry, unless they are hidden', async () => {
+  const { r, meta } = snapOpen();
+  const bad = { ...meta, alertNames: ['Trend\u0007Rider'] };
+  assert.deepEqual(await share.encodeSnapshot(r, bad, { redact: NONE }), { ok: false, reason: 'names' });
+  assert.equal((await share.encodeSnapshot(r, bad)).ok, true);
+});
+
+test('share: the verdict and counts are recomputed from the rows', async () => {
+  const d = openData();
+  const m = d.rows.find((x) => x[3] === 'm');
+  const twelve = { ...d, dup: 0, hasPnl: false, pnl: null, share: null, rows: Array.from({ length: 12 }, (_, i) => [i * 3600, 'n', [i + 1], 'm', 1, 2]), ws: 0 };
+  const clean = await share.decodeSnapshot(zLink(twelve));
+  assert.equal(clean.ok, true);
+  assert.equal(clean.report.verdict, 'clean');
+  assert.equal(clean.report.matched, 12);
+  const nine = { ...twelve, rows: [...twelve.rows.slice(0, 8), [8 * 3600, 'n', [9], 'g', 0, null]] };
+  assert.equal((await share.decodeSnapshot(zLink(nine))).report.verdict, 'insufficient');
+  assert.ok(m);
+});
+
+test('share: no ghosts means no ghost P&L', async () => {
+  const d = openData();
+  const noGhost = { ...d, dup: 0, rows: [[0, 'n', [1], 'm', 1, 2]], ws: 0 };
+  assert.deepEqual(await share.decodeSnapshot(zLink({ ...noGhost, pnl: 50, share: 0.5 })), { ok: false, reason: 'damaged' });
+  assert.equal((await share.decodeSnapshot(zLink({ ...noGhost, pnl: 0, share: 0 }))).ok, true);
+});
