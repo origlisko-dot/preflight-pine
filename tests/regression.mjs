@@ -620,6 +620,30 @@ console.log('[10] Stage 6: Reality next');
   if (/report\.invalidJson/.test((gapUi.match(/function causesHtml\(report\) \{[\s\S]*?\n\}/) || [''])[0])) ok('the causes block shows for broken JSON even with no ghost or phantom');
   else fail('causesHtml hides the A3/A6 group when nothing else is wrong');
 
+  /* The docs describe what stage 6 added, in the app's own words */
+  const reality = (docsHtml.match(/<section class="sec" id="reality">[\s\S]*?<\/section>/) || [''])[0];
+  const edgeDoc = (docsHtml.match(/<section class="sec" id="edge">[\s\S]*?<\/section>/) || [''])[0];
+  const docLines = [
+    [reality, 'anywhere on the Reality tab', 'drop anywhere'],
+    [reality, 'recognised by its column headers', 'routing by headers'],
+    [reality, '#sample', 'the sample link'],
+    [reality, 'Can explain your', 'grouped causes'],
+    [reality, 'calculates once per bar close', 'the bar-close note'],
+    [reality, 'My alert fires on entries only', 'the exit hint'],
+    [reality, 'Wrong side', 'the wrong-side status'],
+    [reality, 'Check direction', 'the direction mapper'],
+    [reality, 'Saving a report keeps both files, including these messages, in this browser.', 'the storage note'],
+    [edgeDoc, 'Check this edge', 'Check this edge'],
+    [edgeDoc, 'Backtest without ghost trades', 'the second column'],
+    [edgeDoc, 'Removing ghost trades does not reproduce what live did; phantom alerts have no P&amp;L in the backtest.', 'the caveat'],
+    [edgeDoc, 'Starting capital', 'the capital field'],
+  ];
+  const missingDoc = docLines.filter(([sec, s]) => !sec.includes(s)).map(([, , what]) => what);
+  if (!missingDoc.length && !/\bcaused?\b/i.test(reality.replace(/can cause/g, ''))) ok('docs.html describes every stage 6 feature (' + docLines.length + ' lines)');
+  else fail('docs.html does not describe: ' + missingDoc.join(', '));
+  if (/shared check link opens on the Check tab and runs the check/.test(docsHtml)) ok('docs say a shared link runs the check on arrival');
+  else fail('docs do not say a shared link runs the check');
+
   /* Found during the stage 6 browser check: each gutter number is a block span inside a
      white-space:pre gutter, so a "\n" after it added a blank row and the numbers and issue
      dots drifted one row further from their code line on every line. */

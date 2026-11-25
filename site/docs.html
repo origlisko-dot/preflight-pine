@@ -258,7 +258,7 @@
     <section class="sec" id="start">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5 3.5v13l10-6.5z" fill="#2FBF71"/></svg></span><span data-en="Quick start">התחלה מהירה</span></h2>
       <ol>
-        <li>Open the app. It opens on the <b>Reality</b> tab. Drop the alert log and the list of trades exported from TradingView, or press <b>Try with sample files</b>. See <a href="#reality">Reality Gap</a> for the export steps.</li>
+        <li>Open the app. It opens on the <b>Reality</b> tab. Drop the alert log and the list of trades exported from TradingView anywhere on the tab, or press <b>Try with sample files</b>. See <a href="#reality">Reality Gap</a> for the export steps.</li>
         <li>Tick the alerts that belong to the strategy and press <b>Compare</b>. The report shows the verdict, the timeline and every row.</li>
         <li>Paste the script into the <b>Check</b> tab, or into the report's <b>Paste your script</b> box, and press <b>Run check</b>. The 44 rules produce a readiness score and line-linked findings.</li>
         <li>For a rough backtest, the <b>Tester</b>, <b>Chart</b> and <b>Patterns</b> tabs sit under <b>Labs</b>. They approximate TradingView and say so on every run.</li>
@@ -281,9 +281,9 @@
       <ol>
         <li data-en="<b>Alerts log.</b> In TradingView open the Alerts panel, switch to <b>Log</b>, and choose <b>Export</b>.">‏<b>לוג ההתראות.</b> ב-TradingView פתחו את פאנל ההתראות, עברו ל-<b>Log</b> ובחרו <b>Export</b>.</li>
         <li data-en="<b>List of trades.</b> In the Strategy Tester open <b>List of trades</b> and choose <b>Export</b>.">‏<b>רשימת העסקאות.</b> ב-Strategy Tester פתחו את <b>List of trades</b> ובחרו <b>Export</b>.</li>
-        <li data-en="Drop both files on the Reality tab, tick the alerts that belong to the strategy, and press Compare. The bar size and the time zone of the trades file are detected; you can correct either.">גררו את שני הקבצים לטאב המציאות, סמנו את ההתראות ששייכות לאסטרטגיה ולחצו Compare. גודל הבר ואזור הזמן של קובץ העסקאות מזוהים אוטומטית, ואפשר לתקן כל אחד מהם.</li>
+        <li>Drop both files anywhere on the Reality tab, together or one at a time. Each file is recognised by its column headers and goes to its own slot, whichever slot you drop it on; a file that is not recognised goes to the slot you dropped it on, where you can map its columns by hand. Tick the alerts that belong to the strategy and press Compare. The bar size and the time zone of the trades file are detected; you can correct either.</li>
       </ol>
-      <p data-en="Both exports need a paid TradingView plan. No files yet? The tab's <b>Try with sample files</b> button loads a small example.">שני הייצואים דורשים מנוי TradingView בתשלום. אין עדיין קבצים? הכפתור <b>Try with sample files</b> בטאב טוען דוגמה קטנה.</p>
+      <p>Both exports need a paid TradingView plan. No files yet? On a first visit the Reality tab opens with a sample report, marked as sample data. <b>Try with sample files</b>, or <code>#sample</code> at the end of the app's address, shows it again at any time.</p>
       <h3 data-en="Reading the report">קריאת הדוח</h3>
       <ul>
         <li data-en="<b>Ghost signal.</b> The backtest shows an entry or exit, and no alert was logged for it.">‏<b>איתות רפאים.</b> הבקטסט מציג כניסה או יציאה, ושום התראה לא נרשמה עבורה.</li>
@@ -292,6 +292,7 @@
         <li data-en="<b>Match rate.</b> Matched signals divided by matched, ghost and phantom together.">‏<b>שיעור התאמה.</b> איתותים תואמים חלקי סך התואמים, הרפאים והפנטומים.</li>
         <li data-en="<b>Ghost P&amp;L.</b> The backtest profit of trades whose entry or exit never fired, and its share of net profit. Shown when the trades file has a profit column.">‏<b>Ghost P&amp;L.</b> רווח הבקטסט של עסקאות שהכניסה או היציאה שלהן לא נורתה, וחלקו ברווח הנקי. מוצג כשבקובץ העסקאות יש עמודת רווח.</li>
         <li data-en="<b>Median delay.</b> The typical number of seconds between a signal's bar and its alert.">‏<b>השהיה חציונית.</b> מספר השניות האופייני בין הבר של האיתות לבין ההתראה שלו.</li>
+        <li><b>Wrong side.</b> Shown once you check direction (see below): the alert fired on time, but its message sent the other side of the trade. It still counts as matched in the match rate and the verdict, and the verdict sentence names how many there are.</li>
       </ul>
       <h3 data-en="The verdict">ההכרעה</h3>
       <ul>
@@ -301,10 +302,23 @@
         <li data-en="<b>Significant gap.</b> Match rate from 80% up to 95%.">‏<b>Significant gap.</b> שיעור התאמה בין 80% ל-95%.</li>
         <li data-en="<b>Severe gap.</b> Match rate below 80%.">‏<b>Severe gap.</b> שיעור התאמה מתחת ל-80%.</li>
       </ul>
-      <p data-en="When the script is in the Check tab, or pasted into the report's own <b>Paste your script</b> box, the report also lists the repaint and alert rules found in it that can cause the gap, each linked to its line.">כשהסקריפט נמצא בטאב הבדיקה, או מודבק בתיבת <b>Paste your script</b> שבדוח עצמו, הדוח מפרט גם את כללי הריפיינטינג וההתראות שנמצאו בו ויכולים לגרום לפער, כל אחד מקושר לשורה שלו.</p>
+      <h3>Rules in your script that can explain the gap</h3>
+      <p>When the script is in the Check tab, or pasted into the report's own <b>Paste your script</b> box, the report lists the rules found in it that can explain what it saw, grouped by observation (for example "Can explain your 2 ghosts"), each with one sentence on how and a link to its line. A rule in the list is a candidate, not a proven reason.</p>
+      <ul>
+        <li>If the strategy, as written, calculates once per bar close (<code>calc_on_every_tick</code> and <code>calc_on_order_fills</code> off), rules about what happens inside a live bar cannot apply to it. They are set aside under their own heading, with a note that switching either option on in the strategy's Properties brings them back.</li>
+        <li>When the selected messages mix JSON with text that is not JSON, the rules that build JSON by hand are listed for those messages too.</li>
+        <li>If every ghost is an exit, the report suggests ticking <b>My alert fires on entries only</b> and comparing again.</li>
+      </ul>
+      <h3>Alert messages and direction</h3>
+      <ul>
+        <li>The <b>Alert messages</b> block reads the messages of the selected alerts only: how many are JSON, which keys and values they carry, and alerts that went to a different ticker from the rest. A warning appears when some messages are JSON and others are not, because a webhook that expects JSON rejects the rest.</li>
+        <li><b>Check direction</b> compares each matched signal with the side of its backtest rows: an entry long or an exit short is a buy, an exit long or an entry short is a sell. Choose the key that carries the order side and its buy and sell values. PineCheck suggests them from the messages but applies them only when you press Check direction; the sample report checks its own.</li>
+        <li>A bar whose trade rows do not say long or short is not judged. If the mapping judges no signal at all, the report says so instead of showing a count.</li>
+        <li>Saving a report keeps both files, including these messages, in this browser. The direction mapping is saved with it.</li>
+      </ul>
       <h3 data-en="Keep and print a report">שמירה והדפסה של דוח</h3>
       <ul>
-        <li data-en="<b>Timeline.</b> Backtest signals on the top lane, live alerts below. Red marks never fired or are missing from the backtest; amber marks are duplicates. Click a mark to find its row in the table.">‏<b>ציר הזמן.</b> איתותי הבקטסט בנתיב העליון, ההתראות החיות מתחתיו. סימון אדום לא נורה או חסר בבקטסט; סימון כתום הוא כפילות. לחצו על סימון כדי למצוא את השורה שלו בטבלה.</li>
+        <li><b>Timeline.</b> Backtest signals on the top lane, live alerts below. Red marks never fired or are missing from the backtest; amber marks are duplicates; violet marks sent the wrong side. Click a mark to find its row in the table.</li>
         <li data-en="<b>Save report</b> keeps the report in this browser. It appears under Saved reports in the Library tab, and <b>Open</b> shows it again without uploading the files.">‏<b>Save report</b> שומר את הדוח בדפדפן הזה. הוא מופיע תחת Saved reports בטאב הספרייה, ו-<b>Open</b> מציג אותו שוב בלי להעלות את הקבצים.</li>
         <li data-en="<b>Print report</b> prints the verdict, the figures, the timeline and every row on a light page. Your browser's print dialog can also save it as a PDF file.">‏<b>Print report</b> מדפיס את ההכרעה, המספרים, ציר הזמן וכל השורות על דף בהיר. חלון ההדפסה של הדפדפן יכול גם לשמור אותו כקובץ PDF.</li>
       </ul>
@@ -452,14 +466,16 @@
 
     <section class="sec" id="edge">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="3" y="12" width="3.2" height="5" rx="0.6" fill="#2FBF71"/><rect x="8.4" y="7.5" width="3.2" height="9.5" rx="0.6" fill="#2FBF71"/><rect x="13.8" y="3" width="3.2" height="14" rx="0.6" fill="#2FBF71"/></svg></span><span data-en="Edge assessment — how the Performance tab thinks">הערכת יתרון — איך טאב הביצועים חושב</span></h2>
-      <p class="lede" data-en="No code involved — this tab evaluates whether numbers (yours, or auto-filled from the Strategy Tester) actually point to an edge. It follows the same six-point review a careful human would run before trusting a backtest.">לא בודק קוד — הטאב הזה מעריך אם מספרים (שלכם, או שהתמלאו אוטומטית מה-Strategy Tester) בכלל מעידים על יתרון. הוא עוקב אחרי אותה בדיקה בת שישה סעיפים שאדם קפדני היה מריץ לפני שהוא סומך על בקטסט.</p>
+      <p class="lede">No code involved: this tab evaluates whether numbers (yours, your List of trades sent from a Reality report, or a Strategy Tester run) actually point to an edge. It follows the same six-point review a careful human would run before trusting a backtest.</p>
+      <h3>From a Reality report: Check this edge</h3>
+      <p>On a Reality report whose trades file has a P&amp;L column, <b>Check this edge</b> fills the four fields from every trade in the List of trades, names the P&amp;L column it read, and opens this tab. A table shows two columns side by side: "Backtest, all trades" and "Backtest without ghost trades", which leaves out the trades whose entry never fired live. Removing ghost trades does not reproduce what live did; phantom alerts have no P&amp;L in the backtest. If the file has no losing or no winning trade, the break-even check does not run and says why. Typing your own numbers, or sending a Strategy Tester run, replaces the List of trades.</p>
       <ol>
         <li data-en="<b>Entry vs. money management.</b> A strong exit/risk framework can carry a mediocre entry in-sample. Test a flat &quot;enter on signal, exit after N bars&quot; version to isolate whether the entry itself has an edge.">‏<b>כניסה מול ניהול כסף.</b> מסגרת יציאה/סיכון חזקה יכולה לגרור כניסה בינונית בתוך-מדגם. בדקו גרסה שטוחה של &quot;כניסה על הסיגנל, יציאה אחרי N ברים&quot; כדי לבודד אם לכניסה עצמה יש יתרון.</li>
         <li data-en="<b>Breakeven math.</b> For reward:risk R, breakeven win rate = 1 / (1 + R). The calculator compares your actual win rate to that line, with margin.">‏<b>מתמטיקת נקודת איזון.</b> עבור יחס סיכוי:סיכון R, אחוז ההצלחה בנקודת האיזון הוא 1/(1+R). המחשבון משווה את אחוז ההצלחה בפועל מול הקו הזה, עם מרווח.</li>
         <li data-en="<b>Sample size.</b> Under ~30 trades is anecdote; 100+ is a starting point — ideally spread across a few market regimes, not one trending year.">‏<b>גודל מדגם.</b> פחות מ-30 עסקאות זו אנקדוטה; 100+ זו נקודת התחלה — רצוי פרוסה על כמה משטרי שוק, לא שנה מגמתית אחת.</li>
         <li data-en="<b>Contamination.</b> The Red flags panel re-runs the Validator on your Check-tab script and surfaces any repaint/look-ahead findings (R1–R8) directly here — the most common way a great backtest is fiction.">‏<b>זיהום.</b> פאנל הדגלים האדומים מריץ מחדש את הולידטור על הסקריפט בטאב הבדיקה וחושף כאן ישירות כל ממצא ריפיינטינג/מידע עתידי (R1–R8) — הדרך הנפוצה ביותר שבה בקטסט מעולה הוא בדיון.</li>
         <li data-en="<b>Cost & fill realism.</b> The commission/slippage checkbox feeds straight into the verdict — a strategy profitable at zero cost and underwater at realistic cost has no edge.">‏<b>מציאותיות עלויות ומילויים.</b> תיבת הסימון עמלה/slippage מוזנת ישירות להכרעה — אסטרטגיה רווחית בעלות אפס ומפסידה בעלות ריאלית — אין לה יתרון.</li>
-        <li data-en="<b>Robustness.</b> When a Strategy Tester run with 10+ trades is loaded, a 300-run Monte Carlo reshuffles the trade order and reports the resulting max-drawdown range — a tight range means the edge doesn't live on lucky sequencing.">‏<b>עמידות.</b> כשקיימת הרצת Strategy Tester עם 10+ עסקאות, סימולציית Monte Carlo בת 300 הרצות מערבבת את סדר העסקאות ומדווחת את טווח ה-drawdown המקסימלי המתקבל — טווח צר אומר שהיתרון לא חי על סידור עסקאות בר-מזל.</li>
+        <li><b>Robustness.</b> With 10 or more trades from a List of trades or a Strategy Tester run, a 300-run Monte Carlo reshuffles the trade order and reports the resulting max-drawdown range. A tight range means the edge doesn't live on lucky sequencing. For a List of trades the range is shown in the file's P&amp;L units, or as a share of the optional <b>Starting capital</b> you enter.</li>
       </ol>
       <div class="callout"><span class="ci"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="none" stroke="#E8B33C" stroke-width="1.4"/><path d="M8 4.5v4M8 10.7v.1" stroke="#E8B33C" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-en="This methodology mirrors the strategy-backtest-review skill this tool is built on — a straight, technically grounded second opinion, not a hype machine."><b>המתודולוגיה כאן</b> משקפת את ה-skill strategy-backtest-review שעליו הכלי נבנה — חוות דעת שנייה ישרה ומבוססת טכנית, לא מכונת התלהבות.</span></div>
     </section>
@@ -499,6 +515,7 @@
       <ul>
         <li data-en="<span class='kbd ltr-inline'>⌘⏎</span> / <span class='kbd ltr-inline'>Ctrl+↵</span> — run the check from anywhere in the editor."><span class="kbd ltr-inline">⌘⏎</span> / <span class="kbd ltr-inline">Ctrl+↵</span> — הרצת בדיקה מכל מקום בעורך.</li>
         <li data-en="Clicking a finding's line badge jumps the editor to that line; clicking a trade row focuses the chart on that trade.">לחיצה על תג השורה של ממצא קופצת לשורה בעורך; לחיצה על שורת עסקה ממקדת את הגרף עליה.</li>
+        <li>A shared check link opens on the Check tab and runs the check straight away, with no welcome screen.</li>
         <li data-en="The language toggle (top-right) and your Free/Pro state persist locally between visits.">מתג השפה (למעלה) ומצב ה-Free/Pro נשמרים מקומית בין ביקורים.</li>
       </ul>
     </section>
