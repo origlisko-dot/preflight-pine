@@ -43,6 +43,8 @@ else fail(`expected 44 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].so
 
 /* ---------- 2. Engine execution: buggy example => 14 findings ---------- */
 console.log('[2] Buggy-example anchor (engine executed in sandbox)');
+/* The evaluated page script, kept for later sections that call its functions. */
+let engine = null;
 try {
   // Absorb-everything stub: any property access or call returns another stub,
   // so top-level DOM wiring in the page script does not crash the sandbox.
@@ -89,6 +91,7 @@ try {
     if (typeof sandbox.runAllChecks !== 'function') throw e;
   }
   if (typeof sandbox.runAllChecks !== 'function') throw new Error('runAllChecks not defined after eval');
+  engine = sandbox;
   if (typeof sandbox.BUGGY_EXAMPLE !== 'string') {
     // Function declarations hoist, but consts do not — if top-level DOM wiring
     // threw mid-block, re-eval just the BUGGY_EXAMPLE declaration.
@@ -454,6 +457,175 @@ console.log('[10] Stage 5: app UX');
   const narrow = (indexHtml.match(/@media \(max-width:374px\)\{[^\n]*/) || [''])[0];
   if (/\.topbar-inner\{gap:6px;padding:10px 10px;?\}/.test(narrow) && /\.dock-btn\{padding:8px 8px;?\}/.test(narrow)) ok('360 px phones: one more tightening step keeps the bar from scrolling');
   else fail('no 374px step for 360 px phones');
+}
+
+/* ---------- 13. Stage 6: Reality, next five features ---------- */
+console.log('[10] Stage 6: Reality next');
+{
+  const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  /* Causes: the execution model is read from strategy() */
+  const model = engine && typeof engine.scriptModel === 'function' ? engine.scriptModel : null;
+  if (!model) fail('scriptModel(code) is not defined beside runAllChecks');
+  else {
+    const head = '//@version=6\n';
+    const none = { isStrategy: false, everyTick: null, onFills: null, pooc: null, pyramiding: null };
+    const cases = [
+      ['a default strategy calculates on bar close', head + 'strategy("X", overlay = true)\n',
+        { isStrategy: true, everyTick: false, onFills: false, pooc: false, pyramiding: 0, haOnly: false }],
+      ['named arguments are read, across lines', head + 'strategy("X",\n     calc_on_every_tick = true,\n     pyramiding = 3, process_orders_on_close=true)\n',
+        { isStrategy: true, everyTick: true, onFills: false, pooc: true, pyramiding: 3, haOnly: false }],
+      ['a flag that is not a literal is unknown', head + 'useTicks = input.bool(false)\nstrategy("X", calc_on_every_tick = useTicks, calc_on_order_fills = true)\n',
+        { isStrategy: true, everyTick: null, onFills: true, pooc: false, pyramiding: 0, haOnly: false }],
+      ['an indicator is not a strategy', head + 'indicator("X")\nplot(close)\n', none],
+      ['a strategy() inside a comment or string is ignored', head + '// strategy("old", calc_on_every_tick = true)\nindicator("X strategy(")\n', none],
+      ['many positional arguments leave the flags unknown', head + 'strategy("X", "x", true, format.price, 2, scale.right, 5, true, true)\n',
+        { isStrategy: true, everyTick: null, onFills: null, pooc: false, pyramiding: null, haOnly: false }],
+      ['string arguments count as positional (review C11)', head + 'strategy("My strategy", "MS", true, format.price, 2, scale.right, 1, true)\n',
+        { isStrategy: true, everyTick: null, onFills: null, pooc: false, pyramiding: null, haOnly: false }],
+      ['Heikin-Ashi alone is flagged haOnly', head + 'strategy("X")\nha = ticker.heikinashi(syminfo.tickerid)\n',
+        { isStrategy: true, everyTick: false, onFills: false, pooc: false, pyramiding: 0, haOnly: true }],
+      ['Heikin-Ashi with Renko is not haOnly', head + 'strategy("X")\nha = ticker.heikinashi(syminfo.tickerid)\nrk = ticker.renko(syminfo.tickerid, "ATR", 10)\n',
+        { isStrategy: true, everyTick: false, onFills: false, pooc: false, pyramiding: 0, haOnly: false }],
+      ['no entry point', head + 'plot(close)\n', null],
+      ['a strategy( that never closes', head + 'strategy("X", overlay = true\n', null],
+    ];
+    const bad = cases.filter(([, src, want]) => !same(model(src), want)).map(([name, src]) => name + ' -> ' + JSON.stringify(model(src)));
+    if (!bad.length) ok('scriptModel reads the execution model in ' + cases.length + ' cases');
+    else fail('scriptModel: ' + bad.join('; '));
+  }
+  const causes = (gapUi.match(/function causesHtml\([\s\S]*?\n\}/) || [''])[0];
+  if (/window\.scriptModel\(code\)/.test(causes) && /selectCauses\(report, [^)]*model\)/.test(causes)) ok('the report passes the script model to cause selection');
+  else fail('causesHtml does not pass scriptModel(code) to selectCauses');
+  if (/Can explain your /.test(causes) && /BAR_CLOSE_NOTE/.test(causes) && /EXIT_HINT/.test(causes)) ok('causes are grouped by what the report saw, with the bar-close note and the exit hint');
+  else fail('causesHtml lacks the "Can explain your" groups, the bar-close note or the exit hint');
+  if (!/\bcaused\b/i.test(gapUi)) ok('the Reality tab never says "caused"');
+  else fail('gap/ui.js says "caused"');
+
+  /* One drop zone: files anywhere on the panel, each routed by its headers */
+  const take = (gapUi.match(/async function takeFiles\([\s\S]*?\n\}/) || [''])[0];
+  if (/from '\.\/classify\.js'/.test(gapUi) && /classifyCsv\(/.test(take) && /routeFiles\(/.test(take)) ok('dropped files are classified by their headers and routed to a slot');
+  else fail('gap/ui.js has no takeFiles() that uses classifyCsv and routeFiles');
+  if (/\$\('panel-reality'\)\.addEventListener\('drop'/.test(gapUi) && !/files\[0\]/.test(gapUi)) ok('a drop anywhere on the Reality panel is read, and more than the first file');
+  else fail('no panel-wide drop listener, or only files[0] is read');
+  /* Never hidden: a live region that is display:none when its text changes is not announced (review C27). */
+  if (/<p[^>]*id="gapRouteNote"[^>]*role="status"/.test(indexHtml) && !/id="gapRouteNote"[^>]*hidden/.test(indexHtml)
+    && !/gapRouteNote'\)\.hidden/.test(gapUi) && !/box\.hidden/.test(take) && /gapRouteNote/.test(take)) ok('routing is announced in a status line that is never hidden');
+  else fail('no #gapRouteNote status line, it is hidden, or takeFiles never writes to it');
+  if ((indexHtml.match(/<input type="file" id="gap(Alerts|Trades)File"[^>]*\smultiple/g) || []).length === 2) ok('each file picker accepts both files at once');
+  else fail('the Reality file pickers do not accept multiple files');
+
+  /* Export guide: the same steps as the docs, nothing more specific */
+  const guide = (indexHtml.match(/<details class="gap-export"[\s\S]*?<\/details>/) || [''])[0];
+  const steps = [...guide.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1].trim());
+  const loose = steps.filter((s) => !docsHtml.includes(s));
+  if (guide && steps.length === 2 && !loose.length && /href="docs\.html#reality"/.test(guide)) ok('the export guide repeats the two docs steps and links to the docs');
+  else fail('export guide missing, not two steps, not linked to docs.html#reality, or says more than the docs: ' + loose.join(' | '));
+  const printAt = indexHtml.indexOf('@media print');
+  const printBlock = printAt === -1 ? '' : indexHtml.slice(printAt, printAt + 4000);
+  if (/\.gap-export/.test(printBlock) && /\.gap-route-note/.test(printBlock)) ok('the export guide and the routing note stay out of the printed report');
+  else fail('the print rules do not hide .gap-export and .gap-route-note');
+
+  /* Sample report first, and links that carry their own destination */
+  const deep = (indexHtml.match(/const DEEP_LINK = [^\n]*/) || [''])[0];
+  const splashInit = (indexHtml.match(/\(function initSplash\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/code=/.test(deep) && /sample/.test(deep) && /gap/.test(deep) && /DEEP_LINK/.test(splashInit) && !/saveProfile|enterApp/.test(splashInit)) ok('#code=, #sample and #gap links skip the splash without saving a profile');
+  else fail('initSplash does not skip the splash for #code=, #sample and #gap, or it saves a profile for a link visitor');
+  const banner = 'Sample data. Drop your own two files to replace it.';
+  if (gapUi.includes(banner) && /\.gap-sample-banner\{/.test(indexHtml)) ok('a sample report says it is sample data');
+  else fail('no "' + banner + '" banner on a sample report');
+  const seen = (gapUi.match(/function firstVisit\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/try \{[\s\S]*pc\.seenSample[\s\S]*\} catch/.test(seen) && /catch \(e\) \{ return false; \}/.test(seen) && /preflight-profile/.test(seen)) ok('the automatic sample shows once, only to a new visitor, and never when storage is blocked');
+  else fail('firstVisit() does not guard pc.seenSample with try/catch, or does not skip returning users');
+  if (/window\.gapLoadSamples = loadSamples;/.test(gapUi) && /addEventListener\('hashchange'/.test(gapUi) && /location\.hash === '#sample'/.test(gapUi)) ok('#sample loads the sample report, on load and on a later hash change');
+  else fail('gap/ui.js does not export gapLoadSamples or does not react to #sample');
+  const shareLoad = (indexHtml.match(/\(function loadFromShareLinkIfPresent\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/if \(decoded\)\{[\s\S]*sharedScriptLoaded = true;/.test(shareLoad) && /if \(sharedScriptLoaded\) runBtn\.click\(\);/.test(indexHtml)
+    && indexHtml.indexOf('if (sharedScriptLoaded) runBtn.click();') > indexHtml.indexOf("runBtn.addEventListener('click'")) ok('a shared script is checked on arrival, after the Run handler exists');
+  else fail('a #code= link still needs a press on Run');
+  if (!/Coverage tab|טאב "כיסוי"/.test(indexHtml) && /href="docs\.html#limits"/.test(indexHtml)) ok('the clean-result note points to the docs, not to a tab that does not exist');
+  else fail('the clean-result note still points to a Coverage tab');
+  const claim = /example script[^.<]{0,80}(sample files|sample report|sample data)|(sample files|sample report|sample data)[^.<]{0,80}(from|by) the example script/i;
+  if (!claim.test(indexHtml) && !claim.test(gapUi)) ok('no copy ties the example script to the sample files');
+  else fail('some copy links the example script to the sample files');
+
+  /* Task 4: the real trade list goes into Performance */
+  if (/id="gapPerfBtn"/.test(gapUi) && /tradeStats\(/.test(gapUi) && /window\.__perfSource = \{/.test(gapUi)) ok('a report with P&L offers "Check this edge" and hands its trades to Performance');
+  else fail('gap/ui.js has no #gapPerfBtn, does not call tradeStats(), or does not set window.__perfSource');
+  if (/<div id="perfReal"[^>]*hidden><\/div>/.test(indexHtml)) ok('Performance has a #perfReal box, hidden until a trade list is sent');
+  else fail('no hidden #perfReal box in the Performance panel');
+  const caveat = 'Removing ghost trades does not reproduce what live did; phantom alerts have no P&amp;L in the backtest.';
+  if (gapUi.includes(caveat) && gapUi.includes('Backtest, all trades') && gapUi.includes('Backtest without ghost trades')) ok('the two-column table is labelled as the spec rules and carries its caveat');
+  else fail('the Performance table misses its column labels or the caveat "' + caveat + '"');
+  const edge = (indexHtml.match(/function renderEdgeFlags\(input\)\{[\s\S]*?\n\}/) || [''])[0];
+  if (edge.includes('window.__perfSource') && edge.indexOf('window.__perfSource') < edge.indexOf('__stGetLast')) ok('the Monte Carlo box reads the trade list before the Strategy Tester run');
+  else fail('renderEdgeFlags does not prefer window.__perfSource over __stGetLast');
+  const autofill = (indexHtml.match(/function stAutofillPerf\(\)\{[\s\S]*?\n  \}/) || [''])[0];
+  if (/window\.__perfSource = null;/.test(autofill)) ok('a Strategy Tester fill replaces the trade list as the Monte Carlo source');
+  else fail('stAutofillPerf does not clear window.__perfSource');
+  if (/\['trades', 'winRate', 'avgWin', 'avgLoss'\]\.forEach[\s\S]{0,200}addEventListener\('input'[\s\S]{0,200}__perfSource = null/.test(indexHtml)) ok('typing your own numbers drops the trade list as the Monte Carlo source');
+  else fail('editing a Performance field by hand leaves the trade list as the Monte Carlo source');
+
+  /* Task 5: payload and direction audit */
+  if (/auditPayloads\(inp\.alerts\)/.test(gapUi) && !/auditPayloads\(state\.alertsAll\)/.test(gapUi)) ok('the payload audit reads only the selected alerts');
+  else fail('the payload audit does not run on the selected alerts (inp.alerts)');
+  const storeNote = 'Saving a report keeps both files, including these messages, in this browser.';
+  if (gapUi.includes(storeNote)) ok('the Payload block carries the storage note');
+  else fail('no storage note "' + storeNote + '" in the Payload block');
+  if (/id="gapDirBtn"/.test(gapUi) && /suggestDirection\(/.test(gapUi) && /buildReport\([^)]*state\.direction\)/.test(gapUi)) ok('the direction mapper is offered, prefilled, and its mapping reaches buildReport');
+  else fail('no Check direction button, no suggested mapping, or buildReport is not given state.direction');
+  const samplesFn = (gapUi.match(/function loadSamples\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/state\.direction = \{ key: 'action', buy: 'buy', sell: 'sell' \}/.test(samplesFn)) ok('the sample confirms its own direction mapping (ruling R-5)');
+  else fail('loadSamples does not apply the sample\'s own mapping');
+  if (/direction: state\.direction/.test(gapUi) && /i\.direction \?\? null/.test(gapUi)) ok('a saved report keeps its direction, and an older one opens as not checked');
+  else fail('saveReport/openReport do not carry direction, or an older report would not open');
+  if (/\['all', 'ghost', 'phantom', 'duplicate', 'wrong-side'\]/.test(gapUi) && /'wrong-side': 1/.test(gapUi)) ok('the filter chips and the timeline know wrong-side');
+  else fail('filter chips or MARK_ORDER miss wrong-side');
+  if (/\.gap-status-wrong-side/.test(indexHtml) && /\.gap-mk-wrong-side/.test(indexHtml) && /tr\[data-status="wrong-side"\]/.test(indexHtml)) ok('wrong-side has its pill, row and timeline colour');
+  else fail('no CSS for wrong-side');
+  if (/counted as matched by time/.test(gapUi) && /on the wrong side/.test(gapUi)) ok('the card and the verdict sentence say a wrong-side signal still counts as matched (ruling R-4)');
+  else fail('the wrong-side card or verdict sentence is missing');
+
+  /* Stage 6 review fixes (UI) */
+  const picker = (gapUi.match(/\$\('gapAlertPicker'\)\.addEventListener\('change'[\s\S]*?\n  \}\);/) || [''])[0];
+  if (/state\.direction = null;/.test(picker)) ok('changing the alert selection drops the direction mapping (review C7)');
+  else fail('the alert picker keeps a direction mapping made for other messages');
+  if (/directionJudged === 0/.test(gapUi) && /checked no signal/.test(gapUi) && /alertAction\(/.test(gapUi)) ok('a mapping that judges nothing says so, and Check direction refuses values no message sends (review C2/C8/C13/C21)');
+  else fail('a mapping that judged nothing still reads as a pass, or Check direction accepts values no message sends');
+  if (/No trade in this file lost money/.test(gapUi) && /all\.wins === all\.count/.test(gapUi)) ok('a file with breakeven trades is not called "every trade is a win" (review C1/C16/C20)');
+  else fail('sendToPerformance still says every trade is a win when some broke even');
+  if (/toPrecision\(/.test((gapUi.match(/function sendToPerformance\(\) \{[\s\S]*?\n\}/) || [''])[0])) ok('small averages are not rounded to 0 before the break-even check (review C28)');
+  else fail('sendToPerformance rounds small averages to 0');
+  if (/These messages are empty/.test(gapUi)) ok('empty messages are not called plain text (review C5/C18/C24)');
+  else fail('empty messages are still described as plain text');
+  if (/Alerts went to ' \+ a\.tickers\.length \+ ' tickers/.test(gapUi)) ok('a ticker tie is reported without naming an outlier (review C6)');
+  else fail('no wording for a tie between tickers');
+  if (/Max drawdown, in trade order/.test(gapUi) && !/in file order/.test(gapUi)) ok('the drawdown row names the order it uses (review C17)');
+  else fail('the drawdown row still says "in file order"');
+  if (/--wrong:#/.test(indexHtml) && /\.gap-mk-wrong-side\{fill:var\(--wrong\)/.test(indexHtml) && /--wrong:#[0-9A-Fa-f]{6};background:#fff/.test(indexHtml)) ok('wrong-side has its own colour, also in print (review C23)');
+  else fail('wrong-side still shares the brand green, or has no print colour');
+  if (/#perfAutoChip\{[^}]*white-space:normal/.test(indexHtml) && /\.gap-keys\{[^}]*overflow-wrap:anywhere/.test(indexHtml)) ok('the Performance chip and long payload values wrap on a phone (review C25/C29)');
+  else fail('the chip or payload values are still clipped at 375 px');
+  const autofill2 = (indexHtml.match(/function stAutofillPerf\(\)\{[\s\S]*?\n  \}/) || [''])[0];
+  if (/calcOut'\)\.style\.display = 'none'/.test(autofill2) && /calcErr'\)\.textContent = ''/.test(autofill2)) ok('a Strategy Tester fill clears results left from the trade list (review C9)');
+  else fail('stAutofillPerf leaves older results or errors on screen');
+  if (/\$\('gapDirBtn'\)\.focus\(\)/.test(gapUi) && /id="gapDirResult" role="status"/.test(gapUi)) ok('Check direction keeps focus on the mapper and announces the result (review C26)');
+  else fail('Check direction drops focus or does not announce its result');
+  const openFn = (gapUi.match(/function openReport\(key\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/gapRouteNote/.test(openFn)) ok('opening a saved report clears the routing note (review C10)');
+  else fail('openReport leaves an older routing note on screen');
+  if (/add them one at a time/.test(gapUi)) ok('two unrecognised files picked on a slot get a note that fits (review C19)');
+  else fail('two unrecognised files on a slot are told to drop on their own slot');
+  if (/report\.invalidJson/.test((gapUi.match(/function causesHtml\(report\) \{[\s\S]*?\n\}/) || [''])[0])) ok('the causes block shows for broken JSON even with no ghost or phantom');
+  else fail('causesHtml hides the A3/A6 group when nothing else is wrong');
+
+  /* Found during the stage 6 browser check: each gutter number is a block span inside a
+     white-space:pre gutter, so a "\n" after it added a blank row and the numbers and issue
+     dots drifted one row further from their code line on every line. */
+  const gutter = (indexHtml.match(/function renderGutter\(\)\{[\s\S]*?\n\}/) || [''])[0];
+  if (gutter && !/'<\/span>\\n'/.test(gutter) && /\.code-gutter \.gl\{display:block;/.test(indexHtml)) ok('each gutter number sits on its own code line (no newline after a block span)');
+  else fail('renderGutter puts a newline after each block span, so line numbers drift from the code');
 }
 
 /* ---------- summary ---------- */

@@ -10,6 +10,9 @@ export const MAX_REPORT_CHARS = 1_000_000;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isOverrides = (v) => isObj(v) && Object.values(v).every((n) => Number.isInteger(n) && n >= 0);
+/* Added in stage 6: absent or null on reports saved before it, which open as "not checked". */
+const isDirection = (v) => v === undefined || v === null
+  || (isObj(v) && ['key', 'buy', 'sell'].every((k) => typeof v[k] === 'string' && v[k] !== ''));
 
 function isEntry(e) {
   if (!isObj(e) || !isObj(e.inputs)) return false;
@@ -23,7 +26,8 @@ function isEntry(e) {
     && isOverrides(i.tradesOverrides) && isOverrides(i.alertsOverrides)
     && Array.isArray(i.selectedNames) && i.selectedNames.every((n) => typeof n === 'string')
     && isNum(i.barSec) && isNum(i.offsetSec)
-    && typeof i.offsetManual === 'boolean' && typeof i.entriesOnly === 'boolean';
+    && typeof i.offsetManual === 'boolean' && typeof i.entriesOnly === 'boolean'
+    && isDirection(i.direction);
 }
 
 /** entry → { ok: true, key, json } | { ok: false, reason: 'too-large' } */

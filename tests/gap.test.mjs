@@ -9,12 +9,64 @@ import { parseCsv, resolveColumns, parseTime, parseNumber } from '../site/gap/cs
 import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
-import { buildReport, selectCauses, summaryText, fmtUtc, fmtOffset, fmtBar } from '../site/gap/report.js';
+import {
+  buildReport, selectCauses, summaryText, tradeStats, fmtUtc, fmtOffset, fmtBar,
+  SYMPTOM_RULES, SYMPTOM_TITLE, CAN_EXPLAIN, NON_CODE_CAUSES, BAR_CLOSE_NOTE, EXIT_HINT,
+} from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
 import { timelineMarks, statusCounts } from '../site/gap/timeline.js';
 import { REPORT_PREFIX, MAX_REPORT_CHARS, serializeReport, parseReport, listReports, deleteReport } from '../site/gap/store.js';
 
+import { classifyCsv, routeFiles } from '../site/gap/classify.js';
+import { parsePayload, expectedActions, alertAction, suggestDirection, auditPayloads } from '../site/gap/payload.js';
+
 const fx = (n) => readFileSync(new URL('./fixtures/gap/' + n, import.meta.url), 'utf8');
+
+test('summaryText: a sample report is marked as sample data', () => {
+  const meta = { windowStart: 0, windowEnd: 3600, alertNames: ['A'], barSec: 3600, offsetSec: 0 };
+  assert.ok(!summaryText(sampleReport(), meta).includes('Sample data'));
+  assert.equal(summaryText(sampleReport(), { ...meta, sample: true }).split('\n')[1], 'Sample data, not a real strategy.');
+});
+
+/* ---------- classify.js ---------- */
+
+test('classifyCsv: both sample files', () => {
+  assert.equal(classifyCsv(parseCsv(fx('trades-sample.csv')).headers), 'trades');
+  assert.equal(classifyCsv(parseCsv(fx('alerts-sample.csv')).headers), 'alerts');
+});
+
+test('classifyCsv: other header spellings', () => {
+  assert.equal(classifyCsv(['Trade No', 'Type', 'Date and time', 'Profit USD']), 'trades');
+  assert.equal(classifyCsv(['Alert name', 'Time triggered', 'Message']), 'alerts');
+});
+
+test('classifyCsv: the fields both files share say nothing', () => {
+  assert.equal(classifyCsv(['Date/Time', 'Price']), null);
+  assert.equal(classifyCsv(['Time', 'Ticker', 'Description']), null);   /* an alerts log without a name */
+  assert.equal(classifyCsv(['Trade #', 'Date/Time']), null);            /* a trade number without a type */
+  assert.equal(classifyCsv(['Trade #', 'Type', 'Name', 'Date/Time']), null); /* could be either */
+  assert.equal(classifyCsv([]), null);
+});
+
+test('routeFiles: a recognised file goes to its slot, whatever zone it was dropped on', () => {
+  assert.deepEqual(routeFiles(['trades'], 'alerts'), [{ slot: 'trades', why: 'classified' }]);
+  assert.deepEqual(routeFiles(['alerts', 'trades'], null), [{ slot: 'alerts', why: 'classified' }, { slot: 'trades', why: 'classified' }]);
+});
+
+test('routeFiles: an unrecognised file falls back to the zone, or is refused without one', () => {
+  assert.deepEqual(routeFiles([null], 'alerts'), [{ slot: 'alerts', why: 'zone' }]);
+  assert.deepEqual(routeFiles([null], null), [{ slot: null, why: 'unknown' }]);
+});
+
+test('routeFiles: two files', () => {
+  /* one recognised: the other can only be the other file */
+  assert.deepEqual(routeFiles(['trades', null], null), [{ slot: 'trades', why: 'classified' }, { slot: 'alerts', why: 'pair' }]);
+  assert.deepEqual(routeFiles([null, 'alerts'], 'alerts'), [{ slot: 'trades', why: 'pair' }, { slot: 'alerts', why: 'classified' }]);
+  /* neither recognised: no way to tell them apart, even on a zone */
+  assert.deepEqual(routeFiles([null, null], 'trades'), [{ slot: null, why: 'unknown' }, { slot: null, why: 'unknown' }]);
+  /* both the same kind: the first is loaded */
+  assert.deepEqual(routeFiles(['trades', 'trades'], null), [{ slot: 'trades', why: 'classified' }, { slot: null, why: 'same' }]);
+});
 
 /* ---------- samples.js ---------- */
 
@@ -81,7 +133,7 @@ test('parseTrades: sample file', () => {
   assert.equal(r.slots.length, 12);
   assert.equal(r.trades.length, 6);
   assert.equal(r.skipped, 0);
-  assert.deepEqual(r.slots[0], { t: parseTime('2026-10-05 10:00'), rows: 1, kinds: ['entry'], tradeNos: [1] });
+  assert.deepEqual(r.slots[0], { t: parseTime('2026-10-05 10:00'), rows: 1, kinds: ['entry'], sides: ['long'], tradeNos: [1] });
   assert.deepEqual(r.trades[2], { no: 3, entrySlot: 4, exitSlot: 5, pnl: 200 });
 });
 
@@ -243,11 +295,68 @@ test('buildReport: no P&L column and non-positive net', () => {
   assert.equal(r.ghostPnlShare, null);
 });
 
-test('selectCauses: picks rule families by observation', () => {
+/* ids(c) → { ghost: ['R1'], duplicate: ['A4'] }: which rules each symptom group lists. */
+const ids = (c) => Object.fromEntries(c.groups.map((g) => [g.symptom, g.items.map((i) => i.finding.ruleId)]));
+const obs = (o) => ({ ghost: 0, phantom: 0, duplicates: 0, ghostExits: 0, ...o });
+const BAR_CLOSE = { isStrategy: true, everyTick: false, onFills: false, pooc: false, pyramiding: 0 };
+
+test('selectCauses: groups found rules under the symptom the report saw', () => {
   const f = [{ ruleId: 'R1' }, { ruleId: 'A4' }, { ruleId: 'S7' }, { ruleId: 'R3' }];
-  assert.deepEqual(selectCauses({ ghost: 1, phantom: 0, duplicates: 0 }, f), { repaint: [{ ruleId: 'R1' }], alerts: [] });
-  assert.deepEqual(selectCauses({ ghost: 0, phantom: 0, duplicates: 2 }, f), { repaint: [], alerts: [{ ruleId: 'A4' }] });
-  assert.deepEqual(selectCauses({ ghost: 0, phantom: 0, duplicates: 0 }, f), { repaint: [], alerts: [] });
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f)), { ghost: ['R1'] });
+  assert.deepEqual(ids(selectCauses(obs({ duplicates: 2 }), f)), { duplicate: ['A4'] });
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 2, phantom: 1, duplicates: 1 }), f)),
+    { ghost: ['R1'], phantom: ['R1', 'A4'], duplicate: ['A4'] });
+  assert.deepEqual(selectCauses(obs({}), f), { groups: [], notCause: [], exitHint: false });
+});
+
+test('selectCauses: each group carries its count and one sentence per rule', () => {
+  const c = selectCauses(obs({ ghost: 2, phantom: 1 }), [{ ruleId: 'R2' }]);
+  assert.deepEqual(c.groups.map((g) => [g.symptom, g.count]), [['ghost', 2], ['phantom', 1]]);
+  for (const g of c.groups) for (const i of g.items) assert.ok(i.why.length > 20, g.symptom + ' ' + i.finding.ruleId);
+  assert.notEqual(c.groups[0].items[0].why, c.groups[1].items[0].why);
+});
+
+test('selectCauses: a bar-close strategy does not list R2 under phantoms, an indicator does', () => {
+  const f = [{ ruleId: 'R2' }, { ruleId: 'A2' }, { ruleId: 'R1' }];
+  const strat = selectCauses(obs({ phantom: 1 }), f, BAR_CLOSE);
+  assert.deepEqual(ids(strat), { phantom: ['R1'] });
+  assert.deepEqual(strat.notCause.map((x) => x.ruleId), ['R2', 'A2']);
+  const indicator = selectCauses(obs({ phantom: 1 }), f, { isStrategy: false, everyTick: null, onFills: null, pooc: null, pyramiding: null });
+  assert.deepEqual(ids(indicator), { phantom: ['R1', 'R2', 'A2'] });
+  assert.deepEqual(indicator.notCause, []);
+});
+
+test('selectCauses: no model, an unreadable flag or intrabar calculation exempt nothing', () => {
+  const f = [{ ruleId: 'R2' }, { ruleId: 'R6' }];
+  const want = { ghost: ['R2', 'R6'] };
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f)), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, null)), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, { ...BAR_CLOSE, everyTick: null })), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, { ...BAR_CLOSE, onFills: true })), want);
+  assert.deepEqual(ids(selectCauses(obs({ ghost: 1 }), f, { ...BAR_CLOSE, everyTick: true })), want);
+});
+
+test('selectCauses: a rule that is exempt in every group is listed once as not a cause', () => {
+  const c = selectCauses(obs({ ghost: 1, phantom: 1, duplicates: 1 }), [{ ruleId: 'A4' }, { ruleId: 'R2' }], BAR_CLOSE);
+  assert.deepEqual(c.groups, []);
+  assert.deepEqual(c.notCause.map((x) => x.ruleId), ['A4', 'R2']);
+});
+
+test('selectCauses: ghost exits get their own group and, when every ghost is an exit, a hint', () => {
+  const c = selectCauses(obs({ ghost: 2, ghostExits: 2 }), [{ ruleId: 'A5' }]);
+  assert.deepEqual(ids(c), { ghostExit: ['A5'] });
+  assert.equal(c.exitHint, true);
+  assert.equal(selectCauses(obs({ ghost: 2, ghostExits: 1 }), []).exitHint, false);
+  assert.equal(selectCauses(obs({ ghost: 2, ghostExits: 2, entriesOnly: true }), []).exitHint, false);
+});
+
+test('report copy: no sentence claims a rule caused the gap', () => {
+  const all = Object.values(CAN_EXPLAIN).flatMap((m) => Object.values(m))
+    .concat(NON_CODE_CAUSES, Object.values(SYMPTOM_TITLE).flat(), [BAR_CLOSE_NOTE, EXIT_HINT]);
+  for (const s of all) assert.ok(!/\bcaused\b/i.test(s), s);
+  for (const [symptom, rules] of Object.entries(SYMPTOM_RULES)) {
+    for (const id of rules) assert.equal(typeof CAN_EXPLAIN[symptom][id], 'string', symptom + ' ' + id + ' has no sentence');
+  }
 });
 
 test('summaryText: headline and key numbers', () => {
@@ -476,7 +585,7 @@ test('timelineMarks: no rows', () => {
 });
 
 test('statusCounts: sample and a clean report', () => {
-  assert.deepEqual(statusCounts(sampleReport().rows), { all: 13, matched: 9, ghost: 2, phantom: 1, duplicate: 1 });
+  assert.deepEqual(statusCounts(sampleReport().rows), { all: 13, matched: 9, ghost: 2, phantom: 1, duplicate: 1, 'wrong-side': 0 });
   assert.equal(statusCounts([{ status: 'matched' }]).ghost, 0);
 });
 
@@ -534,6 +643,272 @@ test('store: list returns valid reports newest first and skips the rest', () => 
   const list = listReports(st);
   assert.deepEqual(list.map((r) => r.key), [b.key, a.key]);
   assert.equal(list[0].entry.savedAt, '2026-11-02T10:00:00.000Z');
+});
+
+/* ---------- tradeStats: the real trade list for the Performance tab ---------- */
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' is not ' + b);
+
+test('parseTrades: reports which header each column was read from', () => {
+  const { columns } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  assert.equal(columns.pnl, 'Net P&L USDT');
+  assert.equal(columns.time, 'Date/Time');
+});
+
+test('tradeStats: all trades of the sample', () => {
+  const s = sample();
+  const { all, noPnl } = tradeStats(s.trades, matchSlots(s.slots, s.alerts, opts(s)).status);
+  assert.equal(noPnl, 0);
+  assert.equal(all.count, 6);
+  assert.equal(all.wins, 4);
+  near(all.winRate, 400 / 6);
+  near(all.avgWin, 137.5);
+  near(all.avgLoss, 35);
+  near(all.net, 480);
+  near(all.expectancy, 80);
+  near(all.maxDrawdown, 40);
+  assert.deepEqual(all.pnls, [120, -40, 200, 80, -30, 150]);
+});
+
+test('tradeStats: kept drops the trades whose entry was a ghost', () => {
+  const s = sample();
+  const { kept, ghostNos, outside } = tradeStats(s.trades, matchSlots(s.slots, s.alerts, opts(s)).status);
+  assert.deepEqual(ghostNos, [3]);
+  assert.equal(outside, 0);
+  assert.equal(kept.count, 5);
+  assert.equal(kept.wins, 3);
+  near(kept.winRate, 60);
+  near(kept.avgWin, 350 / 3);
+  near(kept.net, 280);
+  assert.deepEqual(kept.pnls, [120, -40, 80, -30, 150]);
+});
+
+test('tradeStats: trades outside the live window stay in and are counted', () => {
+  const trades = [
+    { no: 1, entrySlot: 0, exitSlot: 1, pnl: 10 },
+    { no: 2, entrySlot: 2, exitSlot: 3, pnl: -5 },
+    { no: 3, entrySlot: 4, exitSlot: 5, pnl: 7 },
+  ];
+  const r = tradeStats(trades, ['outside', 'outside', 'ghost', 'matched', 'matched', 'matched']);
+  assert.equal(r.outside, 1);
+  assert.deepEqual(r.ghostNos, [2]);
+  assert.deepEqual(r.kept.pnls, [10, 7]);
+});
+
+test('tradeStats: a file where every trade wins has an average loss of 0, never NaN', () => {
+  const trades = [{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 10 }, { no: 2, entrySlot: 2, exitSlot: 3, pnl: 30 }];
+  const { all } = tradeStats(trades, ['matched', 'matched', 'matched', 'matched']);
+  assert.equal(all.avgLoss, 0);
+  assert.equal(all.maxDrawdown, 0);
+  near(all.winRate, 100);
+  for (const v of Object.values(all)) if (typeof v === 'number') assert.ok(Number.isFinite(v));
+});
+
+test('tradeStats: trades with no P&L are left out and counted; none at all gives null', () => {
+  const st = ['matched', 'matched', 'matched', 'matched'];
+  const r = tradeStats([{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 10 }, { no: 2, entrySlot: 2, exitSlot: null, pnl: null }], st);
+  assert.equal(r.noPnl, 1);
+  assert.equal(r.all.count, 1);
+  assert.equal(tradeStats([{ no: 1, entrySlot: 0, exitSlot: null, pnl: null }], st), null);
+});
+
+test('tradeStats: when every trade is a ghost, kept is empty and finite', () => {
+  const r = tradeStats([{ no: 1, entrySlot: 0, exitSlot: 1, pnl: -10 }], ['ghost', 'ghost']);
+  assert.equal(r.kept.count, 0);
+  assert.equal(r.kept.winRate, 0);
+  assert.equal(r.kept.expectancy, 0);
+});
+
+/* ---------- payload.js: messages and direction ---------- */
+const DIR = { key: 'action', buy: 'buy', sell: 'sell' };
+const selected = () => sample().alerts;
+const allAlerts = () => parseAlerts(parseCsv(fx('alerts-sample.csv'))).alerts;
+const reportWith = (alertsFile, direction) => {
+  const { slots, trades } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  const all = parseAlerts(parseCsv(fx(alertsFile))).alerts;
+  const alerts = all.filter((a) => a.name === 'Trend Rider');
+  const s = { slots, trades, alerts, windowStart: alerts[0].t, windowEnd: all.at(-1).t };
+  return buildReport(slots, trades, alerts, matchSlots(slots, alerts, opts(s)), 10800, direction);
+};
+
+test('parseTrades: each slot keeps the side of its rows', () => {
+  const { slots } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  assert.deepEqual(slots[0].sides, ['long']);
+  const csv = parseCsv('Trade #,Type,Date/Time\n1,Exit short,2026-01-01 10:00\n2,Entry,2026-01-01 10:00\n');
+  assert.deepEqual(parseTrades(csv).slots[0].sides, ['short', null]);
+});
+
+test('parseAlerts: says whether the log has a message column', () => {
+  assert.equal(parseAlerts(parseCsv(fx('alerts-sample.csv'))).hasMessage, true);
+  assert.equal(parseAlerts(parseCsv('Time,Name\n2026-01-01 10:00,A\n')).hasMessage, false);
+});
+
+test('parsePayload: a JSON object, anything else is null', () => {
+  assert.deepEqual(parsePayload('{"action":"buy"}'), { action: 'buy' });
+  assert.deepEqual(parsePayload('  {"a":1}  '), { a: 1 });
+  for (const m of ['[1,2]', 'price cross', '', 'null', '"buy"', '{"action":"buy"']) assert.equal(parsePayload(m), null, m);
+});
+
+test('expectedActions: entry long and exit short buy; exit long and entry short sell', () => {
+  const act = (kinds, sides) => [...expectedActions({ kinds, sides })].sort();
+  assert.deepEqual(act(['entry'], ['long']), ['buy']);
+  assert.deepEqual(act(['exit'], ['short']), ['buy']);
+  assert.deepEqual(act(['exit'], ['long']), ['sell']);
+  assert.deepEqual(act(['entry'], ['short']), ['sell']);
+  assert.deepEqual(act(['exit', 'entry'], ['long', 'long']), ['buy', 'sell']);
+  assert.deepEqual(act(['exit', 'entry'], ['long', 'short']), ['sell']);
+  assert.deepEqual(act(['entry'], [null]), []);
+  assert.deepEqual(act(['exit', 'entry'], ['long', null]), [], 'a slot with an unknown side is not judged');
+});
+
+test('alertAction: reads the mapped key, case-insensitive, numbers as text', () => {
+  assert.equal(alertAction('{"action":"BUY"}', DIR), 'buy');
+  assert.equal(alertAction('{"action":"sell"}', DIR), 'sell');
+  assert.equal(alertAction('{"action":"close"}', DIR), null);
+  assert.equal(alertAction('{"side":"buy"}', DIR), null);
+  assert.equal(alertAction('price cross', DIR), null);
+  assert.equal(alertAction('{"side":1}', { key: 'side', buy: '1', sell: '-1' }), 'buy');
+  assert.equal(alertAction('{"action":"buy"}', { key: 'action', buy: 'buy', sell: 'BUY' }), null, 'a mapping with one value for both sides judges nothing');
+});
+
+test('suggestDirection: finds the key that carries buy/sell or long/short', () => {
+  assert.deepEqual(suggestDirection(selected()), DIR);
+  const msg = (m) => ({ t: 0, name: 'A', ticker: '', message: m });
+  assert.deepEqual(suggestDirection([msg('{"qty":1,"side":"Long"}'), msg('{"qty":2,"side":"short"}')]), { key: 'side', buy: 'Long', sell: 'short' });
+  assert.deepEqual(suggestDirection([msg('{"action":"buy"}')]), DIR);
+  assert.equal(suggestDirection([msg('price cross')]), null);
+  assert.equal(suggestDirection([msg('{"qty":1}')]), null);
+});
+
+test('auditPayloads: the selected alerts of the sample are 12 JSON messages to one ticker', () => {
+  const a = auditPayloads(selected());
+  assert.equal(a.total, 12);
+  assert.equal(a.json, 12);
+  assert.equal(a.notJson, 0);
+  assert.deepEqual(a.keys, [{ key: 'action', count: 12, values: ['buy', 'sell'] }]);
+  assert.deepEqual(a.tickers, [{ ticker: 'BTCUSDT', count: 12 }]);
+  assert.deepEqual(a.tickerOutliers, []);
+});
+
+test('auditPayloads: every alert of the log, other names and tickers included', () => {
+  const a = auditPayloads(allAlerts());
+  assert.equal(a.total, 14);
+  assert.equal(a.json, 12);
+  assert.equal(a.notJson, 2);
+  assert.deepEqual(a.tickerOutliers, [{ ticker: 'ETHUSDT', count: 2 }]);
+});
+
+test('buildReport: no direction means wrongSide is null; the sample checked has none', () => {
+  assert.equal(reportWith('alerts-sample.csv', null).wrongSide, null);
+  const r = reportWith('alerts-sample.csv', DIR);
+  assert.equal(r.wrongSide, 0);
+  assert.equal(r.matched, 10);
+  assert.equal(statusCounts(r.rows)['wrong-side'], 0);
+});
+
+test('buildReport: one flipped action gives exactly one wrong-side row, still matched by time', () => {
+  const plain = reportWith('alerts-sample.csv', DIR);
+  const r = reportWith('alerts-flipped.csv', DIR);
+  assert.equal(r.wrongSide, 1);
+  assert.equal(r.rows.filter((x) => x.status === 'wrong-side').length, 1);
+  assert.deepEqual(r.rows.find((x) => x.status === 'wrong-side').tradeNos, [4]);
+  assert.equal(r.matched, plain.matched);
+  assert.equal(r.matchRate, plain.matchRate);
+  assert.equal(r.verdict, plain.verdict);
+});
+
+test('buildReport: wrong-side beats duplicate on a row; the duplicate count is unchanged', () => {
+  const { slots, trades } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  const all = parseAlerts(parseCsv(fx('alerts-sample.csv').replace('2026-10-06 11:00:20,Trend Rider,BTCUSDT,"{""action"":""buy""}"', '2026-10-06 11:00:20,Trend Rider,BTCUSDT,"{""action"":""sell""}"'))).alerts;
+  const alerts = all.filter((a) => a.name === 'Trend Rider');
+  const s = { slots, trades, alerts, windowStart: alerts[0].t, windowEnd: all.at(-1).t };
+  const r = buildReport(slots, trades, alerts, matchSlots(slots, alerts, opts(s)), 10800, DIR);
+  assert.equal(r.wrongSide, 1);
+  assert.equal(r.duplicates, 1);
+  assert.equal(r.rows.filter((x) => x.status === 'duplicate').length, 0);
+  assert.deepEqual(r.rows.find((x) => x.status === 'wrong-side').tradeNos, [5]);
+});
+
+test('buildReport: a trades file with no long/short word judges no direction, so wrongSide is not a measured 0', () => {
+  const csv = fx('trades-sample.csv').replace(/Entry long/g, 'Entry').replace(/Exit long/g, 'Exit');
+  const { slots, trades } = parseTrades(parseCsv(csv));
+  const all = parseAlerts(parseCsv(fx('alerts-flipped.csv'))).alerts;
+  const alerts = all.filter((a) => a.name === 'Trend Rider');
+  const s = { slots, trades, alerts, windowStart: alerts[0].t, windowEnd: all.at(-1).t };
+  const r = buildReport(slots, trades, alerts, matchSlots(slots, alerts, opts(s)), 10800, DIR);
+  assert.equal(r.directionJudged, 0);
+  assert.equal(r.wrongSide, null);
+});
+
+test('buildReport: a mapping whose values no alert sends judges nothing (review C2/C8/C13)', () => {
+  const r = reportWith('alerts-flipped.csv', { key: 'action', buy: 'long', sell: 'short' });
+  assert.equal(r.directionJudged, 0);
+  assert.equal(r.wrongSide, null);
+  const ok = reportWith('alerts-flipped.csv', DIR);
+  assert.equal(ok.directionJudged, 10);
+  assert.equal(ok.wrongSide, 1);
+  assert.equal(reportWith('alerts-sample.csv', null).directionJudged, null);
+});
+
+test('buildReport: in entries-only mode a shared exit+entry bar is judged by its entry alone (review C3)', () => {
+  const slots = [
+    { t: 0, rows: 1, kinds: ['entry'], sides: ['long'], tradeNos: [1] },
+    { t: 3600, rows: 2, kinds: ['exit', 'entry'], sides: ['long', 'long'], tradeNos: [1, 2] },
+  ];
+  const trades = [{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 5 }, { no: 2, entrySlot: 1, exitSlot: null, pnl: null }];
+  const alerts = [{ t: 2, name: 'A', ticker: '', message: '{"action":"buy"}' }, { t: 3602, name: 'A', ticker: '', message: '{"action":"sell"}' }];
+  const o = { offsetSec: 0, tolSec: 3600, windowStart: 2, windowEnd: 3602 };
+  assert.equal(buildReport(slots, trades, alerts, matchSlots(slots, alerts, { ...o, entriesOnly: true }), 0, DIR).wrongSide, 1);
+  assert.equal(buildReport(slots, trades, alerts, matchSlots(slots, alerts, { ...o, entriesOnly: false }), 0, DIR).wrongSide, 0);
+});
+
+test('buildReport: counts messages that are not JSON when others are, so A3/A6 can be named (review C0)', () => {
+  const slots = [{ t: 0, rows: 1, kinds: ['entry'], sides: ['long'], tradeNos: [1] }];
+  const msg = (t, m) => ({ t, name: 'A', ticker: '', message: m });
+  const o = { offsetSec: 0, tolSec: 3600, windowStart: 0, windowEnd: 60, entriesOnly: false };
+  const mixed = [msg(1, '{"action":"buy"}'), msg(2, '{action:buy}'), msg(3, '')];
+  const r = buildReport(slots, [], mixed, matchSlots(slots, mixed, o), 0);
+  assert.equal(r.invalidJson, 1);
+  const groups = selectCauses(r, [{ ruleId: 'A3', title: 'x', line: 3 }]).groups;
+  assert.deepEqual(groups.map((g) => [g.symptom, g.count]), [['invalid', 1]]);
+  const plain = [msg(1, 'price cross'), msg(2, 'buy now')];
+  assert.equal(buildReport(slots, [], plain, matchSlots(slots, plain, o), 0).invalidJson, 0, 'plain-text alerts are a choice, not broken JSON');
+});
+
+test('selectCauses: R5 is no cause when Heikin-Ashi is the only synthetic source (review C14)', () => {
+  const r = sampleReport();
+  const f = [{ ruleId: 'R5', title: 'Synthetic', line: null }];
+  assert.ok(selectCauses(r, f, { ...BAR_CLOSE, haOnly: false }).groups.some((g) => g.items.some((i) => i.finding.ruleId === 'R5')));
+  const ha = selectCauses(r, f, { ...BAR_CLOSE, haOnly: true });
+  assert.ok(!ha.groups.some((g) => g.items.some((i) => i.finding.ruleId === 'R5')));
+  assert.ok(!ha.notCause.some((x) => x.ruleId === 'R5'), 'not under the bar-close note either');
+});
+
+test('tradeStats: a file with breakeven trades and no loss has an average loss of +0, never -0', () => {
+  const { all } = tradeStats([{ no: 1, entrySlot: 0, exitSlot: 1, pnl: 100 }, { no: 2, entrySlot: 2, exitSlot: 3, pnl: 0 }], ['matched', 'matched', 'matched', 'matched']);
+  assert.ok(Object.is(all.avgLoss, 0));
+  assert.equal(all.wins, 1);
+  assert.equal(all.count, 2);
+});
+
+test('auditPayloads: a tie for most common ticker names no outlier (review C6)', () => {
+  const msg = (ticker) => ({ t: 0, name: 'A', ticker, message: '' });
+  const a = auditPayloads([msg('BTC'), msg('ETH'), msg('BTC'), msg('ETH')]);
+  assert.deepEqual(a.tickerOutliers, []);
+  assert.equal(a.tickers.length, 2);
+  assert.deepEqual(auditPayloads([msg('BTC'), msg('ETH'), msg('BTC')]).tickerOutliers, [{ ticker: 'ETH', count: 1 }]);
+});
+
+test('summaryText: names the wrong-side count once direction is checked', () => {
+  const meta = { windowStart: 0, windowEnd: 3600, alertNames: ['A'], barSec: 3600, offsetSec: 0 };
+  assert.ok(!summaryText(reportWith('alerts-flipped.csv', null), meta).includes('wrong side'));
+  assert.ok(summaryText(reportWith('alerts-flipped.csv', DIR), meta).includes(', 1 wrong side'));
+});
+
+test('store: direction is optional, and a damaged one is refused', () => {
+  assert.notEqual(parseReport(JSON.stringify(entry(undefined, { direction: DIR }))), null);
+  assert.notEqual(parseReport(JSON.stringify(entry(undefined, { direction: null }))), null);
+  assert.equal(parseReport(JSON.stringify(entry(undefined, { direction: { key: 'action', buy: 'buy' } }))), null);
+  assert.equal(parseReport(JSON.stringify(entry(undefined, { direction: 'action' }))), null);
 });
 
 test('store: delete removes the key', () => {

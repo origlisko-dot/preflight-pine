@@ -93,7 +93,7 @@ export function matchSlots(slots, alerts, opts) {
       duplicates += Math.max(0, n - expected[i]);
     }
   }
-  return { status, slotAlerts, expected, phantoms, duplicates, ignored, alertsOutside };
+  return { status, slotAlerts, expected, phantoms, duplicates, ignored, alertsOutside, entriesOnly: !!entriesOnly };
 }
 
 /**
