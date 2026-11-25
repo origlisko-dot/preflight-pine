@@ -14,8 +14,8 @@ export const VERDICT_TEXT = {
 
 /* Which engine rules can explain which observation. Order is display order. */
 export const SYMPTOM_RULES = {
-  ghost: ['R1', 'R2', 'R4', 'R5', 'R6', 'R7'],
-  phantom: ['R1', 'R2', 'R4', 'R5', 'R6', 'A2', 'A4'],
+  ghost: ['R1', 'R9', 'R2', 'R4', 'R5', 'R6', 'R7'],
+  phantom: ['R1', 'R9', 'R2', 'R4', 'R5', 'R6', 'A2', 'A4'],
   duplicate: ['A2', 'A4'],
   ghostExit: ['A5'],
   invalid: ['A3', 'A6'],
@@ -41,6 +41,7 @@ const SYNTHETIC = 'Renko, Kagi, Line Break and Point & Figure bars can be built 
 export const CAN_EXPLAIN = {
   ghost: {
     R1: 'The backtest read a value from the future (lookahead_on). Live, that value did not exist yet, so the signal may never have formed.',
+    R9: 'If this timeframe is higher than the chart, request.security returns the developing higher-timeframe bar on live bars and only closed bars in history. A backtest signal built on a closed value may not form live.',
     R2: 'Without barstate.isconfirmed the script can act inside a bar. An early live entry changes the position, so a later backtest signal may never form.',
     R4: 'With calc_on_every_tick=true the strategy enters inside the bar live and on the bar close in history, so the two can take different trades.',
     R5: SYNTHETIC + ', so a backtest signal may not form live. This does not apply to Heikin-Ashi.',
@@ -49,6 +50,7 @@ export const CAN_EXPLAIN = {
   },
   phantom: {
     R1: 'The backtest read a value from the future (lookahead_on). Live, the script saw a different value and may have signalled where the backtest did not.',
+    R9: 'If this timeframe is higher than the chart, request.security returns the developing higher-timeframe bar on live bars and only closed bars in history. Live, the script can signal on a value the backtest never saw.',
     R2: 'Without barstate.isconfirmed a condition can be true inside a bar and false at its close. The alert fires; the backtest, which sees only the close, has no signal.',
     R4: 'With calc_on_every_tick=true the strategy can enter inside a live bar on a condition that is gone at the close, where the backtest has no trade.',
     R5: SYNTHETIC + ', so a live signal may have no backtest bar. This does not apply to Heikin-Ashi.',
@@ -367,7 +369,7 @@ export function tradeStats(trades, status) {
  * calculate on bar close moves BAR_CLOSE_EXEMPT findings to notCause; an unknown flag
  * (null) or no model exempts nothing.
  */
-export function selectCauses(report, findings, model = null) {
+export function selectCauses(report, findings, model = null, barSec = null) {
   const counts = {
     ghost: report.ghost,
     phantom: report.phantom,
@@ -387,6 +389,9 @@ export function selectCauses(report, findings, model = null) {
         /* Heikin-Ashi bars are computed the same way live and in history, so R5 cannot explain
            a timing gap; its fill-price problem is what the Check tab reports. */
         if (id === 'R5' && model && model.haOnly === true) continue;
+        /* A request.security call on the report's own or a lower timeframe has no developing
+           higher-timeframe bar, so it cannot explain the gap. Unknown timeframes stay. */
+        if (id === 'R9' && barSec && Number.isFinite(f.tfSec) && f.tfSec <= barSec) continue;
         if (barClose && BAR_CLOSE_EXEMPT.includes(id)) exempt.add(f);
         else items.push({ finding: f, why: CAN_EXPLAIN[symptom][id] });
       }

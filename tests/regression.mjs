@@ -5,9 +5,9 @@
  * Run:  node tests/regression.mjs
  *
  * Guards the invariants documented in CHECKPOINT.md:
- *   1. Engine defines exactly 44 unique rule IDs (S, R, A, T families).
+ *   1. Engine defines exactly 45 unique rule IDs (S, R, A, T families).
  *   2. Buggy example produces exactly 14 findings (7 errors / 3 warnings / 4 info).
- *   3. No stale rule counts (29/36/38/41 "checks") anywhere on the site.
+ *   3. No stale rule counts (29/36/38/41/44 "checks"/"rules") anywhere on the site.
  *   4. Every HTML page starts with <!DOCTYPE html> (corruption guard).
  *   5. No leftover bilingual marketing claims (product is English-only).
  *   6. docs.html category cards (S/R/A/T) show the engine's real per-family counts.
@@ -38,8 +38,8 @@ const engineRegion = indexHtml.slice(Math.max(engineStart, 0), engineEnd > 0 ? e
 const ruleIds = new Set(
   [...engineRegion.matchAll(/,\s*'([SRAT]\d+)'\s*,/g)].map((m) => m[1])
 );
-if (ruleIds.size === 44) ok(`44 unique rule IDs (${[...ruleIds].sort().join(', ')})`);
-else fail(`expected 44 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].sort().join(', ')}`);
+if (ruleIds.size === 45) ok(`45 unique rule IDs (${[...ruleIds].sort().join(', ')})`);
+else fail(`expected 45 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].sort().join(', ')}`);
 
 /* ---------- 2. Engine execution: buggy example => 14 findings ---------- */
 console.log('[2] Buggy-example anchor (engine executed in sandbox)');
@@ -132,6 +132,9 @@ for (const f of htmlFiles) {
   const text = readFileSync(join(SITE, f), 'utf8');
   const stale = text.match(/\b(29|36|38|41)\s+(static\s+)?checks\b/gi);
   if (stale) fail(`${f}: stale rule count: ${stale.join(', ')}`);
+  /* 44 was the count until R9 (stage 7): any form of it left on a page is stale. */
+  const stale44 = text.match(/\b44(?:\s+|-)(?:static\s+(?:code\s+)?|deterministic\s+(?:static\s+)?|known\s+)?(?:rules?|checks?)\b|\/44\b|>44<|\b44\s+(?:הבדיקות|הכללים|בדיקות|בעיות)/gi);
+  if (stale44) fail(`${f}: stale count 44: ${[...new Set(stale44)].join(', ')}`);
 
   /* ---------- 4. DOCTYPE / corruption guard ---------- */
   if (!/^\s*<!doctype html/i.test(text)) fail(`${f}: missing <!DOCTYPE html> at top (corruption?)`);
@@ -160,6 +163,9 @@ for (const family of ['S', 'R', 'A', 'T']) {
   else if (Number(card[1]) === engineCount) ok(`docs card ${family}: ${card[1]}`);
   else fail(`docs.html: card ${family} shows ${card[1]}, engine defines ${engineCount}`);
 }
+const docRules = (docsHtml.match(/<div class="rule">/g) || []).length;
+if (docRules === ruleIds.size) ok(`docs list one row per rule (${docRules})`);
+else fail(`docs.html lists ${docRules} rule rows, the engine defines ${ruleIds.size}`);
 
 /* ---------- 8. Reality Gap tab is wired ---------- */
 console.log('[5] Reality Gap tab');
@@ -496,7 +502,7 @@ console.log('[10] Stage 6: Reality next');
     else fail('scriptModel: ' + bad.join('; '));
   }
   const causes = (gapUi.match(/function causesHtml\([\s\S]*?\n\}/) || [''])[0];
-  if (/window\.scriptModel\(code\)/.test(causes) && /selectCauses\(report, [^)]*model\)/.test(causes)) ok('the report passes the script model to cause selection');
+  if (/window\.scriptModel\(code\)/.test(causes) && /selectCauses\(report, [^)]*model(?:, state\.barSec)?\)/.test(causes)) ok('the report passes the script model (and the bar size) to cause selection');
   else fail('causesHtml does not pass scriptModel(code) to selectCauses');
   if (/Can explain your /.test(causes) && /BAR_CLOSE_NOTE/.test(causes) && /EXIT_HINT/.test(causes)) ok('causes are grouped by what the report saw, with the bar-close note and the exit hint');
   else fail('causesHtml lacks the "Can explain your" groups, the bar-close note or the exit hint');
@@ -685,6 +691,76 @@ console.log('[11] Stage 7: Reality depth');
   else fail('the waitlist line still says TradingView deletes the whole log');
   if (/\.gap-reminder/.test((indexHtml.match(/@media print[\s\S]*?\n  \}/) || [''])[0]) || /:is\([^)]*\.gap-reminder[^)]*\)\{display:none !important;\}/.test(indexHtml)) ok('the reminder is not printed');
   else fail('the print rules do not hide .gap-reminder');
+
+  /* Task 3: R9, request.security on another timeframe without [1] */
+  if (!engine) fail('engine sandbox not available for R9');
+  else {
+    const head = '//@version=6\nindicator("t")\n';
+    const r9 = (src) => engine.runAllChecks(head + src).filter((i) => i.ruleId === 'R9');
+    const S = 'syminfo.tickerid';
+    const positives = [
+      ['a literal "D"', `x = request.security(${S}, "D", close)`, 3],
+      ['lookahead_off', `x = request.security(${S}, "60", close, lookahead = barmerge.lookahead_off)`, 3],
+      ['positional gaps_off', `x = request.security(${S}, "D", close, barmerge.gaps_off)`, 3],
+      ['a partly offset expression', `x = request.security(${S}, "D", close[1] + close)`, 3],
+      ['a half-offset tuple', `[h, l] = request.security(${S}, "D", [high[1], low])`, 3],
+      ['named arguments', `x = request.security(symbol = ${S}, timeframe = "D", expression = close)`, 3],
+      ['a multiline call', `x = request.security(${S},\n     "D",\n     close)`, 3],
+      ['an inline input', `x = request.security(${S}, input.timeframe("240", "HTF"), close)`, 3],
+      ['an input variable', `tf = input.timeframe("240", "HTF")\nx = request.security(${S}, tf, close)`, 4],
+      ['an input defaulting to the chart', `tf = input.timeframe("", "HTF")\nx = request.security(${S}, tf, close)`, 4],
+      ['a ternary timeframe', `x = request.security(${S}, timeframe.isintraday ? "D" : "W", close)`, 3],
+      ['a string variable', `string tf = "W"\nx = request.security(${S}, tf, close)`, 4],
+    ];
+    const badPos = positives.filter(([, src, line]) => { const f = r9(src); return f.length !== 1 || f[0].line !== line; }).map(([n, src]) => n + ' -> ' + JSON.stringify(r9(src).map((f) => f.line)));
+    if (!badPos.length) ok('R9 fires once, on the call line, in ' + positives.length + ' cases');
+    else fail('R9 positives: ' + badPos.join('; '));
+    const negatives = [
+      ['close[1]', `x = request.security(${S}, "D", close[1])`],
+      ['an offset call', `x = request.security(${S}, "D", ta.sma(close, 5)[1])`],
+      ['an offset inside a call', `x = request.security(${S}, "D", ta.sma(close[1], 5))`],
+      ['close[1] * 2', `x = request.security(${S}, "D", close[1] * 2)`],
+      ['close[1] - close[2]', `x = request.security(${S}, "D", close[1] - close[2])`],
+      ['an offset tuple', `[h, l] = request.security(${S}, "D", [high[1], low[1]])`],
+      ['lookahead_on (R1)', `x = request.security(${S}, "D", close, lookahead = barmerge.lookahead_on)`],
+      ['positional lookahead_on', `x = request.security(${S}, "D", close, barmerge.gaps_off, barmerge.lookahead_on)`],
+      ['a variable lookahead', `x = request.security(${S}, "D", close, lookahead = la)`],
+      ['gaps_on', `x = request.security(${S}, "D", close, gaps = barmerge.gaps_on)`],
+      ['the chart timeframe ""', `x = request.security(${S}, "", close)`],
+      ['timeframe.period', `x = request.security(${S}, timeframe.period, close)`],
+      ['timeframe.main_period', `x = request.security(${S}, timeframe.main_period, close)`],
+      ['a variable holding timeframe.period', `tf = timeframe.period\nx = request.security(${S}, tf, close)`],
+      ['a reassigned variable', `var tf = "D"\nif bar_index > 5\n    tf := "W"\nx = request.security(${S}, tf, close)`],
+      ['a function parameter', `f(tf) => request.security(${S}, tf, close)\nx = f("D")`],
+      ['request.security_lower_tf', `x = request.security_lower_tf(${S}, "1", close)`],
+      ['a comment', `// x = request.security(${S}, "D", close)\nplot(close)`],
+    ];
+    const badNeg = negatives.filter(([, src]) => r9(src).length).map(([n]) => n);
+    if (!badNeg.length) ok('R9 stays silent in ' + negatives.length + ' safe or unknowable cases');
+    else fail('R9 fires on: ' + badNeg.join(', '));
+    const r1 = engine.runAllChecks(head + `x = request.security(${S}, "D", close, lookahead = barmerge.lookahead_on)`);
+    if (r1.filter((i) => i.ruleId === 'R1').length === 1 && !r1.some((i) => i.ruleId === 'R9')) ok('lookahead_on is R1\'s case alone');
+    else fail('lookahead_on does not give exactly one R1 and no R9');
+    const one = r9(`x = request.security(${S}, "D", close)`)[0] || {};
+    const varF = r9(`string tf = "W"\nx = request.security(${S}, tf, close)`)[0] || {};
+    if (one.severity === 'warning' && one.category === 'repaint'
+      && one.title === 'request.security without [1]: repaints if this timeframe is higher than the chart'
+      && /This call reads timeframe "D" with lookahead off/.test(one.detail) && /If this timeframe is higher than the chart/.test(one.detail)
+      && !/\bcaused\b/i.test(one.detail) && /close\[1\], lookahead = barmerge\.lookahead_on/.test(one.fix)
+      && one.tfSec === 86400 && /timeframe "W"/.test(varF.detail) && varF.tfSec === 604800) ok('R9 is a conditional warning with the safe pattern as its fix, and knows its timeframe');
+    else fail('R9 title, detail, fix, severity or tfSec is wrong: ' + JSON.stringify({ s: one.severity, t: one.title, tf: one.tfSec, w: varF.tfSec }));
+    const inEmpty = r9(`tf = input.timeframe("", "HTF")\nx = request.security(${S}, tf, close)`)[0] || {};
+    if (/its default is the chart's own/.test(inEmpty.detail || '') && inEmpty.tfSec === null) ok('an input defaulting to the chart says so and has no known timeframe');
+    else fail('the input("") R9 detail or tfSec is wrong');
+    const cm = indexHtml.match(/const CLEAN_EXAMPLE\s*=([\s\S]*?';)(?=\s*\r?\n)/);
+    const cleanSrc = cm ? vm.runInContext('(' + cm[1].replace(/;$/, '') + ')', engine, { timeout: 5000 }) : '';
+    const cleanR9 = !cleanSrc || engine.runAllChecks(cleanSrc).some((i) => i.ruleId === 'R9');
+    if (!cleanR9) ok('the clean example has no R9');
+    else fail('the clean example fires R9');
+  }
+  const edge = (indexHtml.match(/function renderEdgeFlags\(input\)\{[\s\S]*?\n\}/) || [''])[0];
+  if (/can differ from live/.test(edge) && !/looks better than live/.test(edge) && /if a request\.security timeframe is higher than the chart/.test(edge)) ok('the Edge repaint flag says a backtest can differ from live, and conditions R9');
+  else fail('the Edge repaint flag still says "looks better than live", or does not condition R9');
 }
 
 /* ---------- summary ---------- */

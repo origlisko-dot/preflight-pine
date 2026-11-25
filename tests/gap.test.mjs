@@ -1166,3 +1166,39 @@ test('non-code causes no longer offer truncation (the window starts at the oldes
   assert.ok(!NON_CODE_CAUSES.some((c) => /truncated|100 triggers/.test(c)));
   assert.equal(NON_CODE_CAUSES.length, 3);
 });
+
+/* ---------- stage 7: R9 in the Reality causes ---------- */
+test('selectCauses: R9 can explain the sample ghosts and phantom, right after R1', () => {
+  const r = sampleReport();
+  const g = selectCauses(r, [{ ruleId: 'R9', title: 'x', line: 4, tfSec: 86400 }], null, 3600).groups;
+  assert.deepEqual(g.map((x) => [x.symptom, x.count, x.items.map((i) => i.finding.ruleId)]), [['ghost', 2, ['R9']], ['phantom', 1, ['R9']]]);
+  const order = selectCauses(r, [{ ruleId: 'R2' }, { ruleId: 'R9', tfSec: null }, { ruleId: 'R1' }]).groups[0].items.map((i) => i.finding.ruleId);
+  assert.deepEqual(order, ['R1', 'R9', 'R2']);
+});
+
+test('selectCauses: a bar-close strategy keeps R9', () => {
+  const c = selectCauses(sampleReport(), [{ ruleId: 'R9', tfSec: 86400 }], BAR_CLOSE, 3600);
+  assert.deepEqual(c.groups.map((x) => x.symptom), ['ghost', 'phantom']);
+  assert.deepEqual(c.notCause, []);
+});
+
+test('selectCauses: R9 on a timeframe not above the report bar is no cause', () => {
+  const r = sampleReport();
+  const ids = (barSec, tfSec) => selectCauses(r, [{ ruleId: 'R9', tfSec }], null, barSec).groups.length;
+  assert.equal(ids(3600, 3600), 0, 'the chart\'s own timeframe');
+  assert.equal(ids(3600, 300), 0, 'a lower timeframe');
+  assert.equal(ids(3600, 86400), 2, 'a daily call on an hourly report');
+  assert.equal(ids(3600, null), 2, 'an unknown timeframe stays a candidate');
+  assert.equal(ids(null, 300), 2, 'with no bar size nothing is filtered');
+});
+
+test('CAN_EXPLAIN: R9 sentences are conditional and differ', () => {
+  for (const s of [CAN_EXPLAIN.ghost.R9, CAN_EXPLAIN.phantom.R9]) {
+    assert.ok(s.includes('If this timeframe is higher than the chart'));
+    assert.ok(/\b(can|may)\b/.test(s));
+    assert.ok(!/\bcaused\b/i.test(s));
+  }
+  assert.notEqual(CAN_EXPLAIN.ghost.R9, CAN_EXPLAIN.phantom.R9);
+  assert.deepEqual(SYMPTOM_RULES.ghost.slice(0, 2), ['R1', 'R9']);
+  assert.deepEqual(SYMPTOM_RULES.phantom.slice(0, 2), ['R1', 'R9']);
+});

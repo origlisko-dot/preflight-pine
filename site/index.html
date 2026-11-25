@@ -1024,7 +1024,7 @@
       <rect class="spv-cursor" x="90" y="45" width="7" height="10" rx="1.5" fill="#2FBF71"></rect>
       <g class="spv-badge">
         <rect x="168" y="18" width="96" height="32" rx="16" fill="rgba(47,191,113,0.14)" stroke="rgba(47,191,113,0.5)" stroke-width="1.2"></rect>
-        <text x="203" y="39" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="600" fill="#9BE8C0">33/44</text>
+        <text x="203" y="39" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="600" fill="#9BE8C0">33/45</text>
         <path class="spv-check" d="M240 34 l5 5 l10 -11" fill="none" stroke="#9BE8C0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
       </g>
       <g class="spv-candle" style="animation-delay:.1s;"><line x1="28" y1="120" x2="28" y2="204" stroke="#3FB97A" stroke-width="1.6"></line><rect x="21" y="138" width="14" height="48" rx="2" fill="#3FB97A"></rect></g>
@@ -1164,7 +1164,7 @@
       </div>
 
       <div class="glass">
-        <div class="panel-head"><span class="panel-title">תוצאות</span><div style="display:flex;align-items:center;gap:8px;"><a class="btn small ghost" href="docs.html#checks" target="_blank" rel="noopener" style="text-decoration:none;">כל 44 הכללים ↗</a><button class="btn small ghost" id="copyReportBtn" style="display:none;">העתק דוח</button></div></div>
+        <div class="panel-head"><span class="panel-title">תוצאות</span><div style="display:flex;align-items:center;gap:8px;"><a class="btn small ghost" href="docs.html#checks" target="_blank" rel="noopener" style="text-decoration:none;">כל 45 הכללים ↗</a><button class="btn small ghost" id="copyReportBtn" style="display:none;">העתק דוח</button></div></div>
         <div id="statusBanner" class="status-banner idle" style="margin-top:14px;">
           <span class="dot"></span>
           <div><div class="headline">מחכה להרצה</div><div class="sub">הדבק קוד ולחץ "הרץ בדיקה"</div></div>
@@ -1710,6 +1710,119 @@ function findCalls(maskedFull, origFull, namePattern){
   return calls;
 }
 
+/* ---------- R9: request.security on another timeframe without [1] ---------- */
+function findMatchingBracket(text, openIdx){
+  let d = 0;
+  for (let i = openIdx; i < text.length; i++){
+    if (text[i] === '[') d++;
+    else if (text[i] === ']'){ d--; if (!d) return i; }
+  }
+  return -1;
+}
+/* Arguments at top-level commas. Masked strings keep their length, so the same slice of the
+   original text says whether an argument is empty (a masked string literal is all spaces). */
+function splitCallArgs(call){
+  const out = [];
+  const a = call.args;
+  let depth = 0, start = 0;
+  const push = (s, e) => {
+    const masked = a.slice(s, e), original = call.argsOriginal.slice(s, e);
+    if (original.trim() === '') return;
+    const m = /^\s*([A-Za-z_]\w*)\s*=(?!=)/.exec(masked);
+    const off = m ? m[0].length : 0;
+    out.push({ name: m ? m[1] : null, value: masked.slice(off).trim(), original: original.slice(off).trim() });
+  };
+  for (let i = 0; i < a.length; i++){
+    const ch = a[i];
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (ch === ',' && depth === 0){ push(start, i); start = i + 1; }
+  }
+  push(start, a.length);
+  return out;
+}
+/* Built-in series that hold the developing bar's value unless they are read with [n >= 1]. */
+const R9_SERIES = /(?<![.\w])(?:open|high|low|close|volume|hl2|hlc3|ohlc4|hlcc4|time)\b(?!\s*\[\s*[1-9]\d*\s*\])/;
+/* True when the expression reads only closed bars: it ends in a literal [n >= 1] applied to a
+   name, a call or an index, or it has a literal offset and every built-in series in it is offset.
+   A tuple is offset when each element is. close[len] is not (the offset is not a literal). */
+function isOffsetExpr(maskedExpr){
+  const e = maskedExpr.trim();
+  if (e[0] === '[' && findMatchingBracket(e, 0) === e.length - 1){
+    const inner = e.slice(1, -1);
+    const parts = splitCallArgs({ args: inner, argsOriginal: inner });
+    return parts.length > 0 && parts.every(p => isOffsetExpr(p.value));
+  }
+  const tail = /\[\s*([1-9]\d*)\s*\]$/.exec(e);
+  if (tail && /[\w)\]]$/.test(e.slice(0, tail.index).trimEnd())) return true;
+  return /\[\s*[1-9]\d*\s*\]/.test(e) && !R9_SERIES.test(e);
+}
+/* Variables declared once at column 0 and never reassigned: their value can stand in for the name. */
+function topLevelOnceAssigned(maskedLines, rawLines){
+  const seen = new Map(), dropped = new Set();
+  maskedLines.forEach((ml, i) => {
+    let r;
+    const reRe = /\b([A-Za-z_]\w*)\s*:=/g;
+    while ((r = reRe.exec(ml))) dropped.add(r[1]);
+    if (/^\s/.test(rawLines[i])) return;
+    const m = /^((?:(?:var|varip|const|simple|series)\s+)*(?:string\s+)?)([A-Za-z_]\w*)(\s*=(?!=))(.*?)\s*$/.exec(ml);
+    if (!m) return;
+    const off = m[1].length + m[2].length + m[3].length;
+    const entry = { value: m[4].trim(), original: rawLines[i].slice(off).trim() };
+    if (seen.has(m[2])) dropped.add(m[2]); else seen.set(m[2], entry);
+  });
+  dropped.forEach(n => seen.delete(n));
+  return seen;
+}
+/* Pine timeframe strings: "30S", "1"/"60" minutes, "D"/"3D", "W", "M" (a month counts as 28 days). */
+function tfSeconds(tf){
+  const m = /^\s*(\d*)\s*([SDWM]?)\s*$/i.exec(String(tf || ''));
+  if (!m || (!m[1] && !m[2])) return null;
+  const n = m[1] ? Number(m[1]) : 1;
+  const unit = { '': 60, S: 1, D: 86400, W: 604800, M: 28 * 86400 }[m[2].toUpperCase()];
+  return n > 0 ? n * unit : null;
+}
+const R9_CHART_TF = /\btimeframe\.(?:period|main_period)\b/;
+/* null, or what the call reads: { kind: 'literal'|'input'|'variable', tf, tfSec }. Arguments by name
+   or by position (symbol, timeframe, expression, gaps, lookahead). Anything that may be the chart's
+   own timeframe, or that cannot be known (a parameter, a reassigned variable), is skipped. */
+function securityTimeframeRisk(call, declared){
+  const args = splitCallArgs(call);
+  const pos = args.filter(x => !x.name), named = {};
+  args.forEach(x => { if (x.name) named[x.name] = x; });
+  const tf = named.timeframe || pos[1], expr = named.expression || pos[2];
+  const gaps = named.gaps || pos[3], look = named.lookahead || pos[4];
+  if (!tf || !expr) return null;
+  if (/\bbarmerge\.lookahead_on\b/.test(call.args)) return null;
+  if (look && look.value !== 'barmerge.lookahead_off') return null;
+  if (gaps && gaps.value !== 'barmerge.gaps_off') return null;
+  if (isOffsetExpr(expr.value)) return null;
+  let t = tf.value, o = tf.original;
+  if (/^[A-Za-z_]\w*$/.test(t)){
+    if (!declared.has(t)) return null;
+    const d = declared.get(t);
+    t = d.value; o = d.original;
+  }
+  if (R9_CHART_TF.test(t)) return null;
+  const lit = t.trim() === '' ? /^(["'])(.*?)\1$/.exec(o) : null;
+  if (lit) return lit[2].trim() === '' ? null : { kind: 'literal', tf: lit[2], tfSec: tfSeconds(lit[2]) };
+  const inp = /^input\.timeframe\s*\(\s*(?:defval\s*=\s*)?(["'])(.*?)\1/.exec(o);
+  if (inp) return { kind: 'input', tf: inp[2], tfSec: inp[2].trim() === '' ? null : tfSeconds(inp[2]) };
+  /* Any other expression: skip it if one of its branches can be the chart's own timeframe. */
+  if (/(["'])\s*\1/.test(o)) return null;
+  return { kind: 'variable', tf: null, tfSec: null };
+}
+function r9Detail(risk){
+  const which = risk.kind === 'literal' ? 'timeframe "' + risk.tf + '"'
+    : risk.kind === 'input' ? (risk.tf.trim() === '' ? "the timeframe from an input (its default is the chart's own)" : 'the timeframe from an input (default "' + risk.tf + '")')
+    : 'a timeframe set in the code';
+  return 'This call reads ' + which + ' with lookahead off, and its expression is not offset by [1]. If this timeframe is higher than the chart, '
+    + 'then on live bars the call returns the developing value of the current higher-timeframe bar, which can change on every tick, '
+    + 'while on historical bars it takes a new value only when a higher-timeframe bar closes. Live signals can then differ from the backtest, '
+    + 'and the values change again when the script reloads. To read only closed higher-timeframe bars, offset the expression by [1] and set '
+    + 'lookahead = barmerge.lookahead_on; the value is then up to one higher-timeframe bar late and does not change.';
+}
+
 /* How the script runs live, read from its strategy() call. The Reality tab uses it to set
    aside rules that cannot apply to a strategy calculating once per bar close.
    null = could not tell (no entry point, or a strategy( that never closes). A field is null
@@ -1932,7 +2045,17 @@ function runAllChecks(code){
   });
 
   const secCalls = findCalls(maskedFull, origFull, /\brequest\.security\s*\(/g);
+  const onceDeclared = topLevelOnceAssigned(maskedLines, rawLines);
   secCalls.forEach(c => {
+    const risk = securityTimeframeRisk(c, onceDeclared);
+    if (risk){
+      add(indexToLine(offsets, c.matchIndex), 'warning', 'repaint', 'R9',
+        L('request.security בלי [1]: מרפיינט אם הטיים־פריים הזה גבוה מהגרף', 'request.security without [1]: repaints if this timeframe is higher than the chart'),
+        r9Detail(risk),
+        'request.security(syminfo.tickerid, "1D", close[1], lookahead = barmerge.lookahead_on)');
+      /* Reality knows the bar size and leaves out a call that is not on a higher timeframe. */
+      issues[issues.length - 1].tfSec = risk.tfSec;
+    }
     const hasLookaheadOn = /lookahead\s*=\s*barmerge\.lookahead_on/.test(c.args);
     const hasHistoryOffset = /\[\s*[1-9]\d*\s*\]/.test(c.args);
     if (hasLookaheadOn && !hasHistoryOffset){
@@ -2861,13 +2984,13 @@ function renderResults(issues){
 
   gaugeArea.style.display = 'flex';
   gaugeArea.innerHTML = '<div id="gaugeSvgHolder"></div><div id="distHolder" style="flex:1;min-width:160px;"></div>';
-  renderRadialGauge(document.getElementById('gaugeSvgHolder'), score, L('ציון מוכנות', 'Readiness score'), L('מבוסס על 44 כללים בלבד — לא קומפילציה אמיתית', 'Based on 44 rules only — not a real compile'));
+  renderRadialGauge(document.getElementById('gaugeSvgHolder'), score, L('ציון מוכנות', 'Readiness score'), L('מבוסס על 45 כללים בלבד — לא קומפילציה אמיתית', 'Based on 45 rules only — not a real compile'));
   renderDistBar(document.getElementById('distHolder'), summary.counts);
 
   copyReportBtn.style.display = issues.length ? 'inline-flex' : 'none';
 
   if (!issues.length){
-    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 44 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה <a href="docs.html#limits">במסמכים</a> מה לא נבדק.', 'Nothing found from the 44-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See <a href="docs.html#limits">the docs</a> for what is not checked.') + '</div>';
+    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 45 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה <a href="docs.html#limits">במסמכים</a> מה לא נבדק.', 'Nothing found from the 45-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See <a href="docs.html#limits">the docs</a> for what is not checked.') + '</div>';
     return;
   }
 
@@ -3004,7 +3127,12 @@ function renderEdgeFlags(input){
   } else {
     const repaintIssues = runAllChecks(code).filter(it => it.category === 'repaint');
     if (repaintIssues.length){
-      flags.push(edgeFlagHtml('err', L('דליפת מידע עתידי / ריפיינטינג', 'Look-ahead / repaint'), L('נמצאו ' + repaintIssues.length + ' ממצאים בטאב הבדיקה (' + repaintIssues.map(i => i.ruleId).join(', ') + ') — בקטסט עם ריפיינט נראה טוב יותר ממה שיקרה בלייב. תקן קודם, אחר כך תאמין למספרים.', 'Found ' + repaintIssues.length + ' finding(s) in the Check tab (' + repaintIssues.map(i => i.ruleId).join(', ') + ') — a repainting backtest looks better than live reality will. Fix these before trusting the numbers.')));
+      /* R9 depends on the chart timeframe; a backtest that repaints can differ from live either way. */
+      const onlyR9 = repaintIssues.every(i => i.ruleId === 'R9');
+      const ids = repaintIssues.map(i => i.ruleId).join(', ');
+      flags.push(edgeFlagHtml(onlyR9 ? 'warn' : 'err', L('דליפת מידע עתידי / ריפיינטינג', 'Look-ahead / repaint'),
+        L('נמצאו ' + repaintIssues.length + ' ממצאים בטאב הבדיקה (' + ids + ') — בקטסט עם ריפיינט יכול להיות שונה מהלייב' + (onlyR9 ? ', אם הטיים־פריים של request.security גבוה מהגרף' : '') + '. תקן קודם, אחר כך תאמין למספרים.',
+          'Found ' + repaintIssues.length + ' finding(s) in the Check tab (' + ids + ') — a backtest that repaints can differ from live' + (onlyR9 ? ', if a request.security timeframe is higher than the chart' : '') + '. Fix these before trusting the numbers.')));
     } else {
       flags.push(edgeFlagHtml('ok', L('דליפת מידע עתידי / ריפיינטינג', 'Look-ahead / repaint'), L('לא נמצאו ממצאי ריפיינטינג בסקריפט הנוכחי בטאב הבדיקה.', 'No repaint findings in the current Check-tab script.')));
     }
@@ -7231,7 +7359,7 @@ function stComputeMetrics(broker, data, props, runCfg){
     'עוד': 'More',
     'סמל': 'Symbol',
     'נשמר מקומית בדפדפן הזה בלבד — לא חשבון בענן.': 'Saved locally in this browser only — not a cloud account.',
-    'כל 44 הכללים ↗': 'All 44 rules ↗',
+    'כל 45 הכללים ↗': 'All 45 rules ↗',
     'כיסוי': 'Coverage',
     'התנתק': 'Sign out',
     'תמחור': 'Pricing',

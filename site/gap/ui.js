@@ -311,7 +311,7 @@ function causesHtml(report) {
   }
   const findings = window.runAllChecks(code);
   const model = window.scriptModel(code);
-  const causes = selectCauses(report, findings, model);
+  const causes = selectCauses(report, findings, model, state.barSec);
   const row = (f, why) => '<div class="gap-cause"><span class="gap-cause-id">' + esc(f.ruleId) + '</span>'
     + '<span class="gap-cause-title">' + esc(f.title) + '</span>'
     + (f.line ? '<button class="btn small" data-gap-line="' + Number(f.line) + '">Line ' + Number(f.line) + '</button>' : '')
