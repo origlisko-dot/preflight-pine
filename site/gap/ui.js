@@ -337,24 +337,27 @@ function causesHtml(report) {
 /* Two lanes, backtest over live. Mouse-only by design: the table below is the keyboard
    and screen-reader route to every row, and the strip carries a spoken summary. */
 const MARK_ORDER = { matched: 0, duplicate: 1, 'wrong-side': 1, ghost: 2, phantom: 2 };
-function timelineHtml(report) {
+/* fmtMark returns a whole time label, zone included: a snapshot with dates hidden passes an
+   elapsed-time formatter, so no "UTC" is printed next to a time that is not one. */
+const utcMark = (t) => fmtUtc(t).slice(0, 16) + ' UTC';
+function timelineHtml(report, fmtMark = utcMark) {
   const m = timelineMarks(report.rows);
   if (!m.backtest.length && !m.live.length) return '';
   const n = (lane, status) => lane.filter((k) => k.status === status).length;
   const label = 'Timeline: ' + m.backtest.length + ' backtest signals, ' + n(m.backtest, 'ghost') + ' never fired; '
     + m.live.length + ' live alerts, ' + n(m.live, 'phantom') + ' not in the backtest.';
-  const marks = (lane, y) => [...lane].sort((a, b) => MARK_ORDER[a.status] - MARK_ORDER[b.status]).map((k) => {
+  const marks = (lane, y) => [...lane].sort((a, b) => (MARK_ORDER[a.status] ?? 0) - (MARK_ORDER[b.status] ?? 0)).map((k) => {
     const r = report.rows[k.row];
-    const what = r.kind === 'alert' ? 'alert' : 'trade ' + r.tradeNos.join(', ');
-    return '<rect class="gap-mk gap-mk-' + k.status + '" data-row="' + k.row + '" x="' + (k.x * 996).toFixed(1)
-      + '" y="' + y + '" width="4" height="20"><title>' + fmtUtc(k.t).slice(0, 16) + ' UTC · ' + k.status + ' · ' + what + '</title></rect>';
+    const what = r.kind === 'alert' ? 'alert' : 'trade ' + r.tradeNos.map(Number).join(', ');
+    return '<rect class="gap-mk gap-mk-' + esc(k.status) + '" data-row="' + Number(k.row) + '" x="' + (k.x * 996).toFixed(1)
+      + '" y="' + y + '" width="4" height="20"><title>' + esc(fmtMark(k.t)) + ' · ' + esc(k.status) + ' · ' + what + '</title></rect>';
   }).join('');
   return '<div class="gap-tl">'
     + '<div class="gap-tl-lanes" aria-hidden="true"><span>Backtest</span><span>Live</span></div>'
     + '<svg class="gap-timeline" role="img" aria-label="' + label + '" viewBox="0 0 1000 64" preserveAspectRatio="none">'
     + '<rect class="gap-tl-lane" x="0" y="4" width="1000" height="24"></rect><rect class="gap-tl-lane" x="0" y="36" width="1000" height="24"></rect>'
     + marks(m.backtest, 6) + marks(m.live, 38) + '</svg>'
-    + '<div class="gap-tl-axis" aria-hidden="true"><span>' + fmtUtc(m.start).slice(0, 16) + ' UTC</span><span>' + fmtUtc(m.end).slice(0, 16) + ' UTC</span></div>'
+    + '<div class="gap-tl-axis" aria-hidden="true"><span>' + esc(fmtMark(m.start)) + '</span><span>' + esc(fmtMark(m.end)) + '</span></div>'
     + '</div>';
 }
 
@@ -441,49 +444,83 @@ function pasteScript() {
   if (lastReport) $('gapCauses').innerHTML = causesHtml(lastReport);
 }
 
-function reportHtml(report, meta) {
+/* The report in parts, so a shared snapshot can render the same verdict, cards, notes, timeline
+   and table. Values from rows are escaped or forced to numbers: in a snapshot they come from a link. */
+function verdictHtml(report) {
   const tone = report.verdict === 'clean' ? ' good' : (report.verdict === 'significant' || report.verdict === 'severe') ? ' bad' : '';
+  return '<div class="verdict-box' + tone + '"><b>' + esc(VERDICT_TEXT[report.verdict] || '') + '.</b> '
+    + Number(report.matched) + ' of ' + (Number(report.matched) + Number(report.ghost)) + ' backtest signals fired live'
+    + (report.wrongSide ? ' (' + Number(report.wrongSide) + ' of them on the wrong side)' : '') + '. '
+    + Number(report.ghost) + ' never fired, ' + Number(report.phantom) + ' fired live and are missing from the backtest.'
+    + (report.verdict === 'insufficient' ? ' Fewer than ' + THRESHOLDS.minSlots + ' signals in the live window — treat this as a preview.' : '')
+    + '</div>';
+}
+
+function cardsHtml(report, meta) {
+  const snap = meta.snapshot || null;
+  let pnlCard = '';
+  if (report.ghostPnl !== null) {
+    pnlCard = card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
+      (report.ghostPnlShare === null ? '' : pct(report.ghostPnlShare) + ' of net · ') + 'from trades that never fired');
+  } else if (snap && snap.hasPnl) {
+    /* The sender hid the amount; the share of net still travels. */
+    pnlCard = card('Ghost P&amp;L share', report.ghostPnlShare === null ? '—' : pct(report.ghostPnlShare),
+      'of net · amount hidden by the sender' + (report.ghostPnlShare === null ? ' · net P&amp;L of the compared trades was 0 or less' : ''));
+  }
+  return '<div class="gap-cards">'
+    + card('Match rate', report.matchRate === null ? '—' : pct(report.matchRate))
+    + card('Ghost signals', Number(report.ghost), 'in backtest, never fired'
+      + (report.ghostExits ? ' · ' + Number(report.ghostExits) + (report.ghostExits === 1 ? ' exit' : ' exits') + ' among them' : ''))
+    + card('Phantom alerts', Number(report.phantom), 'fired, not in backtest')
+    + card('Duplicate alerts', Number(report.duplicates))
+    + (report.wrongSide === null ? '' : card('Wrong side', Number(report.wrongSide), 'alert sent the other side · counted as matched by time'))
+    + pnlCard
+    + card('Median delay', fmtDelay(report.delay ? report.delay.p50 : null), esc(delaySub(report.delay)))
+    + '</div>';
+}
+
+function notesHtml(report, meta) {
+  let html = '';
+  /* Names come from the user's file (or a link), so every note is escaped. */
+  const notes = truncationNotes(meta.capped || [], meta.windowStart).map(esc);
+  const fall = (n, noun) => n + ' ' + noun + (n === 1 ? ' falls' : 's fall');
+  const before = Number(meta.alertsBeforeWindow) || 0;
+  if (before) notes.push(fall(before, 'alert') + ' before the live window and ' + (before === 1 ? 'was' : 'were') + ' not compared.');
+  if (report.outsideWindow) notes.push(fall(Number(report.outsideWindow), 'backtest signal') + ' outside the live window and ' + (report.outsideWindow === 1 ? 'was' : 'were') + ' not compared.');
+  if (report.ignored) notes.push(Number(report.ignored) + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
+  if (report.alertsOutside) notes.push(fall(Number(report.alertsOutside), 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
+  if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
+  /* What the delay figures measure, and when a large or negative one is not lag. */
+  const dNotes = delayNotes(report.delay);
+  if (dNotes.length) html += '<div class="st-note gap-delay-note">' + dNotes.map(esc).join('<br>') + '</div>';
+  return html;
+}
+
+function tableHtml(report, fmtCell = fmtUtc, timeHead = 'Time (UTC)') {
+  return '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
+    + '<th>' + esc(timeHead) + '</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
+    + report.rows.map((r, i) => '<tr data-row="' + i + '" data-status="' + esc(r.status) + '"><td>' + esc(fmtCell(r.t)) + '</td><td>' + esc(r.kind) + '</td><td>'
+      + (r.tradeNos.length ? r.tradeNos.map(Number).join(', ') : '—') + '</td><td><span class="gap-pill gap-status-' + esc(r.status) + '">' + esc(r.status) + '</span></td><td>'
+      + Number(r.alerts) + '</td><td>' + fmtDelay(r.delaySec) + '</td></tr>').join('')
+    + '</tbody></table></div>';
+}
+
+function reportHtml(report, meta) {
   /* Shown only when printing: the same facts as the copied summary's header. */
   let html = '<div class="gap-print-head"><b>PineCheck Reality Gap</b>'
     + 'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd) + '<br>'
     + 'Alerts compared: ' + esc(meta.alertNames.join(', ')) + '<br>'
     + '<span class="gap-print-gen"></span></div>';
   if (meta.sample) html += '<div class="gap-sample-banner" role="note">Sample data. Drop your own two files to replace it.</div>';
-  html += '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
-    + report.matched + ' of ' + (report.matched + report.ghost) + ' backtest signals fired live'
-    + (report.wrongSide ? ' (' + report.wrongSide + ' of them on the wrong side)' : '') + '. '
-    + report.ghost + ' never fired, ' + report.phantom + ' fired live and are missing from the backtest.'
-    + (report.verdict === 'insufficient' ? ' Fewer than ' + THRESHOLDS.minSlots + ' signals in the live window — treat this as a preview.' : '')
-    + '</div>';
+  html += verdictHtml(report);
 
   if (GAP_WAITLIST_URL) {
     html += '<div class="gap-waitlist"><a href="' + esc(GAP_WAITLIST_URL) + '" target="_blank" rel="noopener">'
       + 'TradingView deletes alert triggers older than ' + LOG_RETENTION_DAYS + ' days. Want PineCheck to keep them?</a></div>';
   }
 
-  html += '<div class="gap-cards">'
-    + card('Match rate', report.matchRate === null ? '—' : pct(report.matchRate))
-    + card('Ghost signals', report.ghost, 'in backtest, never fired'
-      + (report.ghostExits ? ' · ' + report.ghostExits + (report.ghostExits === 1 ? ' exit' : ' exits') + ' among them' : ''))
-    + card('Phantom alerts', report.phantom, 'fired, not in backtest')
-    + card('Duplicate alerts', report.duplicates)
-    + (report.wrongSide === null ? '' : card('Wrong side', report.wrongSide, 'alert sent the other side · counted as matched by time'))
-    + (report.ghostPnl === null ? '' : card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
-      (report.ghostPnlShare === null ? '' : pct(report.ghostPnlShare) + ' of net · ') + 'from trades that never fired'))
-    + card('Median delay', fmtDelay(report.delay ? report.delay.p50 : null), delaySub(report.delay))
-    + '</div>';
-
-  /* Names come from the user's file, so every note is escaped. */
-  const notes = truncationNotes(meta.capped || [], meta.windowStart).map(esc);
-  const fall = (n, noun) => n + ' ' + noun + (n === 1 ? ' falls' : 's fall');
-  if (meta.alertsBeforeWindow) notes.push(fall(meta.alertsBeforeWindow, 'alert') + ' before the live window and ' + (meta.alertsBeforeWindow === 1 ? 'was' : 'were') + ' not compared.');
-  if (report.outsideWindow) notes.push(fall(report.outsideWindow, 'backtest signal') + ' outside the live window and ' + (report.outsideWindow === 1 ? 'was' : 'were') + ' not compared.');
-  if (report.ignored) notes.push(report.ignored + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
-  if (report.alertsOutside) notes.push(fall(report.alertsOutside, 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
-  if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
-  /* What the delay figures measure, and when a large or negative one is not lag. */
-  const dNotes = delayNotes(report.delay);
-  if (dNotes.length) html += '<div class="st-note gap-delay-note">' + dNotes.map(esc).join('<br>') + '</div>';
+  html += cardsHtml(report, meta);
+  html += notesHtml(report, meta);
   html += reminderHtml(meta);
 
   html += timelineHtml(report);
@@ -500,12 +537,7 @@ function reportHtml(report, meta) {
     + '<button class="btn ghost small" id="gapPrintBtn">Print report</button>'
     + '<button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
 
-  html += '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
-    + '<th>Time (UTC)</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
-    + report.rows.map((r, i) => '<tr data-row="' + i + '" data-status="' + r.status + '"><td>' + fmtUtc(r.t) + '</td><td>' + r.kind + '</td><td>'
-      + (r.tradeNos.length ? r.tradeNos.join(', ') : '—') + '</td><td><span class="gap-pill gap-status-' + r.status + '">' + r.status + '</span></td><td>'
-      + r.alerts + '</td><td>' + fmtDelay(r.delaySec) + '</td></tr>').join('')
-    + '</tbody></table></div>';
+  html += tableHtml(report);
   return html;
 }
 

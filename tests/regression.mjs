@@ -664,7 +664,7 @@ console.log('[11] Stage 7: Reality depth');
   const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
 
   /* Task 1: delay distribution */
-  if (/card\('Median delay', fmtDelay\(report\.delay \? report\.delay\.p50 : null\), delaySub\(report\.delay\)\)/.test(gapUi)
+  if (/card\('Median delay', fmtDelay\(report\.delay \? report\.delay\.p50 : null\), (?:esc\()?delaySub\(report\.delay\)\)?\)/.test(gapUi)
     && /delayNotes\(report\.delay\)/.test(gapUi) && /fmtDelay\(r\.delaySec\)/.test(gapUi) && !/\bsecs\(/.test(gapUi)) ok('the median-delay card shows the spread, the notes explain it, and the table uses the same format');
   else fail('the delay card, notes or table do not use delayStats/fmtDelay');
   if (!/latency/i.test(gapUi)) ok('the Reality tab never calls a delay "latency"');
@@ -758,6 +758,17 @@ console.log('[11] Stage 7: Reality depth');
     if (!cleanR9) ok('the clean example has no R9');
     else fail('the clean example fires R9');
   }
+  /* Task 4a: every value from a row is escaped or a number before it reaches markup */
+  const tableFn = (gapUi.match(/function tableHtml\(report[\s\S]*?\n\}/) || [''])[0];
+  const tlFn = (gapUi.match(/function timelineHtml\(report[\s\S]*?\n\}/) || [''])[0];
+  if (/esc\(r\.kind\)/.test(tableFn) && (tableFn.match(/esc\(r\.status\)/g) || []).length >= 3 && /r\.tradeNos\.map\(Number\)/.test(tableFn)
+    && /Number\(r\.alerts\)/.test(tableFn) && /esc\(k\.status\)/.test(tlFn) && /r\.tradeNos\.map\(Number\)/.test(tlFn)
+    && !/r\.tradeNos\.join/.test(tableFn + tlFn)) ok('the event table and timeline escape every row value');
+  else fail('tableHtml/timelineHtml put a row value into markup without esc() or Number()');
+  if (/function verdictHtml\(report\)/.test(gapUi) && /function cardsHtml\(report, meta\)/.test(gapUi) && /function notesHtml\(report, meta\)/.test(gapUi)
+    && /function tableHtml\(report, fmtCell = fmtUtc, timeHead = 'Time \(UTC\)'\)/.test(gapUi) && /function timelineHtml\(report, fmtMark = utcMark\)/.test(gapUi)) ok('the report is built from parts a snapshot can reuse');
+  else fail('reportHtml is not split into verdict, cards, notes, table and timeline parts');
+
   const edge = (indexHtml.match(/function renderEdgeFlags\(input\)\{[\s\S]*?\n\}/) || [''])[0];
   if (/can differ from live/.test(edge) && !/looks better than live/.test(edge) && /if a request\.security timeframe is higher than the chart/.test(edge)) ok('the Edge repaint flag says a backtest can differ from live, and conditions R9');
   else fail('the Edge repaint flag still says "looks better than live", or does not condition R9');
