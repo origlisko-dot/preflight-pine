@@ -769,6 +769,45 @@ console.log('[11] Stage 7: Reality depth');
     && /function tableHtml\(report, fmtCell = fmtUtc, timeHead = 'Time \(UTC\)'\)/.test(gapUi) && /function timelineHtml\(report, fmtMark = utcMark\)/.test(gapUi)) ok('the report is built from parts a snapshot can reuse');
   else fail('reportHtml is not split into verdict, cards, notes, table and timeline parts');
 
+  /* Task 4: shared snapshot links */
+  const shareJs = readFileSync(join(SITE, 'gap', 'share.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  if (!/\bfetch\(|XMLHttpRequest|sendBeacon|\bdocument\.|\bwindow\.|localStorage|\bBuffer\b/.test(shareJs)) ok('share.js is pure: no DOM, no network, no storage');
+  else fail('share.js reaches the DOM, the network, storage or Buffer');
+  if (/const DEEP_LINK = \/\^#\(\?:code=\.\+\|snap=\.\+\|sample\|gap\)\$\//.test(indexHtml) && /<div id="gapOut" hidden><\/div>\s*<div id="gapSnap" hidden><\/div>/.test(indexHtml)) ok('a #snap= link skips the splash and has its own container');
+  else fail('DEEP_LINK does not include snap=, or #gapSnap is missing after #gapOut');
+  const sender = [
+    'Share this report as a link', 'Hide alert names', 'Hide P&amp;L amounts', 'Hide dates and times (show time since the first event)',
+    'The link carries the counts, the event table and the report settings. It never carries your files, alert messages, the Ticker column or your script. Alert names, if you show them, go in exactly as you wrote them, and a name can contain a ticker.',
+    'With dates hidden, the link still holds the time between events and the trade numbers.',
+    "Anyone who has the link can read what is in it, and so can your clipboard history, your browser's synced history and any app you paste it into. Browsers do not send the part of a link after # to a web server, so PineCheck's server never receives the report.",
+  ];
+  const missingSender = sender.filter((s) => !gapUi.includes(s));
+  if (!missingSender.length && /id="gapShareBtn"[^>]*aria-expanded="false"[^>]*aria-controls="gapSharePanel"/.test(gapUi) && /id="gapShareNote"[^>]*role="status"/.test(gapUi)
+    && /encodeSnapshot\(lastReport, lastMeta, \{ redact, baseUrl: location\.origin \+ location\.pathname \}\)/.test(gapUi)) ok('the share panel says what a link carries and who can read it');
+  else fail('share panel copy or wiring missing: ' + missingSender.join(' | ').slice(0, 200));
+  const recipient = [
+    "This report was computed in the sender's browser and was not verified by PineCheck. Anyone can edit a link, so treat these numbers as the sender's claim.",
+    'It cannot be compared again, cannot look for causes in a script, cannot check alert messages or direction, cannot be saved to your Library, and cannot be sent to Performance with Check this edge.',
+    'This snapshot link is longer than 8,000 characters, so it was not opened.',
+    'This snapshot link holds more data than a snapshot can, so it was not opened.',
+    'This snapshot link is damaged or incomplete, so it could not be opened. Ask for the link again.',
+    'This browser cannot open compressed snapshot links. Open it in a current version of Chrome, Edge, Firefox or Safari.',
+    'This snapshot was made by a newer version of PineCheck. Reload the page and open the link again.',
+    'Close snapshot and use your own files',
+  ];
+  const missingRecipient = recipient.filter((s) => !gapUi.includes(s));
+  if (!missingRecipient.length) ok('a snapshot says it is the sender\'s claim, what it cannot do, and why it did not open');
+  else fail('snapshot view copy missing: ' + missingRecipient.join(' | ').slice(0, 200));
+  const initFn = (gapUi.match(/function init\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/wantsSnap\(\)/.test(initFn) && /if \(wantsSnap\(\)\) openSnapshotFromHash\(\);\s*else \{/.test(initFn) && /AbortController/.test(gapUi) && /snapToken/.test(gapUi)
+    && !/location\.hash\s*=\s*['"]#snap/.test(gapUi) && !/replaceState\([^)]*snap/.test(gapUi)) ok('a snapshot never loads the sample, cancels a stale decode, and never writes a #snap= URL');
+  else fail('init/openSnapshotFromHash do not guard the sample, the token or the sender URL');
+  if (/:is\(#gapOut, ?#gapSnap\)|#gapSnap/.test((indexHtml.match(/@media print[\s\S]*?\n  \}/) || [''])[0]) && /#panel-reality\.is-snapshot/.test(indexHtml)) ok('a snapshot prints like a report and hides the file inputs');
+  else fail('no print or is-snapshot CSS for #gapSnap');
+  if (/id="privacy-snapshots"/.test(docsHtml) && /not verified by PineCheck/.test(docsHtml) && /8,000 characters/.test(docsHtml) && /after the #/.test(docsHtml)
+    && /(?:<b>)?Share snapshot(?:<\/b>)? copies a read-only link to this report; see <a href="#privacy">Privacy<\/a>\./.test(docsHtml)) ok('the privacy docs describe snapshot links');
+  else fail('docs.html lacks the snapshot privacy paragraph or the #reality line');
+
   const edge = (indexHtml.match(/function renderEdgeFlags\(input\)\{[\s\S]*?\n\}/) || [''])[0];
   if (/can differ from live/.test(edge) && !/looks better than live/.test(edge) && /if a request\.security timeframe is higher than the chart/.test(edge)) ok('the Edge repaint flag says a backtest can differ from live, and conditions R9');
   else fail('the Edge repaint flag still says "looks better than live", or does not condition R9');

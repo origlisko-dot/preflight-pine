@@ -16,6 +16,7 @@ import { classifyCsv, routeFiles } from './classify.js';
 import { auditPayloads, suggestDirection, alertAction } from './payload.js';
 import { LOG_RETENTION_DAYS, liveWindow, truncationNotes } from './limits.js';
 import { ICS_SUMMARY, reminderPlan, reminderCopy, icsDescription, buildIcs } from './reminder.js';
+import { encodeSnapshot, decodeSnapshot, fmtElapsed, SNAP_MAX_CHARS } from './share.js';
 import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
@@ -206,6 +207,7 @@ function autoOffset() {
 /* Demo for a visitor with no export files: the samples go through the same path as a
    dropped file, then the strategy's alert is ticked and the comparison runs. */
 function loadSamples() {
+  if (inSnapshot()) closeSnapshot(true);
   $('gapRouteNote').textContent = '';
   loadText('trades', SAMPLE_TRADES_CSV, true);
   loadText('alerts', SAMPLE_ALERTS_CSV, true);
@@ -240,6 +242,7 @@ function routeNote(route, zone, name, other) {
    read here in the page, classified by its header row and loaded into its slot. zone is
    the slot the drop landed on (or the picker used), null for a drop elsewhere. */
 async function takeFiles(files, zone) {
+  if (inSnapshot()) closeSnapshot(true);
   const picked = files.slice(0, 2);
   if (!picked.length) return;
   const texts = await Promise.all(picked.map((f) => f.text()));
@@ -533,12 +536,185 @@ function reportHtml(report, meta) {
     + filterChipsHtml(report)
     + '<span class="gap-spacer"></span>'
     + (meta.perf ? '<button class="btn ghost small" id="gapPerfBtn">Check this edge</button>' : '')
+    + '<button class="btn ghost small" id="gapShareBtn" type="button" aria-expanded="false" aria-controls="gapSharePanel">Share snapshot</button>'
     + '<button class="btn ghost small" id="gapSaveBtn">Save report</button>'
     + '<button class="btn ghost small" id="gapPrintBtn">Print report</button>'
     + '<button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
+  html += '<div id="gapSharePanel" class="gap-share" hidden>' + sharePanelHtml() + '</div>';
 
   html += tableHtml(report);
   return html;
+}
+
+/* ---------- shared snapshots: the sender ---------- */
+
+function sharePanelHtml() {
+  const box = (id, label) => '<label><input type="checkbox" id="' + id + '" checked> ' + label + '</label>';
+  return '<div class="gap-h">Share this report as a link</div>'
+    + box('gapShareNames', 'Hide alert names')
+    + box('gapSharePnl', 'Hide P&amp;L amounts')
+    + box('gapShareTime', 'Hide dates and times (show time since the first event)')
+    + '<p class="st-note">The link carries the counts, the event table and the report settings. It never carries your files, alert messages, the Ticker column or your script. Alert names, if you show them, go in exactly as you wrote them, and a name can contain a ticker.</p>'
+    + '<p class="st-note">With dates hidden, the link still holds the time between events and the trade numbers.</p>'
+    + "<p class=\"st-note\">Anyone who has the link can read what is in it, and so can your clipboard history, your browser's synced history and any app you paste it into. Browsers do not send the part of a link after # to a web server, so PineCheck's server never receives the report.</p>"
+    + '<button class="btn small primary" id="gapShareCopy" type="button">Copy link</button>'
+    + '<p class="gap-note" id="gapShareNote" role="status"></p>'
+    + '<input type="text" id="gapShareLink" readonly aria-label="Snapshot link" hidden>';
+}
+
+/* The sender's own URL never changes: a reload must not turn their live report into a snapshot. */
+async function copySnapshot() {
+  const note = $('gapShareNote');
+  const field = $('gapShareLink');
+  field.hidden = true;
+  if (!lastReport || !lastMeta) return;
+  const redact = { names: $('gapShareNames').checked, pnl: $('gapSharePnl').checked, time: $('gapShareTime').checked };
+  let r;
+  try {
+    r = await encodeSnapshot(lastReport, lastMeta, { redact, baseUrl: location.origin + location.pathname });
+  } catch (e) {
+    r = { ok: false, reason: 'invalid' };
+  }
+  const n = (x) => x.toLocaleString('en-US');
+  if (!r.ok) {
+    note.textContent = r.reason === 'too-long'
+      ? 'This report is too long for a link: ' + n(r.length) + ' characters, and the limit is ' + n(SNAP_MAX_CHARS) + '. Use Print report instead.'
+        + (r.compressed === false ? ' This browser cannot compress the link, which makes it longer.' : '')
+      : r.reason === 'names'
+        ? 'An alert name is too long or has characters a link cannot carry. Tick Hide alert names and copy again.'
+        : 'This report cannot be shared as a link.';
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(r.url);
+    note.textContent = 'Link copied. It is ' + n(r.length) + ' characters long.';
+  } catch (e) {
+    note.textContent = 'Copying was blocked. Select the link below and copy it.';
+    field.value = r.url;
+    field.hidden = false;
+    field.select();
+  }
+}
+
+/* ---------- shared snapshots: the recipient ---------- */
+
+const SNAP_ERROR = {
+  'too-long': 'This snapshot link is longer than 8,000 characters, so it was not opened.',
+  'too-large': 'This snapshot link holds more data than a snapshot can, so it was not opened.',
+  damaged: 'This snapshot link is damaged or incomplete, so it could not be opened. Ask for the link again.',
+  unsupported: 'This browser cannot open compressed snapshot links. Open it in a current version of Chrome, Edge, Firefox or Safari.',
+  newer: 'This snapshot was made by a newer version of PineCheck. Reload the page and open the link again.',
+};
+const SNAP_CLOSE = '<button class="btn ghost small" id="gapSnapClose" type="button">Close snapshot and use your own files</button>';
+
+/* Every open, close, file drop, sample load or other hash bumps the token and cancels the
+   pending decode, so a late result never covers the user's own work. */
+let snapToken = 0;
+let snapAbort = null;
+const inSnapshot = () => !!snapAbort || $('panel-reality').classList.contains('is-snapshot');
+
+function closeSnapshot(clearHash) {
+  snapToken++;
+  if (snapAbort) { snapAbort.abort(); snapAbort = null; }
+  $('panel-reality').classList.remove('is-snapshot');
+  const box = $('gapSnap');
+  box.hidden = true;
+  box.innerHTML = '';
+  if (clearHash && location.hash.startsWith('#snap=')) history.replaceState(null, '', location.pathname + location.search);
+}
+
+const andList = (items) => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + (items.length > 2 ? ',' : '') + ' and ' + items[items.length - 1]);
+
+/* Everything that came from the link is escaped or a number; verdict, status and kind were
+   validated against closed tables and the figures recomputed from the rows. */
+function snapshotHtml(report, meta) {
+  const snap = meta.snapshot;
+  const timeHidden = snap.timeHidden;
+  const hidden = [];
+  if (snap.redact.names) hidden.push('alert names');
+  if (snap.redact.pnl && snap.hasPnl) hidden.push('P&amp;L amounts');
+  if (timeHidden) hidden.push('dates and times, shown as time since the first event');
+  const quoted = (list) => list.map((x) => '“' + esc(x) + '”').join(', ');
+  let html = '<div class="gap-snap-head" role="note"><h2 id="gapSnapTitle" class="gap-h" tabindex="-1">Shared Reality snapshot</h2>'
+    + "<p>This report was computed in the sender's browser and was not verified by PineCheck. Anyone can edit a link, so treat these numbers as the sender's claim.</p>"
+    + '<p>A snapshot carries the report only: no files, no alert messages and no script. It cannot be compared again, cannot look for causes in a script, cannot check alert messages or direction, cannot be saved to your Library, and cannot be sent to Performance with Check this edge.</p>'
+    + '<p>' + (hidden.length ? 'Hidden by the sender: ' + andList(hidden) + '.' : 'The sender chose to show alert names, P&amp;L amounts, and dates and times.') + '</p>'
+    + '<p>Alerts compared: ' + (meta.alertNames ? quoted(meta.alertNames)
+      : plural(Number(meta.alertCount), 'alert', 'alerts') + ' (names hidden by the sender)') + '</p>'
+    + (meta.cappedCount ? "<p>Probably cut by TradingView's 100-trigger limit: "
+      + (meta.cappedNames ? quoted(meta.cappedNames) : plural(Number(meta.cappedCount), 'alert', 'alerts')) + '.</p>' : '')
+    + '<p>Settings: Bar size ' + fmtBar(meta.barSec) + (timeHidden ? '' : ' · Trades file time zone ' + fmtOffset(meta.offsetSec))
+    + ' · Entries only ' + (meta.entriesOnly ? 'on' : 'off') + '</p>'
+    + '<p>Window: ' + (timeHidden ? fmtElapsed(meta.windowStart) + ' – ' + fmtElapsed(meta.windowEnd) + ' after the first event'
+      : fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd) + ' UTC') + '</p>'
+    + '<span class="gap-print-gen"></span>'
+    + SNAP_CLOSE + '</div>';
+  html += verdictHtml(report);
+  html += cardsHtml(report, meta);
+  html += notesHtml(report, { capped: [], windowStart: meta.windowStart, alertsBeforeWindow: meta.alertsBeforeWindow });
+  html += timelineHtml(report, timeHidden ? fmtElapsed : utcMark);
+  html += '<div class="gap-filters" role="group" aria-label="Filter events">' + filterChipsHtml(report)
+    + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapSnapPrint" type="button">Print report</button></div>';
+  html += tableHtml(report, timeHidden ? fmtElapsed : fmtUtc, timeHidden ? 'Time since first event' : 'Time (UTC)');
+  return html;
+}
+
+async function openSnapshotFromHash() {
+  const text = location.hash;
+  closeSnapshot(false);
+  const token = ++snapToken;
+  const ctrl = new AbortController();
+  snapAbort = ctrl;
+  const panel = $('panel-reality');
+  const box = $('gapSnap');
+  panel.classList.add('is-snapshot');
+  box.hidden = false;
+  box.innerHTML = '<p class="st-note" role="status">Opening snapshot…</p>';
+  window.activateTab('reality');
+  let res;
+  try { res = await decodeSnapshot(text, globalThis, ctrl.signal); } catch (e) { res = { ok: false, reason: 'damaged' }; }
+  if (token !== snapToken || location.hash !== text) return;
+  snapAbort = null;
+  if (!res.ok && res.reason === 'cancelled') return;
+  let html = null;
+  if (res.ok) { try { html = snapshotHtml(res.report, res.meta); } catch (e) { html = null; } }
+  if (html === null) {
+    /* Nothing from the link is shown; the user's own inputs stay in reach. */
+    panel.classList.remove('is-snapshot');
+    box.innerHTML = '<div class="gap-snap-head"><p class="gap-err" role="alert">' + (SNAP_ERROR[res.ok ? 'damaged' : res.reason] || SNAP_ERROR.damaged) + '</p>' + SNAP_CLOSE + '</div>';
+    return;
+  }
+  box.innerHTML = html;
+  $('gapSnapTitle').focus();
+}
+
+function onSnapClick(e) {
+  const root = $('gapSnap');
+  if (e.target.closest('#gapSnapClose')) {
+    closeSnapshot(true);
+    $('gapSampleBtn').focus();
+    return;
+  }
+  if (e.target.closest('#gapSnapPrint')) {
+    const gen = root.querySelector('.gap-print-gen');
+    if (gen) gen.textContent = 'Generated ' + fmtUtc(Math.floor(Date.now() / 1000)) + ' UTC';
+    window.print();
+    return;
+  }
+  const mark = e.target.closest('rect[data-row]');
+  if (mark) {
+    const tr = root.querySelector('tbody tr[data-row="' + Number(mark.getAttribute('data-row')) + '"]');
+    if (!tr) return;
+    if (tr.hidden) root.querySelector('[data-gap-filter="all"]').click();
+    tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  const filterBtn = e.target.closest('[data-gap-filter]');
+  if (filterBtn) {
+    const want = filterBtn.getAttribute('data-gap-filter');
+    for (const b of root.querySelectorAll('[data-gap-filter]')) b.setAttribute('aria-pressed', String(b === filterBtn));
+    for (const tr of root.querySelectorAll('tbody tr')) tr.hidden = want !== 'all' && tr.getAttribute('data-status') !== want;
+  }
 }
 
 function compare() {
@@ -621,6 +797,7 @@ function saveReport(btn) {
 /* Reopening runs the same path as dropping the two files, so a saved report is always
    what a fresh upload of the same files would show. */
 function openReport(key) {
+  if (inSnapshot()) closeSnapshot(true);
   let entry = null;
   try { entry = parseReport(localStorage.getItem(key)); } catch (e) { entry = null; }
   if (!entry) { renderSavedReports(); return; }
@@ -808,6 +985,15 @@ function onOutClick(e) {
 
   if (e.target.closest('#gapIcsBtn')) { downloadReminder(); return; }
 
+  const shareBtn = e.target.closest('#gapShareBtn');
+  if (shareBtn) {
+    const panel = $('gapSharePanel');
+    panel.hidden = !panel.hidden;
+    shareBtn.setAttribute('aria-expanded', String(!panel.hidden));
+    return;
+  }
+  if (e.target.closest('#gapShareCopy')) { copySnapshot(); return; }
+
   if (e.target.closest('#gapDirBtn')) {
     const d = { key: $('gapDirKey').value, buy: $('gapDirBuy').value.trim(), sell: $('gapDirSell').value.trim() };
     if (!d.key || !d.buy || !d.sell) { $('gapDirErr').textContent = 'Fill in a buy value and a sell value.'; return; }
@@ -938,13 +1124,21 @@ function init() {
   /* The sample report is the first thing a new visitor sees, and what a #sample link opens. */
   window.gapLoadSamples = loadSamples;
   const wantsSample = () => location.hash === '#sample';
+  /* A #snap= link opens a read-only snapshot: never the sample, and pc.seenSample is left alone. */
+  const wantsSnap = () => location.hash.startsWith('#snap=');
+  $('gapSnap').addEventListener('click', onSnapClick);
   window.addEventListener('hashchange', () => {
+    if (wantsSnap()) { openSnapshotFromHash(); return; }
+    if (inSnapshot()) closeSnapshot(false);
     if (!wantsSample()) return;
     loadSamples();
     window.activateTab('reality');
   });
-  const first = firstVisit();
-  if (wantsSample() || first) loadSamples();
+  if (wantsSnap()) openSnapshotFromHash();
+  else {
+    const first = firstVisit();
+    if (wantsSample() || first) loadSamples();
+  }
 }
 
 init();
