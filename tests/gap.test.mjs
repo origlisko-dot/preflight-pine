@@ -1007,3 +1007,162 @@ test('delay copy: no "caused", no "latency"', () => {
   const all = [DELAY_DEF, DELAY_BAR_OPEN_NOTE, ...delayNotes(delayStats([-40, -5, 2, 3, 75]))].join(' ');
   assert.ok(!/caused|latency/i.test(all));
 });
+
+/* ---------- stage 7: limits, live window, reminder ---------- */
+const { LOG_RETENTION_DAYS, TRIGGERS_PER_ALERT, liveWindow, truncationNotes } = await import('../site/gap/limits.js');
+const { REMINDER_LEAD_DAYS, ICS_SUMMARY, reminderPlan, reminderCopy, icsDescription, icsEscape, icsFold, buildIcs } = await import('../site/gap/reminder.js');
+const iso = (s) => Date.parse(s) / 1000;
+const truncated = () => {
+  const { slots, trades } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  const all = parseAlerts(parseCsv(fx('alerts-truncated.csv'))).alerts;
+  return { slots, trades, all };
+};
+
+test('limits: TradingView figures live in one place', () => {
+  assert.equal(LOG_RETENTION_DAYS, 30);
+  assert.equal(TRIGGERS_PER_ALERT, 100);
+});
+
+test('liveWindow: the sample, one alert, is unchanged', () => {
+  const all = allAlerts();
+  const w = liveWindow(selected(), all);
+  assert.equal(w.windowStart, 1791183602);
+  assert.equal(w.windowEnd, 1791316800);
+  assert.equal(w.compared.length, 12);
+  assert.equal(w.alertsBeforeWindow, 0);
+  assert.deepEqual(w.capped, []);
+  assert.equal(liveWindow([], all), null);
+});
+
+test('liveWindow: a capped alert moves the window when another alert has older triggers', () => {
+  const { slots, trades, all } = truncated();
+  const w = liveWindow(all, all, 9);
+  assert.deepEqual(w.capped, [{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 9, first: 1791208802 }]);
+  assert.equal(w.windowStart, 1791208802);
+  assert.equal(w.alertsBeforeWindow, 1);
+  assert.equal(w.compared.length, 10);
+  const o = { offsetSec: 10800, tolSec: 3600, windowEnd: w.windowEnd, entriesOnly: false };
+  const moved = buildReport(slots, trades, w.compared, matchSlots(slots, w.compared, { ...o, windowStart: w.windowStart }), 10800);
+  assert.deepEqual([moved.matched, moved.ghost, moved.phantom], [7, 2, 1]);
+  const old = buildReport(slots, trades, all, matchSlots(slots, all, { ...o, windowStart: all[0].t }), 10800);
+  assert.deepEqual([old.ghost, old.phantom], [4, 2], 'the old window shows false ghosts and a false phantom');
+});
+
+test('liveWindow: a single capped alert alone is never moved; counts use >= the cap', () => {
+  const tr = truncated().all.filter((a) => a.name === 'Trend Rider');
+  const w = liveWindow(tr, tr, 9);
+  assert.equal(w.windowStart, tr[0].t);
+  assert.equal(w.alertsBeforeWindow, 0);
+  assert.equal(liveWindow(tr, tr, 8).capped[0].count, 9, '9 triggers with a cap of 8 is still capped');
+  assert.deepEqual(liveWindow(tr, tr, 10).capped, []);
+});
+
+test('liveWindow: groups by name and ticker when the log has tickers', () => {
+  const a = (t, ticker) => ({ t, name: 'X', ticker, message: '' });
+  const sel = [a(0, 'ETH'), a(10, 'BTC'), a(20, 'BTC'), a(30, 'BTC')];
+  const w = liveWindow(sel, sel, 3);
+  assert.deepEqual(w.capped, [{ name: 'X', ticker: 'BTC', count: 3, first: 10 }]);
+  assert.equal(w.windowStart, 10);
+  assert.equal(w.alertsBeforeWindow, 1);
+});
+
+test('truncationNotes: exact text, with and without a ticker', () => {
+  assert.deepEqual(truncationNotes([{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 100, first: 1791183602 }], 1791183602), [
+    'Trend Rider (BTCUSDT) has 100 triggers in this file. TradingView keeps 100 per alert (it deletes the rest once a day), so older triggers of this alert were probably deleted.',
+    'The live window starts at its oldest kept trigger, 2026-10-05 07:00:02 UTC.',
+  ]);
+  const two = truncationNotes([{ name: 'A', ticker: '', count: 120, first: 0 }, { name: 'B', ticker: '', count: 100, first: 60 }], 60);
+  assert.ok(two[0].startsWith('A has 120 triggers in this file.'));
+  assert.equal(two.at(-1), 'The live window starts at 1970-01-01 00:01:00 UTC, the latest of their oldest kept triggers.');
+  assert.deepEqual(truncationNotes([], 0), []);
+});
+
+test('reminderPlan: the sample uses the rate of its busiest alert', () => {
+  const p = reminderPlan(selected(), 1791316800, iso('2026-10-07T00:00:00Z'));
+  assert.equal(p.reason, 'cap');
+  assert.equal(p.capName, 'Trend Rider');
+  assert.equal(p.deadline, 1792455056);
+  assert.equal(p.deadlineDay, '2026-10-20');
+  assert.equal(p.remindOn, '2026-10-17');
+  assert.equal(p.capDays, 13);
+  assert.equal(p.status, 'ok');
+  assert.equal(p.daysLeft, 13);
+  assert.equal(REMINDER_LEAD_DAYS, 3);
+});
+
+test('reminderPlan: too few triggers for a rate falls back to retention, at the 21:00 UTC cleanup', () => {
+  const p = reminderPlan(selected().slice(0, 2), 1791316800, iso('2026-10-07T00:00:00Z'));
+  assert.equal(p.reason, 'retention');
+  assert.equal(p.deadline, iso('2026-11-05T21:00:00Z'));
+  assert.equal(p.deadlineDay, '2026-11-05');
+  assert.equal(p.remindOn, '2026-11-02');
+  assert.equal(p.capName, null);
+});
+
+test('reminderPlan: status bands', () => {
+  const soon = reminderPlan(selected(), 1791316800, iso('2026-10-18T00:00:00Z'));
+  assert.equal(soon.status, 'soon');
+  assert.equal(soon.daysLeft, 2);
+  assert.equal(reminderPlan(selected(), 1791316800, iso('2026-11-25T00:00:00Z')).status, 'past');
+});
+
+test('reminderCopy: hedges only what PineCheck infers', () => {
+  const now = iso('2026-10-07T00:00:00Z');
+  const cap = reminderCopy(reminderPlan(selected(), 1791316800, now), 1791316800, now);
+  assert.ok(/around/.test(cap.text) && /probably/.test(cap.text));
+  assert.equal(cap.button, true);
+  assert.equal(cap.sub, 'Downloads a calendar file for 2026-10-17, 3 days before. It is made in this browser; nothing is uploaded.');
+  const ret = reminderCopy(reminderPlan(selected().slice(0, 2), 1791316800, now), 1791316800, now);
+  assert.equal(ret.text, "Export the alerts log again before 21:00 UTC on 2026-11-05 to keep the triggers logged after this file's newest one, 2026-10-06 20:00:00 UTC. TradingView deletes triggers older than 30 days, in a cleanup that runs daily at 21:00 UTC. An alert that logs more than 100 triggers before then loses its oldest ones sooner.");
+  assert.ok(!/around|probably/.test(ret.text));
+  const soonNow = iso('2026-10-18T00:00:00Z');
+  const soon = reminderCopy(reminderPlan(selected(), 1791316800, soonNow), 1791316800, soonNow);
+  assert.equal(soon.button, false);
+  assert.ok(soon.text.endsWith(' That is 2 days from now.'));
+  const pastNow = iso('2026-11-25T12:00:00Z');
+  const past = reminderCopy(reminderPlan(selected().slice(0, 2), 1791316800, pastNow), 1791316800, pastNow);
+  assert.equal(past.text, 'Triggers logged before 2026-10-25 21:00 UTC are already deleted by TradingView. Export the log now to keep the rest.');
+  assert.equal(past.button, false);
+  for (const c of [cap, ret, soon, past]) assert.ok(!/caused|PDF|Upgrade/i.test(c.text + (c.sub || '')));
+});
+
+test('buildIcs: minimal valid RFC 5545 calendar with no user data', () => {
+  const now = iso('2026-10-07T00:00:00Z');
+  const plan = reminderPlan(selected(), 1791316800, now);
+  const text = buildIcs({ uid: 'test-uid@pinecheck', nowSec: now, date: plan.remindOn, summary: ICS_SUMMARY, description: icsDescription(plan) });
+  assert.ok(text.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:'));
+  assert.ok(text.endsWith('END:VCALENDAR\r\n'));
+  for (const l of text.split('\r\n')) {
+    assert.ok(!l.includes('\n'));
+    assert.ok(Buffer.byteLength(l) <= 75, l);
+  }
+  for (const want of ['UID:test-uid@pinecheck', 'DTSTAMP:20261007T000000Z', 'DTSTART;VALUE=DATE:20261017', 'DTEND;VALUE=DATE:20261018', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT9H', 'DESCRIPTION:' + ICS_SUMMARY]) assert.ok(text.includes(want), want);
+  assert.ok(!text.includes('DURATION'));
+  assert.ok(!/Trend Rider|BTCUSDT|action/.test(text), 'no names, tickers or payload keys (case-sensitive)');
+  assert.ok(!/\d{2}:\d{2}:\d{2}/.test(text.replace(/DTSTAMP:\S+/, '')), 'no time of day outside DTSTAMP');
+});
+
+test('buildIcs: folding, escaping and date rollover', () => {
+  assert.equal(icsEscape('a,b;c\\d\ne:f'), 'a\\,b\\;c\\\\d\\ne:f');
+  const folded = icsFold('DESCRIPTION:' + 'é'.repeat(80));
+  for (const l of folded.split('\r\n')) {
+    assert.equal(Buffer.from(l).toString(), l);
+    assert.ok(Buffer.byteLength(l) <= 75);
+  }
+  assert.equal(folded.replace(/\r\n[ \t]/g, ''), 'DESCRIPTION:' + 'é'.repeat(80));
+  const ics = buildIcs({ uid: 'u', nowSec: 0, date: '2026-12-31', summary: 's', description: 'd' });
+  assert.ok(ics.includes('DTEND;VALUE=DATE:20270101'));
+});
+
+test('summaryText: names alerts probably cut by the 100-trigger limit', () => {
+  const meta = { windowStart: 0, windowEnd: 3600, alertNames: ['A'], barSec: 3600, offsetSec: 0 };
+  const base = summaryText(sampleReport(), meta).split('\n').length;
+  const capped = summaryText(sampleReport(), { ...meta, capped: [{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 100, first: 0 }] });
+  assert.ok(capped.includes("Probably truncated by TradingView's 100-trigger limit: Trend Rider (BTCUSDT)"));
+  assert.equal(capped.split('\n').length, base + 1);
+});
+
+test('non-code causes no longer offer truncation (the window starts at the oldest kept trigger)', () => {
+  assert.ok(!NON_CODE_CAUSES.some((c) => /truncated|100 triggers/.test(c)));
+  assert.equal(NON_CODE_CAUSES.length, 3);
+});

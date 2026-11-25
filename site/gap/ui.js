@@ -14,6 +14,8 @@ import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './sampl
 import { timelineMarks, statusCounts } from './timeline.js';
 import { classifyCsv, routeFiles } from './classify.js';
 import { auditPayloads, suggestDirection, alertAction } from './payload.js';
+import { LOG_RETENTION_DAYS, liveWindow, truncationNotes } from './limits.js';
+import { ICS_SUMMARY, reminderPlan, reminderCopy, icsDescription, buildIcs } from './reminder.js';
 import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
@@ -67,10 +69,14 @@ function getMatchInputs() {
   const alerts = selectedAlerts();
   if (!state.slots || !state.slots.length || !state.alertsAll || !alerts.length) return null;
   if (!state.barSec || state.offsetSec === null) return null;
+  /* alerts: every selected alert (the message audit reads them all). compared: those inside the
+     live window, which starts after any alert TradingView probably cut at 100 triggers. */
+  const w = liveWindow(alerts, state.alertsAll);
   return {
-    slots: state.slots, trades: state.trades, alerts,
+    slots: state.slots, trades: state.trades, alerts, compared: w.compared,
     barSec: state.barSec, offsetSec: state.offsetSec, entriesOnly: state.entriesOnly,
-    windowStart: alerts[0].t, windowEnd: state.alertsAll[state.alertsAll.length - 1].t,
+    windowStart: w.windowStart, windowEnd: w.windowEnd,
+    capped: w.capped, alertsBeforeWindow: w.alertsBeforeWindow,
     alertNames: [...state.selectedNames],
   };
 }
@@ -452,7 +458,7 @@ function reportHtml(report, meta) {
 
   if (GAP_WAITLIST_URL) {
     html += '<div class="gap-waitlist"><a href="' + esc(GAP_WAITLIST_URL) + '" target="_blank" rel="noopener">'
-      + 'TradingView deletes this log after 30 days. Want PineCheck to keep it?</a></div>';
+      + 'TradingView deletes alert triggers older than ' + LOG_RETENTION_DAYS + ' days. Want PineCheck to keep them?</a></div>';
   }
 
   html += '<div class="gap-cards">'
@@ -467,8 +473,10 @@ function reportHtml(report, meta) {
     + card('Median delay', fmtDelay(report.delay ? report.delay.p50 : null), delaySub(report.delay))
     + '</div>';
 
-  const notes = [];
+  /* Names come from the user's file, so every note is escaped. */
+  const notes = truncationNotes(meta.capped || [], meta.windowStart).map(esc);
   const fall = (n, noun) => n + ' ' + noun + (n === 1 ? ' falls' : 's fall');
+  if (meta.alertsBeforeWindow) notes.push(fall(meta.alertsBeforeWindow, 'alert') + ' before the live window and ' + (meta.alertsBeforeWindow === 1 ? 'was' : 'were') + ' not compared.');
   if (report.outsideWindow) notes.push(fall(report.outsideWindow, 'backtest signal') + ' outside the live window and ' + (report.outsideWindow === 1 ? 'was' : 'were') + ' not compared.');
   if (report.ignored) notes.push(report.ignored + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
   if (report.alertsOutside) notes.push(fall(report.alertsOutside, 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
@@ -476,6 +484,7 @@ function reportHtml(report, meta) {
   /* What the delay figures measure, and when a large or negative one is not lag. */
   const dNotes = delayNotes(report.delay);
   if (dNotes.length) html += '<div class="st-note gap-delay-note">' + dNotes.map(esc).join('<br>') + '</div>';
+  html += reminderHtml(meta);
 
   html += timelineHtml(report);
 
@@ -503,11 +512,11 @@ function reportHtml(report, meta) {
 function compare() {
   const inp = getMatchInputs();
   if (!inp) return;
-  const match = matchSlots(inp.slots, inp.alerts, {
+  const match = matchSlots(inp.slots, inp.compared, {
     offsetSec: inp.offsetSec, tolSec: Math.max(60, inp.barSec),
     windowStart: inp.windowStart, windowEnd: inp.windowEnd, entriesOnly: inp.entriesOnly,
   });
-  const report = buildReport(inp.slots, inp.trades, inp.alerts, match, inp.offsetSec, state.direction);
+  const report = buildReport(inp.slots, inp.trades, inp.compared, match, inp.offsetSec, state.direction);
   report.entriesOnly = inp.entriesOnly;
 
   /* Build the markup first and only then reveal it, so a failure here can
@@ -517,14 +526,18 @@ function compare() {
     const day = (t) => fmtUtc(t).slice(0, 16);
     lastReport = null;
     html = '<div class="verdict-box">These two files do not overlap in time. Alerts: '
-      + day(inp.alerts[0].t) + ' – ' + day(inp.alerts[inp.alerts.length - 1].t) + ' UTC. Backtest: '
+      + day(inp.compared[0].t) + ' – ' + day(inp.compared[inp.compared.length - 1].t) + ' UTC. Backtest: '
       + day(inp.slots[0].t - inp.offsetSec) + ' – ' + day(inp.slots[inp.slots.length - 1].t - inp.offsetSec) + ' UTC.</div>';
   } else {
     lastReport = report;
     lastMeta = {
       alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd,
       sample: FILES.trades.sample && FILES.alerts.sample,
+      entriesOnly: inp.entriesOnly, capped: inp.capped, alertsBeforeWindow: inp.alertsBeforeWindow,
     };
+    /* Recomputed on every compare, so a reopened saved report is judged against today. */
+    const nowSec = Math.floor(Date.now() / 1000);
+    lastMeta.reminder = lastMeta.sample ? null : { plan: reminderPlan(inp.alerts, inp.windowEnd, nowSec), nowSec };
     const stats = tradeStats(inp.trades, match.status);
     lastMeta.perf = stats ? { stats, pnlColumn: state.pnlColumn, sample: FILES.trades.sample } : null;
     /* Selected alerts only: another alert's messages say nothing about this strategy. */
@@ -707,6 +720,46 @@ function sendToPerformance() {
   window.activateTab('performance');
 }
 
+/* ---------- export reminder ---------- */
+
+/* When to export the log again, and a calendar file for it while there is still time.
+   Not shown on the sample; recomputed on every compare. */
+function reminderHtml(meta) {
+  if (!meta.reminder) return '';
+  const { plan, nowSec } = meta.reminder;
+  const copy = reminderCopy(plan, meta.windowEnd, nowSec);
+  return '<div class="gap-reminder st-note" id="gapReminder"><p>' + esc(copy.text) + '</p>'
+    + (copy.button
+      ? '<button class="btn ghost small" id="gapIcsBtn" type="button">Add reminder to calendar (.ics)</button>'
+        + '<span class="gap-note gap-ics-sub">' + esc(copy.sub) + '</span>'
+      : '')
+    + '<span id="gapIcsNote" class="gap-note" role="status"></span></div>';
+}
+
+/* The file is built here and saved by the user's own click; nothing leaves the browser. */
+function downloadReminder() {
+  const note = $('gapIcsNote');
+  if (!lastMeta || !lastMeta.reminder) return;
+  try {
+    const { plan } = lastMeta.reminder;
+    const uid = (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID()
+      : Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x100000000).toString(16)).join('')) + '@pinecheck';
+    const text = buildIcs({ uid, nowSec: Math.floor(Date.now() / 1000), date: plan.remindOn, summary: ICS_SUMMARY, description: icsDescription(plan) });
+    const file = 'pinecheck-export-reminder-' + plan.remindOn + '.ics';
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    note.textContent = 'Calendar file ready: ' + file + '. Open it to add the event.';
+  } catch (e) {
+    note.textContent = 'This browser could not make the file.';
+  }
+}
+
 /* The report is redrawn, which destroys the focused button: put focus back on the mapper so a
    keyboard user stays in place. The result line is a status region and is announced. */
 function rerunDirection() {
@@ -720,6 +773,8 @@ function onOutClick(e) {
   if (saveBtn) { saveReport(saveBtn); return; }
 
   if (e.target.closest('#gapPerfBtn')) { sendToPerformance(); return; }
+
+  if (e.target.closest('#gapIcsBtn')) { downloadReminder(); return; }
 
   if (e.target.closest('#gapDirBtn')) {
     const d = { key: $('gapDirKey').value, buy: $('gapDirBuy').value.trim(), sell: $('gapDirSell').value.trim() };

@@ -79,7 +79,6 @@ export const NON_CODE_CAUSES = [
   'The alert was paused or expired during this window.',
   'The alert was created before the strategy settings were changed.',
   'The alert runs on a different symbol or timeframe than the backtest.',
-  'The log was truncated: TradingView keeps only the last 100 triggers per alert.',
 ];
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -407,6 +406,9 @@ export function summaryText(report, meta) {
     ...(meta.sample ? ['Sample data, not a real strategy.'] : []),
     'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd),
     'Alerts compared: ' + meta.alertNames.join(', '),
+    ...(meta.capped && meta.capped.length
+      ? ["Probably truncated by TradingView's 100-trigger limit: " + meta.capped.map((c) => c.name + (c.ticker ? ' (' + c.ticker + ')' : '')).join(', ')]
+      : []),
     'Signals: ' + report.matched + ' matched, ' + report.ghost + ' ghost'
       + (report.ghostExits ? ' (' + report.ghostExits + (report.ghostExits === 1 ? ' exit)' : ' exits)') : '')
       + ', ' + report.phantom + ' phantom, ' + report.duplicates + ' duplicate'

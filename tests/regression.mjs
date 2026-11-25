@@ -663,6 +663,28 @@ console.log('[11] Stage 7: Reality depth');
   else fail('the delay card, notes or table do not use delayStats/fmtDelay');
   if (!/latency/i.test(gapUi)) ok('the Reality tab never calls a delay "latency"');
   else fail('gap/ui.js says "latency"');
+
+  /* Task 2: TradingView's limits, the live window, the export reminder */
+  const limits = await import(new URL('../site/gap/limits.js', import.meta.url));
+  const limitLine = 'Only the last ' + limits.LOG_RETENTION_DAYS + ' days and the last ' + limits.TRIGGERS_PER_ALERT + ' triggers per alert are available.';
+  if (indexHtml.includes(limitLine) && docsHtml.includes(limitLine)) ok('the app and the docs state the log limits from the same constants');
+  else fail('index.html or docs.html no longer says "' + limitLine + '"');
+  const getInputs = (gapUi.match(/function getMatchInputs\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  const cmp = (gapUi.match(/function compare\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/liveWindow\(/.test(getInputs) && /matchSlots\(inp\.slots, inp\.compared/.test(cmp) && /buildReport\(inp\.slots, inp\.trades, inp\.compared/.test(cmp)
+    && /auditPayloads\(inp\.alerts\)/.test(cmp)) ok('matching uses the live window; the message audit still reads every selected alert');
+  else fail('getMatchInputs/compare do not use liveWindow and inp.compared, or the audit lost inp.alerts');
+  if (/truncationNotes\(/.test(gapUi) && /before the live window/.test(gapUi)) ok('the report names alerts probably cut by the 100-trigger limit');
+  else fail('no truncation note or before-window note in the report');
+  if (/'text\/calendar;charset=utf-8'/.test(gapUi) && /id="gapIcsBtn"/.test(gapUi) && /id="gapIcsNote"[^>]*role="status"|role="status"[^>]*id="gapIcsNote"/.test(gapUi)
+    && !/\bfetch\(|XMLHttpRequest|sendBeacon/.test(gapUi)) ok('the reminder is a calendar file made in the browser; nothing is sent');
+  else fail('the reminder button, its status line or its Blob type is missing, or ui.js makes a network call');
+  if (/lastMeta\.reminder = lastMeta\.sample \? null/.test(cmp)) ok('the sample report shows no export reminder');
+  else fail('the sample report would show an export reminder');
+  if (/TradingView deletes alert triggers older than ' \+ LOG_RETENTION_DAYS \+ ' days\. Want PineCheck to keep them\?/.test(gapUi) && !/deletes this log after 30 days/.test(gapUi)) ok('the waitlist line says what TradingView deletes');
+  else fail('the waitlist line still says TradingView deletes the whole log');
+  if (/\.gap-reminder/.test((indexHtml.match(/@media print[\s\S]*?\n  \}/) || [''])[0]) || /:is\([^)]*\.gap-reminder[^)]*\)\{display:none !important;\}/.test(indexHtml)) ok('the reminder is not printed');
+  else fail('the print rules do not hide .gap-reminder');
 }
 
 /* ---------- summary ---------- */
