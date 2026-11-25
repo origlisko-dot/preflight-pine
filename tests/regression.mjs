@@ -652,6 +652,19 @@ console.log('[10] Stage 6: Reality next');
   else fail('renderGutter puts a newline after each block span, so line numbers drift from the code');
 }
 
+/* ---------- [11] Stage 7: Reality depth ---------- */
+console.log('[11] Stage 7: Reality depth');
+{
+  const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+
+  /* Task 1: delay distribution */
+  if (/card\('Median delay', fmtDelay\(report\.delay \? report\.delay\.p50 : null\), delaySub\(report\.delay\)\)/.test(gapUi)
+    && /delayNotes\(report\.delay\)/.test(gapUi) && /fmtDelay\(r\.delaySec\)/.test(gapUi) && !/\bsecs\(/.test(gapUi)) ok('the median-delay card shows the spread, the notes explain it, and the table uses the same format');
+  else fail('the delay card, notes or table do not use delayStats/fmtDelay');
+  if (!/latency/i.test(gapUi)) ok('the Reality tab never calls a delay "latency"');
+  else fail('gap/ui.js says "latency"');
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {

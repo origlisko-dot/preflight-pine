@@ -7,6 +7,7 @@ import { TIMEFRAMES, inferBarSeconds, matchSlots, detectOffset } from './match.j
 import {
   buildReport, selectCauses, summaryText, tradeStats,
   VERDICT_TEXT, NON_CODE_CAUSES, THRESHOLDS, fmtUtc, fmtOffset, fmtBar,
+  fmtDelay, delaySub, delayNotes,
   SYMPTOM_TITLE, BAR_CLOSE_NOTE, EXIT_HINT,
 } from './report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
@@ -290,7 +291,6 @@ function wireDrop(key) {
 const pct = (x) => (x * 100).toFixed(1) + '%';
 const card = (label, value, sub) => '<div class="stat-card"><div class="gap-card-k">' + label + '</div><div class="gap-card-v">' + value
   + '</div>' + (sub ? '<div class="gap-card-sub">' + sub + '</div>' : '') + '</div>';
-const secs = (n) => (n === null ? '—' : (Number.isInteger(n) ? n : n.toFixed(1)) + ' s');
 
 function causesHtml(report) {
   if (report.ghost + report.phantom + report.duplicates + (report.invalidJson || 0) === 0) return '';
@@ -464,7 +464,7 @@ function reportHtml(report, meta) {
     + (report.wrongSide === null ? '' : card('Wrong side', report.wrongSide, 'alert sent the other side · counted as matched by time'))
     + (report.ghostPnl === null ? '' : card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
       (report.ghostPnlShare === null ? '' : pct(report.ghostPnlShare) + ' of net · ') + 'from trades that never fired'))
-    + card('Median delay', secs(report.medianDelaySec))
+    + card('Median delay', fmtDelay(report.delay ? report.delay.p50 : null), delaySub(report.delay))
     + '</div>';
 
   const notes = [];
@@ -473,6 +473,9 @@ function reportHtml(report, meta) {
   if (report.ignored) notes.push(report.ignored + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
   if (report.alertsOutside) notes.push(fall(report.alertsOutside, 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
   if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
+  /* What the delay figures measure, and when a large or negative one is not lag. */
+  const dNotes = delayNotes(report.delay);
+  if (dNotes.length) html += '<div class="st-note gap-delay-note">' + dNotes.map(esc).join('<br>') + '</div>';
 
   html += timelineHtml(report);
 
@@ -492,7 +495,7 @@ function reportHtml(report, meta) {
     + '<th>Time (UTC)</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
     + report.rows.map((r, i) => '<tr data-row="' + i + '" data-status="' + r.status + '"><td>' + fmtUtc(r.t) + '</td><td>' + r.kind + '</td><td>'
       + (r.tradeNos.length ? r.tradeNos.join(', ') : '—') + '</td><td><span class="gap-pill gap-status-' + r.status + '">' + r.status + '</span></td><td>'
-      + r.alerts + '</td><td>' + secs(r.delaySec) + '</td></tr>').join('')
+      + r.alerts + '</td><td>' + fmtDelay(r.delaySec) + '</td></tr>').join('')
     + '</tbody></table></div>';
   return html;
 }

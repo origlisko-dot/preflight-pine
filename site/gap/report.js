@@ -107,7 +107,88 @@ export function fmtBar(sec) {
   return sec + ' s';
 }
 
-function median(values) {
+/* ---------- delay distribution ---------- */
+
+/* Below these counts nearest-rank p90 / p99 always equal the slowest delay, so they are not shown. */
+export const DELAY_P90_MIN = 10;
+export const DELAY_P99_MIN = 100;
+
+export const DELAY_DEF = "Delay runs from each matched signal's time in the List of trades to TradingView's fire time for its first alert in the Alerts log. Time a webhook or broker took after that is in neither file.";
+export const DELAY_BAR_OPEN_NOTE = 'A delay of a minute or more is not always lag. For a backtest trade TradingView lists the open time of the bar it filled on, so a stop or limit order that filled later in that bar adds that time to the delay.';
+
+/** Nearest-rank: the smallest value with at least pct% of values at or below it.
+    Integer maths, so 90% of 10 is exactly 9. sorted ascending, non-empty. */
+export function nearestRank(sorted, pct) {
+  return sorted[Math.ceil((pct * sorted.length) / 100) - 1];
+}
+
+/** null when there is no finite delay. Signs are kept: a negative delay is a real observation. */
+export function delayStats(delays) {
+  const s = (delays || []).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return null;
+  return {
+    count: s.length,
+    p50: median(s),
+    p90: s.length >= DELAY_P90_MIN ? nearestRank(s, 90) : null,
+    p99: s.length >= DELAY_P99_MIN ? nearestRank(s, 99) : null,
+    max: s[s.length - 1],
+    min: s[0],
+    early: s.filter((d) => d < 0).length,
+  };
+}
+
+const MINUS = '−';
+
+/** '2 s', '2.5 s', '1 min 1 s', '1 h 30 min', '−3 s'; '—' for null. */
+export function fmtDelay(sec) {
+  if (sec === null || sec === undefined || !Number.isFinite(sec)) return '—';
+  const sign = sec < 0 ? MINUS : '';
+  const a = Math.abs(sec);
+  const one = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  if (a < 60) return sign + one(a) + ' s';
+  if (a < 3600) {
+    const m = Math.floor(a / 60);
+    const s = Math.round((a - m * 60) * 10) / 10;
+    return sign + m + ' min' + (s > 0 ? ' ' + one(s) + ' s' : '');
+  }
+  const h = Math.floor(a / 3600);
+  const m = Math.round((a - h * 3600) / 60);
+  return sign + h + ' h' + (m > 0 ? ' ' + m + ' min' : '');
+}
+
+/* With an early (negative) delay, "within" would read as a magnitude, so values are signed. */
+const signed = (v) => (v > 0 ? '+' : '') + fmtDelay(v);
+
+function delayParts(stats) {
+  if (!stats || stats.count < 2) return [];
+  const early = stats.early > 0;
+  const parts = [];
+  if (stats.p90 !== null) parts.push(early ? '9 in 10 no later than ' + signed(stats.p90) : '9 in 10 within ' + fmtDelay(stats.p90));
+  if (stats.p99 !== null) parts.push(early ? '99 in 100 no later than ' + signed(stats.p99) : '99 in 100 within ' + fmtDelay(stats.p99));
+  parts.push(early ? 'latest ' + signed(stats.max) : 'slowest ' + fmtDelay(stats.max));
+  return parts;
+}
+
+/** The card's second line: '9 in 10 within 3 s · slowest 3 s'. '' for null or one signal. */
+export function delaySub(stats) {
+  return delayParts(stats).join(' · ');
+}
+
+/** Notes under the cards: the definition, then early and bar-open notes when they apply. */
+export function delayNotes(stats) {
+  if (!stats) return [];
+  const notes = [DELAY_DEF];
+  if (stats.early > 0) {
+    const n = stats.early;
+    notes.push(n + ' matched signal' + (n === 1 ? '' : 's') + ' fired before ' + (n === 1 ? 'its' : 'their')
+      + ' listed trade time (earliest ' + fmtDelay(stats.min) + '). This can happen when a strategy calculates on every tick live: '
+      + "it can fill inside the signal bar, while the backtest fills at the next bar's open.");
+  }
+  if (stats.max >= 60) notes.push(DELAY_BAR_OPEN_NOTE);
+  return notes;
+}
+
+export function median(values) {
   if (!values.length) return null;
   const s = [...values].sort((a, b) => a - b);
   const mid = s.length >> 1;
@@ -214,6 +295,7 @@ export function buildReport(slots, trades, alerts, match, offsetSec, direction =
        alerts are the user's choice, not broken JSON. */
     invalidJson: invalidJsonCount(alerts),
     medianDelaySec: median(delays),
+    delay: delayStats(delays),
     verdict: verdictOf(matched, ghost, phantom, matchRate),
     rows,
   };
@@ -331,6 +413,11 @@ export function summaryText(report, meta) {
       + (report.wrongSide === null || report.wrongSide === undefined ? '' : ', ' + report.wrongSide + ' wrong side'),
     'Match rate: ' + (report.matchRate === null ? '—' : (report.matchRate * 100).toFixed(1) + '%'),
   ];
+  if (report.delay) {
+    lines.push('Delay to TradingView fire time: median ' + fmtDelay(report.delay.p50)
+      + delayParts(report.delay).map((p) => ', ' + p).join('')
+      + (report.delay.early ? ', ' + report.delay.early + ' before the listed trade time' : ''));
+  }
   if (report.ghostPnl !== null) {
     lines.push('Ghost P&L: ' + report.ghostPnl.toFixed(2)
       + (report.ghostPnlShare === null ? '' : ' (' + (report.ghostPnlShare * 100).toFixed(1) + '% of net)'));

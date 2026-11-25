@@ -11,6 +11,7 @@ import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
 import {
   buildReport, selectCauses, summaryText, tradeStats, fmtUtc, fmtOffset, fmtBar,
+  nearestRank, delayStats, fmtDelay, delaySub, delayNotes, DELAY_DEF, DELAY_BAR_OPEN_NOTE,
   SYMPTOM_RULES, SYMPTOM_TITLE, CAN_EXPLAIN, NON_CODE_CAUSES, BAR_CLOSE_NOTE, EXIT_HINT,
 } from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
@@ -918,4 +919,91 @@ test('store: delete removes the key', () => {
   deleteReport(st, a.key);
   assert.equal(st.getItem(a.key), null);
   assert.equal(listReports(st).length, 0);
+});
+
+/* ---------- stage 7: delay distribution ---------- */
+const delayed = (ds) => {
+  const slots = hourly(ds.length);
+  const alerts = ds.map((d, i) => ({ t: i * 3600 + d, name: 'A', ticker: '', message: '' }));
+  return buildReport(slots, [], alerts, matchSlots(slots, alerts, plain(alerts, { windowStart: Math.min(0, alerts[0].t) })), 0);
+};
+
+test('delayStats: the sample (one delay per matched signal, from its first alert)', () => {
+  const r = sampleReport();
+  assert.deepEqual(r.delay, { count: 10, p50: 2, p90: 3, p99: null, max: 3, min: 2, early: 0 });
+  assert.equal(r.medianDelaySec, 2);
+  assert.equal(delaySub(r.delay), '9 in 10 within 3 s · slowest 3 s');
+  assert.deepEqual(delayNotes(r.delay), [DELAY_DEF]);
+});
+
+test('delayStats: entries-only sample has five delays and only the slowest', () => {
+  const s = sample();
+  const r = buildReport(s.slots, s.trades, s.alerts, matchSlots(s.slots, s.alerts, opts(s, { entriesOnly: true })), 10800);
+  assert.deepEqual(r.delay, { count: 5, p50: 2, p90: null, p99: null, max: 3, min: 2, early: 0 });
+  assert.equal(delaySub(r.delay), 'slowest 3 s');
+});
+
+test('delayStats: nearest-rank keeps "9 in 10 within" literally true', () => {
+  const st = delayStats(Array.from({ length: 12 }, (_, i) => i + 1));
+  assert.equal(st.p90, 11);
+  assert.equal(nearestRank([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 90), 9);
+  assert.equal(delayStats([2, 4]).p50, 3, 'the median stays the mean of the middle two');
+});
+
+test('delayStats: p90 from 10 signals, p99 from 100', () => {
+  assert.equal(delayStats([0, 1, 2, 3, 4, 5, 6, 7, 8]).p90, null);
+  assert.equal(delayStats(Array.from({ length: 99 }, (_, i) => i + 1)).p99, null);
+  const r = delayed(Array.from({ length: 100 }, (_, i) => i + 1));
+  assert.equal(r.matched, 100);
+  assert.deepEqual(r.delay, { count: 100, p50: 50.5, p90: 90, p99: 99, max: 100, min: 1, early: 0 });
+  assert.equal(delaySub(r.delay), '9 in 10 within 1 min 30 s · 99 in 100 within 1 min 39 s · slowest 1 min 40 s');
+});
+
+test('delayStats: negative delays keep their sign and change the wording', () => {
+  const r = delayed([-40, -5, 2, 3, 75]);
+  assert.deepEqual(r.delay, { count: 5, p50: 2, p90: null, p99: null, max: 75, min: -40, early: 2 });
+  assert.equal(delaySub(r.delay), 'latest +1 min 15 s');
+  const notes = delayNotes(r.delay);
+  assert.equal(notes.length, 3);
+  assert.equal(notes[0], DELAY_DEF);
+  assert.ok(notes[1].startsWith('2 matched signals fired before their listed trade time (earliest −40 s).'));
+  assert.equal(notes[2], DELAY_BAR_OPEN_NOTE);
+  assert.ok(delayNotes(delayStats([-3, 2])).some((n) => n.startsWith('1 matched signal fired before its listed trade time')));
+  assert.equal(delaySub(delayStats([-9, -5, -3])), 'latest −3 s');
+  const ten = delayStats([-9, -8, -7, -6, -5, -4, -3, -2, -1, 4]);
+  assert.equal(delaySub(ten), '9 in 10 no later than −1 s · latest +4 s');
+});
+
+test('delayStats: nothing matched gives null everywhere', () => {
+  assert.equal(delayStats([]), null);
+  assert.equal(delayStats([NaN]), null);
+  const slots = hourly(3);
+  const r = buildReport(slots, [], [], matchSlots(slots, [], { offsetSec: 0, tolSec: 3600, windowStart: 0, windowEnd: 9000, entriesOnly: false }), 0);
+  assert.equal(r.delay, null);
+  assert.equal(r.medianDelaySec, null);
+  assert.equal(delaySub(null), '');
+  assert.deepEqual(delayNotes(null), []);
+  assert.equal(delaySub(delayStats([4])), '', 'one signal has no spread to show');
+});
+
+test('fmtDelay: seconds, minutes, hours, sign', () => {
+  const got = [0, 2, 2.5, 59, 60, 61, 125, 3600, 3661, 5400, 86400, -3, -3600, null].map(fmtDelay);
+  assert.deepEqual(got, ['0 s', '2 s', '2.5 s', '59 s', '1 min', '1 min 1 s', '2 min 5 s', '1 h', '1 h 1 min', '1 h 30 min', '24 h', '−3 s', '−1 h', '—']);
+});
+
+test('summaryText: the delay line follows the match rate', () => {
+  const meta = { windowStart: 0, windowEnd: 3600, alertNames: ['A'], barSec: 3600, offsetSec: 0 };
+  const lines = summaryText(sampleReport(), meta).split('\n');
+  const i = lines.findIndex((l) => l.startsWith('Match rate:'));
+  assert.equal(lines[i + 1], 'Delay to TradingView fire time: median 2 s, 9 in 10 within 3 s, slowest 3 s');
+  const neg = summaryText(delayed([-40, -5, 2, 3, 75]), meta);
+  assert.ok(neg.includes('Delay to TradingView fire time: median 2 s, latest +1 min 15 s, 2 before the listed trade time'));
+  const slots = hourly(2);
+  const none = buildReport(slots, [], [], matchSlots(slots, [], { offsetSec: 0, tolSec: 3600, windowStart: 0, windowEnd: 3600, entriesOnly: false }), 0);
+  assert.ok(!summaryText(none, meta).includes('Delay'));
+});
+
+test('delay copy: no "caused", no "latency"', () => {
+  const all = [DELAY_DEF, DELAY_BAR_OPEN_NOTE, ...delayNotes(delayStats([-40, -5, 2, 3, 75]))].join(' ');
+  assert.ok(!/caused|latency/i.test(all));
 });
