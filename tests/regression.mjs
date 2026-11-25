@@ -752,6 +752,22 @@ console.log('[11] Stage 7: Reality depth');
     const inEmpty = r9(`tf = input.timeframe("", "HTF")\nx = request.security(${S}, tf, close)`)[0] || {};
     if (/its default is the chart's own/.test(inEmpty.detail || '') && inEmpty.tfSec === null) ok('an input defaulting to the chart says so and has no known timeframe');
     else fail('the input("") R9 detail or tfSec is wrong');
+    /* Review fixes: an un-offset series anywhere fires; an offset call wrapped in arithmetic does not */
+    const morePos = [`x = request.security(${S}, "D", close > close[1])`, `x = request.security(${S}, "D", close + close[1])`,
+      `x = request.security(${S}, "D", ta.rsi(close, 14) - ta.rsi(close, 14)[1])`];
+    const moreNeg = [`x = request.security(${S}, "D", ta.sma(close, 5)[1] * 2)`, `x = request.security(${S}, "D", math.round(ta.sma(close, 5)[1]))`,
+      `x = request.security(${S}, "D", ta.rsi(close, 14)[1] / 100)`, `x = request.security(${S}, "D", ta.ema(close, 20)[1] > ta.ema(close, 50)[1] ? 1 : 0)`,
+      `x = request.security(${S}, "D", close[barstate.isrealtime ? 1 : 0])`,
+      `tf = "D"\nf(tf) => request.security(${S}, tf, close)\nv = f("5")`];
+    const posBad = morePos.filter((src) => r9(src).length !== 1);
+    const negBad = moreNeg.filter((src) => r9(src).length);
+    if (!posBad.length && !negBad.length) ok('R9 judges every built-in series, sees offsets inside calls, and skips a shadowed parameter');
+    else fail('R9 offset/parameter cases wrong: misses ' + posBad.length + ', false ' + negBad.map((x) => x.split('", ')[1] || x).join(' ; '));
+    const commented = r9(`tf = "1" // one minute\nx = request.security(${S}, tf, close)`)[0] || {};
+    const namedDef = r9(`tf = input.timeframe(title = "HTF", defval = "D")\nx = request.security(${S}, tf, close)`)[0] || {};
+    const inp240 = r9(`x = request.security(${S}, input.timeframe("240", "HTF"), close)`)[0] || {};
+    if (/timeframe "1"/.test(commented.detail || '') && commented.tfSec === 60 && /default "D"/.test(namedDef.detail || '') && inp240.tfSec === null) ok('R9 reads a commented literal and a named defval; an input keeps no fixed timeframe');
+    else fail('R9 comment/defval/input tfSec wrong: ' + JSON.stringify([commented.tfSec, (namedDef.detail || '').slice(0, 60), inp240.tfSec]));
     const cm = indexHtml.match(/const CLEAN_EXAMPLE\s*=([\s\S]*?';)(?=\s*\r?\n)/);
     const cleanSrc = cm ? vm.runInContext('(' + cm[1].replace(/;$/, '') + ')', engine, { timeout: 5000 }) : '';
     const cleanR9 = !cleanSrc || engine.runAllChecks(cleanSrc).some((i) => i.ruleId === 'R9');
@@ -807,6 +823,15 @@ console.log('[11] Stage 7: Reality depth');
   if (/id="privacy-snapshots"/.test(docsHtml) && /not verified by PineCheck/.test(docsHtml) && /8,000 characters/.test(docsHtml) && /after the #/.test(docsHtml)
     && /(?:<b>)?Share snapshot(?:<\/b>)? copies a read-only link to this report; see <a href="#privacy">Privacy<\/a>\./.test(docsHtml)) ok('the privacy docs describe snapshot links');
   else fail('docs.html lacks the snapshot privacy paragraph or the #reality line');
+
+  /* Review fixes in the snapshot view */
+  const snapFn = (gapUi.match(/function snapshotHtml\(report, meta\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/class="gap-snap-names"/.test(snapFn) && !/\\u201c|“/.test(snapFn)) ok('names from a link render as separate chips, so they cannot fake PineCheck text');
+  else fail('snapshot names are still joined inside curly quotes');
+  if (/The sender chose to show ' \+ andList\(shown\)/.test(snapFn) && /no P&amp;L amounts/.test(snapFn)) ok('the snapshot says what was shown and when a report has no P&L');
+  else fail('the snapshot P&L sentence can claim P&L amounts were shown');
+  if (/const inSnapshot = \(\) => !!snapAbort \|\| !\$\('gapSnap'\)\.hidden/.test(gapUi)) ok('a failed snapshot link is closed by a file drop, the sample or another hash');
+  else fail('inSnapshot ignores a visible snapshot error');
 
   /* Task 5: docs describe the delay figures, the 100-trigger note and the reminder */
   const realityDoc = (docsHtml.match(/<section class="sec" id="reality">[\s\S]*?<\/section>/) || [''])[0];

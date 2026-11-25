@@ -34,25 +34,29 @@ export function reminderPlan(selectedAlerts, windowEnd, nowSec) {
   let reason = 'retention';
   let capName = null;
   let capDays = null;
-  const busiest = alertGroups(selectedAlerts || [])
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.ticker.localeCompare(b.ticker))[0];
-  if (busiest && busiest.count >= RATE_MIN_TRIGGERS && busiest.last - busiest.first >= DAY) {
-    const rate = (busiest.count - 1) / (busiest.last - busiest.first);
-    const capSec = TRIGGERS_PER_ALERT / rate;
-    const cap = Math.floor(busiest.last + capSec);
-    if (cap < retention) {
-      deadline = cap;
-      reason = 'cap';
-      capName = busiest.name;
-      capDays = Math.max(1, Math.round(capSec / DAY));
-    }
+  let capLast = null;
+  /* Of every alert with enough history for a rate, the one that reaches 100 new triggers first. */
+  let first = null;
+  for (const g of alertGroups(selectedAlerts || [])) {
+    if (g.count < RATE_MIN_TRIGGERS || g.last - g.first < DAY) continue;
+    const capSec = TRIGGERS_PER_ALERT / ((g.count - 1) / (g.last - g.first));
+    const at = Math.floor(g.last + capSec);
+    if (!first || at < first.at || (at === first.at && g.name.localeCompare(first.g.name) < 0)) first = { g, at, capSec };
+  }
+  if (first && first.at < retention) {
+    deadline = first.at;
+    reason = 'cap';
+    capName = first.g.name;
+    capDays = Math.max(1, Math.round(first.capSec / DAY));
+    capLast = first.g.last;
   }
   const deadlineDay = ymd(deadline);
   const remindSec = dayStart(deadline) - REMINDER_LEAD_DAYS * DAY;
   const status = nowSec >= deadline ? 'past' : nowSec >= remindSec ? 'soon' : 'ok';
   return {
-    deadline, deadlineDay, remindOn: ymd(remindSec), reason, capName, capDays, status,
-    daysLeft: Math.floor((deadline - nowSec) / DAY),
+    deadline, deadlineDay, remindOn: ymd(remindSec), reason, capName, capDays, capLast, status,
+    /* UTC calendar days, so "today" and "tomorrow" match the dates printed next to them. */
+    daysLeft: Math.round((dayStart(deadline) - dayStart(nowSec)) / DAY),
   };
 }
 
@@ -63,8 +67,8 @@ export function reminderCopy(plan, windowEnd, nowSec) {
     text = plan.reason === 'retention'
       ? 'Triggers logged before ' + fmtUtc(lastCleanup(nowSec) - LOG_RETENTION_DAYS * DAY).slice(0, 16)
         + ' UTC are already deleted by TradingView. Export the log now to keep the rest.'
-      : 'At the rate in this file, ' + plan.capName + ' has probably logged more than ' + TRIGGERS_PER_ALERT + ' triggers since '
-        + fmtUtc(windowEnd) + ' UTC, so the oldest of them are probably deleted already. Export the log now to keep the rest.';
+      : 'At the rate in this file, ' + plan.capName + ' has probably logged more than ' + TRIGGERS_PER_ALERT + ' triggers since its last trigger in this file, '
+        + fmtUtc(plan.capLast) + ' UTC, so the oldest of them are probably deleted already. Export the log now to keep the rest.';
     return { text, button: false, sub: null };
   }
   text = plan.reason === 'retention'
@@ -72,10 +76,11 @@ export function reminderCopy(plan, windowEnd, nowSec) {
       + " to keep the triggers logged after this file's newest one, " + fmtUtc(windowEnd) + ' UTC. TradingView deletes triggers older than '
       + LOG_RETENTION_DAYS + ' days, in a cleanup that runs daily at ' + CLEANUP_HOUR_UTC + ':00 UTC. An alert that logs more than '
       + TRIGGERS_PER_ALERT + ' triggers before then loses its oldest ones sooner.'
-    : 'Export the alerts log again by around ' + plan.deadlineDay + ' (UTC). At the rate in this file, ' + plan.capName
-      + ' probably logs ' + TRIGGERS_PER_ALERT + ' more triggers in around ' + days(plan.capDays)
-      + ', and TradingView keeps only the last ' + TRIGGERS_PER_ALERT + ' per alert.';
-  if (plan.status === 'soon') text += plan.daysLeft > 0 ? ' That is ' + days(plan.daysLeft) + ' from now.' : ' That is today.';
+    : 'At the rate in this file, ' + plan.capName + ' probably logs ' + TRIGGERS_PER_ALERT + ' more triggers by around ' + plan.deadlineDay
+      + ' (UTC), and TradingView keeps only the last ' + TRIGGERS_PER_ALERT + ' per alert. Export the alerts log again before then.';
+  if (plan.status === 'soon') {
+    text += plan.daysLeft <= 0 ? ' That is today (UTC).' : plan.daysLeft === 1 ? ' That is tomorrow (UTC).' : ' That is ' + days(plan.daysLeft) + ' from now.';
+  }
   const ok = plan.status === 'ok';
   return {
     text,

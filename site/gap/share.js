@@ -24,14 +24,16 @@ const KEYS = ['v', 'red', 'names', 'capped', 'barSec', 'offsetSec', 't0', 'ws', 
 const RED_KEYS = ['names', 'pnl', 'time'];
 const SPAN = 400 * 86400;
 /* Control, zero-width and bidi characters: they could make a name look like PineCheck's own text. */
-const BAD_NAME = new RegExp('[' + [[0x00, 0x1f], [0x7f, 0x9f], [0x200b, 0x200f], [0x2028, 0x202e], [0x2066, 0x2069], [0xfeff, 0xfeff]]
+const BAD_NAME = new RegExp('[' + [[0x00, 0x1f], [0x7f, 0x9f], [0x200b, 0x200f], [0x2028, 0x202e], [0x2066, 0x2069], [0xfeff, 0xfeff],
+  [0x061c, 0x061c], [0x115f, 0x1160], [0x180e, 0x180e], [0x2060, 0x2064], [0x3164, 0x3164], [0xffa0, 0xffa0]]
   .map(([a, b]) => String.fromCharCode(a) + '-' + String.fromCharCode(b)).join('') + ']');
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 const isInt = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 const sameKeys = (o, keys) => { const k = Object.keys(o).sort(); return k.length === keys.length && k.every((x, i) => x === [...keys].sort()[i]); };
 const nameOk = (s) => typeof s === 'string' && s.length >= 1 && s.length <= 100 && !BAD_NAME.test(s);
-const cappedLabel = (c) => c.name + (c.ticker ? ' (' + c.ticker + ')' : '');
+/* The picker shows an empty name as '(no name)'; a link carries the same label. */
+const shownName = (n) => (n === '' ? '(no name)' : n);
 
 /** The wire object. Redaction happens here, never only when rendering. */
 export function snapshotData(report, meta, redact = REDACT_DEFAULT) {
@@ -42,8 +44,9 @@ export function snapshotData(report, meta, redact = REDACT_DEFAULT) {
   return {
     v: 1,
     red,
-    names: (meta.alertNames || []).map((n) => (red.names ? '' : n)),
-    capped: (meta.capped || []).map((c) => (red.names ? '' : cappedLabel(c))),
+    names: (meta.alertNames || []).map((n) => (red.names ? '' : shownName(n))),
+    /* Names only: the Ticker column never goes into a link. One entry per name. */
+    capped: [...new Set((meta.capped || []).map((c) => c.name))].map((n) => (red.names ? '' : shownName(n))),
     barSec: meta.barSec,
     offsetSec: red.time ? 0 : meta.offsetSec,
     t0: red.time ? 0 : base,
@@ -59,7 +62,7 @@ export function snapshotData(report, meta, redact = REDACT_DEFAULT) {
     hasPnl,
     pnl: hasPnl && !red.pnl ? report.ghostPnl : null,
     share: hasPnl ? report.ghostPnlShare : null,
-    rows: rows.map((r) => [r.t - base, KIND_CODE[r.kind], r.tradeNos.slice(), STATUS_CODE[r.status], r.alerts, r.delaySec]),
+    rows: rows.map((r) => [r.t - base, KIND_CODE[r.kind], [...new Set(r.tradeNos)].sort((a, b) => a - b), STATUS_CODE[r.status], r.alerts, r.delaySec]),
   };
 }
 

@@ -144,16 +144,19 @@ const MINUS = '−';
 export function fmtDelay(sec) {
   if (sec === null || sec === undefined || !Number.isFinite(sec)) return '—';
   const sign = sec < 0 ? MINUS : '';
-  const a = Math.abs(sec);
-  const one = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
-  if (a < 60) return sign + one(a) + ' s';
-  if (a < 3600) {
-    const m = Math.floor(a / 60);
-    const s = Math.round((a - m * 60) * 10) / 10;
+  /* Round once, in tenths of a second, then split: rounding each part on its own printed
+     '1 h 60 min' for 7170 s. Over an hour the value is shown in whole minutes. */
+  const tenths = Math.round(Math.abs(sec) * 10);
+  const one = (t) => (t % 10 === 0 ? String(t / 10) : (t / 10).toFixed(1));
+  if (tenths < 600) return sign + one(tenths) + ' s';
+  if (tenths < 36000) {
+    const m = Math.floor(tenths / 600);
+    const s = tenths - m * 600;
     return sign + m + ' min' + (s > 0 ? ' ' + one(s) + ' s' : '');
   }
-  const h = Math.floor(a / 3600);
-  const m = Math.round((a - h * 3600) / 60);
+  const totalMin = Math.round(tenths / 600);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin - h * 60;
   return sign + h + ' h' + (m > 0 ? ' ' + m + ' min' : '');
 }
 

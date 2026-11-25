@@ -1384,3 +1384,80 @@ test('share: no ghosts means no ghost P&L', async () => {
   assert.deepEqual(await share.decodeSnapshot(zLink({ ...noGhost, pnl: 50, share: 0.5 })), { ok: false, reason: 'damaged' });
   assert.equal((await share.decodeSnapshot(zLink({ ...noGhost, pnl: 0, share: 0 }))).ok, true);
 });
+
+/* ---------- stage 7 review fixes ---------- */
+test('fmtDelay: minutes carry into the hour (review C1)', () => {
+  assert.equal(fmtDelay(7170), '2 h');
+  assert.equal(fmtDelay(7199), '2 h');
+  assert.equal(fmtDelay(10780), '3 h');
+  assert.equal(fmtDelay(3599.6), '59 min 59.6 s');
+  assert.equal(fmtDelay(3599.96), '1 h');
+  assert.equal(fmtDelay(119.96), '2 min');
+  assert.equal(fmtDelay(59.96), '1 min');
+});
+
+test('reminderCopy: today and tomorrow follow the UTC calendar, not 24-hour blocks (review C2)', () => {
+  const two = selected().slice(0, 2);
+  const end = iso('2026-10-06T21:00:00Z');
+  const p = reminderPlan(two, end, iso('2026-11-05T22:00:00Z'));
+  assert.equal(p.deadlineDay, '2026-11-06');
+  assert.equal(p.daysLeft, 1);
+  assert.ok(reminderCopy(p, end, iso('2026-11-05T22:00:00Z')).text.endsWith(' That is tomorrow (UTC).'));
+  const same = reminderPlan(two, end, iso('2026-11-06T01:00:00Z'));
+  assert.ok(reminderCopy(same, end, iso('2026-11-06T01:00:00Z')).text.endsWith(' That is today (UTC).'));
+});
+
+test('reminderPlan: follows the alert that reaches 100 triggers first (review C7)', () => {
+  const a = (name, t) => ({ t, name, ticker: '', message: '' });
+  const day = 86400;
+  const start = iso('2026-10-01T00:00:00Z');
+  const slow = Array.from({ length: 50 }, (_, i) => a('Slow', start + i * (25 * day / 49)));
+  const fast = Array.from({ length: 20 }, (_, i) => a('Fast', start + 24 * day + i * (day / 19)));
+  const all = [...slow, ...fast].sort((x, y) => x.t - y.t);
+  const p = reminderPlan(all, all.at(-1).t, all.at(-1).t);
+  assert.equal(p.reason, 'cap');
+  assert.equal(p.capName, 'Fast');
+});
+
+test('reminderCopy: the cap estimate gives a date, and a past one counts from the alert\'s own last trigger (review C3/C4)', () => {
+  const a = (t) => ({ t, name: 'Fast', ticker: '', message: '' });
+  const start = iso('2026-10-01T00:00:00Z');
+  const fast = Array.from({ length: 20 }, (_, i) => a(start + i * (86400 / 19)));
+  const end = fast.at(-1).t + 3 * 86400;
+  const ok = reminderCopy(reminderPlan(fast, end, end), end, end);
+  assert.ok(!/in around \d+ days?/.test(ok.text), ok.text);
+  assert.ok(/probably logs 100 more triggers by around \d{4}-\d{2}-\d{2}/.test(ok.text), ok.text);
+  const plan = reminderPlan(fast, end, end + 30 * 86400);
+  const past = reminderCopy(plan, end, end + 30 * 86400);
+  assert.equal(plan.status, 'past');
+  assert.ok(past.text.includes('since its last trigger in this file, ' + fmtUtc(fast.at(-1).t) + ' UTC'), past.text);
+});
+
+test('share: trade numbers on one bar are sorted, so a newest-first file can be shared (review C10)', async () => {
+  const { r, meta } = snapOpen();
+  const rows = r.rows.map((x) => ({ ...x, tradeNos: x.tradeNos.slice() }));
+  rows[1] = { ...rows[1], tradeNos: [2, 1] };
+  const e = await share.encodeSnapshot({ ...r, rows }, meta, { redact: NONE });
+  assert.equal(e.ok, true);
+  assert.deepEqual((await share.decodeSnapshot(e.hash)).report.rows[1].tradeNos, [1, 2]);
+});
+
+test('share: a capped alert carries its name only, never the Ticker column (review C8)', () => {
+  const { r, meta } = snapOpen();
+  const d = share.snapshotData(r, { ...meta, capped: [{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 100, first: 0 }] }, NONE);
+  assert.deepEqual(d.capped, ['Trend Rider']);
+  assert.ok(!JSON.stringify(d).includes('BTCUSDT'));
+});
+
+test('share: an unnamed alert travels as "(no name)", the label the picker shows (review C13)', async () => {
+  const { r, meta } = snapOpen();
+  const e = await share.encodeSnapshot(r, { ...meta, alertNames: [''] }, { redact: NONE });
+  assert.equal(e.ok, true);
+  assert.deepEqual((await share.decodeSnapshot(e.hash)).meta.alertNames, ['(no name)']);
+});
+
+test('share: invisible characters beyond the bidi set are refused too', async () => {
+  for (const ch of [0x061c, 0x2060, 0x3164, 0x115f, 0x180e]) {
+    assert.deepEqual(await crafted((d) => { d.names = ['Trend' + String.fromCharCode(ch) + 'Rider']; }), { ok: false, reason: 'damaged' }, ch.toString(16));
+  }
+});

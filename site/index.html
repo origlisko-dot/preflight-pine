@@ -820,6 +820,7 @@
   .gap-snap-head{margin:0 0 14px;padding:12px 14px;border:1px solid var(--glass-border-bright);border-radius:var(--r-sm);background:var(--gold-dim);}
   .gap-snap-head p{margin:6px 0;font-size:13px;color:var(--text-dim);overflow-wrap:anywhere;}
   .gap-snap-head .gap-h{margin:0 0 6px;}
+  .gap-snap-names code{display:inline-block;margin:2px 4px 2px 0;padding:1px 6px;border:1px solid var(--glass-border-bright);border-radius:4px;font-family:var(--font-mono);font-size:12px;color:var(--text);overflow-wrap:anywhere;max-width:100%;}
   .gap-share{margin:8px 0 12px;padding:12px;border:1px solid var(--glass-border);border-radius:var(--r-sm);}
   .gap-share label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-dim);margin:4px 0;}
   .gap-share .st-note{margin:6px 0;}
@@ -1751,11 +1752,21 @@ function splitCallArgs(call){
   push(start, a.length);
   return out;
 }
-/* Built-in series that hold the developing bar's value unless they are read with [n >= 1]. */
-const R9_SERIES = /(?<![.\w])(?:open|high|low|close|volume|hl2|hlc3|ohlc4|hlcc4|time)\b(?!\s*\[\s*[1-9]\d*\s*\])/;
-/* True when the expression reads only closed bars: it ends in a literal [n >= 1] applied to a
-   name, a call or an index, or it has a literal offset and every built-in series in it is offset.
-   A tuple is offset when each element is. close[len] is not (the offset is not a literal). */
+/* Built-in series that hold the developing bar's value unless they are read through an offset. */
+const R9_SERIES = /(?<![.\w])(?:open|high|low|close|volume|hl2|hlc3|ohlc4|hlcc4|time)\b/g;
+/* An index that reads a closed bar: a literal >= 1, or PineCoders' barstate.isrealtime idiom. */
+const R9_OFFSET_INDEX = /^\[\s*(?:[1-9]\d*|[^\]]*\bbarstate\.isrealtime\b[^\]]*)\s*\]$/;
+function matchBack(text, closeIdx, open, close){
+  let d = 0;
+  for (let i = closeIdx; i >= 0; i--){
+    if (text[i] === close) d++;
+    else if (text[i] === open){ d--; if (!d) return i; }
+  }
+  return -1;
+}
+/* True when the expression reads only closed bars: it has at least one offset, and every built-in
+   series in it sits under one, either directly (close[1]) or inside an offset call or group
+   (ta.sma(close, 5)[1] * 2). A tuple is offset when each element is. close[len] is not. */
 function isOffsetExpr(maskedExpr){
   const e = maskedExpr.trim();
   if (e[0] === '[' && findMatchingBracket(e, 0) === e.length - 1){
@@ -1763,9 +1774,53 @@ function isOffsetExpr(maskedExpr){
     const parts = splitCallArgs({ args: inner, argsOriginal: inner });
     return parts.length > 0 && parts.every(p => isOffsetExpr(p.value));
   }
-  const tail = /\[\s*([1-9]\d*)\s*\]$/.exec(e);
-  if (tail && /[\w)\]]$/.test(e.slice(0, tail.index).trimEnd())) return true;
-  return /\[\s*[1-9]\d*\s*\]/.test(e) && !R9_SERIES.test(e);
+  const covered = [];
+  for (let i = 0; i < e.length; i++){
+    if (e[i] !== '[') continue;
+    const end = findMatchingBracket(e, i);
+    if (end < 0) break;
+    if (!R9_OFFSET_INDEX.test(e.slice(i, end + 1))) continue;
+    let j = i - 1;
+    while (j >= 0 && /\s/.test(e[j])) j--;
+    if (j < 0) continue;
+    let start = j;
+    if (e[j] === ')' || e[j] === ']'){
+      start = matchBack(e, j, e[j] === ')' ? '(' : '[', e[j]);
+      if (start < 0) continue;
+      start--;
+    }
+    while (start >= 0 && /[\w.]/.test(e[start])) start--;
+    covered.push([start + 1, end + 1]);
+  }
+  if (!covered.length) return false;
+  for (const m of e.matchAll(R9_SERIES)){
+    if (!covered.some(([a, b]) => m.index >= a && m.index < b)) return false;
+  }
+  return true;
+}
+/* The original text of a line up to a // comment that is not inside a string. */
+function stripComment(raw){
+  let q = '';
+  for (let i = 0; i < raw.length; i++){
+    const ch = raw[i];
+    if (q){ if (ch === '\\') i++; else if (ch === q) q = ''; continue; }
+    if (ch === '"' || ch === "'"){ q = ch; continue; }
+    if (ch === '/' && raw[i + 1] === '/') return raw.slice(0, i);
+  }
+  return raw;
+}
+/* Every parameter name of a user function: inside the function, that name is whatever the caller passes. */
+function functionParams(maskedLines){
+  const out = new Set();
+  for (const ml of maskedLines){
+    const m = /^\s*[A-Za-z_]\w*\s*\(([^()]*)\)\s*=>/.exec(ml);
+    if (!m) continue;
+    m[1].split(',').forEach(p => {
+      const name = /([A-Za-z_]\w*)\s*(?:=.*)?$/.exec(p.trim());
+      if (name) out.add(name[1]);
+    });
+  }
+  return out;
 }
 /* Variables declared once at column 0 and never reassigned: their value can stand in for the name. */
 function topLevelOnceAssigned(maskedLines, rawLines){
@@ -1778,7 +1833,7 @@ function topLevelOnceAssigned(maskedLines, rawLines){
     const m = /^((?:(?:var|varip|const|simple|series)\s+)*(?:string\s+)?)([A-Za-z_]\w*)(\s*=(?!=))(.*?)\s*$/.exec(ml);
     if (!m) return;
     const off = m[1].length + m[2].length + m[3].length;
-    const entry = { value: m[4].trim(), original: rawLines[i].slice(off).trim() };
+    const entry = { value: m[4].trim(), original: stripComment(rawLines[i]).slice(off).trim() };
     if (seen.has(m[2])) dropped.add(m[2]); else seen.set(m[2], entry);
   });
   dropped.forEach(n => seen.delete(n));
@@ -1796,7 +1851,7 @@ const R9_CHART_TF = /\btimeframe\.(?:period|main_period)\b/;
 /* null, or what the call reads: { kind: 'literal'|'input'|'variable', tf, tfSec }. Arguments by name
    or by position (symbol, timeframe, expression, gaps, lookahead). Anything that may be the chart's
    own timeframe, or that cannot be known (a parameter, a reassigned variable), is skipped. */
-function securityTimeframeRisk(call, declared){
+function securityTimeframeRisk(call, declared, params = new Set()){
   const args = splitCallArgs(call);
   const pos = args.filter(x => !x.name), named = {};
   args.forEach(x => { if (x.name) named[x.name] = x; });
@@ -1809,15 +1864,18 @@ function securityTimeframeRisk(call, declared){
   if (isOffsetExpr(expr.value)) return null;
   let t = tf.value, o = tf.original;
   if (/^[A-Za-z_]\w*$/.test(t)){
-    if (!declared.has(t)) return null;
+    if (params.has(t) || !declared.has(t)) return null;
     const d = declared.get(t);
     t = d.value; o = d.original;
   }
   if (R9_CHART_TF.test(t)) return null;
   const lit = t.trim() === '' ? /^(["'])(.*?)\1$/.exec(o) : null;
   if (lit) return lit[2].trim() === '' ? null : { kind: 'literal', tf: lit[2], tfSec: tfSeconds(lit[2]) };
-  const inp = /^input\.timeframe\s*\(\s*(?:defval\s*=\s*)?(["'])(.*?)\1/.exec(o);
-  if (inp) return { kind: 'input', tf: inp[2], tfSec: inp[2].trim() === '' ? null : tfSeconds(inp[2]) };
+  /* An input's default says nothing about the value set on the chart, so it has no fixed tfSec. */
+  if (/^input\.timeframe\s*\(/.test(o)){
+    const def = /\bdefval\s*=\s*(["'])(.*?)\1/.exec(o) || /^input\.timeframe\s*\(\s*(["'])(.*?)\1/.exec(o);
+    if (def) return { kind: 'input', tf: def[2], tfSec: null };
+  }
   /* Any other expression: skip it if one of its branches can be the chart's own timeframe. */
   if (/(["'])\s*\1/.test(o)) return null;
   return { kind: 'variable', tf: null, tfSec: null };
@@ -2056,8 +2114,9 @@ function runAllChecks(code){
 
   const secCalls = findCalls(maskedFull, origFull, /\brequest\.security\s*\(/g);
   const onceDeclared = topLevelOnceAssigned(maskedLines, rawLines);
+  const fnParams = functionParams(maskedLines);
   secCalls.forEach(c => {
-    const risk = securityTimeframeRisk(c, onceDeclared);
+    const risk = securityTimeframeRisk(c, onceDeclared, fnParams);
     if (risk){
       add(indexToLine(offsets, c.matchIndex), 'warning', 'repaint', 'R9',
         L('request.security בלי [1]: מרפיינט אם הטיים־פריים הזה גבוה מהגרף', 'request.security without [1]: repaints if this timeframe is higher than the chart'),

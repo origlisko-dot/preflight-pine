@@ -611,7 +611,9 @@ const SNAP_CLOSE = '<button class="btn ghost small" id="gapSnapClose" type="butt
    pending decode, so a late result never covers the user's own work. */
 let snapToken = 0;
 let snapAbort = null;
-const inSnapshot = () => !!snapAbort || $('panel-reality').classList.contains('is-snapshot');
+/* A pending decode, a snapshot on screen, or the error a bad link left: all are closed by
+   the user's own next step. */
+const inSnapshot = () => !!snapAbort || !$('gapSnap').hidden;
 
 function closeSnapshot(clearHash) {
   snapToken++;
@@ -630,19 +632,24 @@ const andList = (items) => (items.length < 2 ? items.join('') : items.slice(0, -
 function snapshotHtml(report, meta) {
   const snap = meta.snapshot;
   const timeHidden = snap.timeHidden;
+  /* Hidden and shown follow the sender's boxes; P&L only counts when the report has any. */
   const hidden = [];
-  if (snap.redact.names) hidden.push('alert names');
-  if (snap.redact.pnl && snap.hasPnl) hidden.push('P&amp;L amounts');
-  if (timeHidden) hidden.push('dates and times, shown as time since the first event');
-  const quoted = (list) => list.map((x) => '“' + esc(x) + '”').join(', ');
+  const shown = [];
+  (snap.redact.names ? hidden : shown).push('alert names');
+  if (snap.hasPnl) (snap.redact.pnl ? hidden : shown).push('P&amp;L amounts');
+  (timeHidden ? hidden : shown).push(timeHidden ? 'dates and times, shown as time since the first event' : 'dates and times');
+  /* Each name from the link sits in its own chip, so a name cannot close a quote and pass off
+     its own words as PineCheck's. */
+  const chips = (list) => '<span class="gap-snap-names">' + list.map((x) => '<code>' + esc(x) + '</code>').join(' ') + '</span>';
   let html = '<div class="gap-snap-head" role="note"><h2 id="gapSnapTitle" class="gap-h" tabindex="-1">Shared Reality snapshot</h2>'
     + "<p>This report was computed in the sender's browser and was not verified by PineCheck. Anyone can edit a link, so treat these numbers as the sender's claim.</p>"
     + '<p>A snapshot carries the report only: no files, no alert messages and no script. It cannot be compared again, cannot look for causes in a script, cannot check alert messages or direction, cannot be saved to your Library, and cannot be sent to Performance with Check this edge.</p>'
-    + '<p>' + (hidden.length ? 'Hidden by the sender: ' + andList(hidden) + '.' : 'The sender chose to show alert names, P&amp;L amounts, and dates and times.') + '</p>'
-    + '<p>Alerts compared: ' + (meta.alertNames ? quoted(meta.alertNames)
+    + '<p>' + (hidden.length ? 'Hidden by the sender: ' + andList(hidden) + '.' : 'The sender chose to show ' + andList(shown) + '.')
+    + (snap.hasPnl ? '' : ' This report has no P&amp;L amounts.') + '</p>'
+    + '<p>Alerts compared, as the sender named them: ' + (meta.alertNames ? chips(meta.alertNames)
       : plural(Number(meta.alertCount), 'alert', 'alerts') + ' (names hidden by the sender)') + '</p>'
     + (meta.cappedCount ? "<p>Probably cut by TradingView's 100-trigger limit: "
-      + (meta.cappedNames ? quoted(meta.cappedNames) : plural(Number(meta.cappedCount), 'alert', 'alerts')) + '.</p>' : '')
+      + (meta.cappedNames ? chips(meta.cappedNames) : plural(Number(meta.cappedCount), 'alert', 'alerts')) + '</p>' : '')
     + '<p>Settings: Bar size ' + fmtBar(meta.barSec) + (timeHidden ? '' : ' · Trades file time zone ' + fmtOffset(meta.offsetSec))
     + ' · Entries only ' + (meta.entriesOnly ? 'on' : 'off') + '</p>'
     + '<p>Window: ' + (timeHidden ? fmtElapsed(meta.windowStart) + ' – ' + fmtElapsed(meta.windowEnd) + ' after the first event'
