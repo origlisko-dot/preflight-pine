@@ -14,8 +14,8 @@ export const VERDICT_TEXT = {
 
 /* Which engine rules can explain which observation. Order is display order. */
 export const SYMPTOM_RULES = {
-  ghost: ['R1', 'R2', 'R4', 'R5', 'R6', 'R7'],
-  phantom: ['R1', 'R2', 'R4', 'R5', 'R6', 'A2', 'A4'],
+  ghost: ['R1', 'R9', 'R2', 'R4', 'R5', 'R6', 'R7'],
+  phantom: ['R1', 'R9', 'R2', 'R4', 'R5', 'R6', 'A2', 'A4'],
   duplicate: ['A2', 'A4'],
   ghostExit: ['A5'],
   invalid: ['A3', 'A6'],
@@ -41,6 +41,7 @@ const SYNTHETIC = 'Renko, Kagi, Line Break and Point & Figure bars can be built 
 export const CAN_EXPLAIN = {
   ghost: {
     R1: 'The backtest read a value from the future (lookahead_on). Live, that value did not exist yet, so the signal may never have formed.',
+    R9: 'If this timeframe is higher than the chart, request.security returns the developing higher-timeframe bar on live bars and only closed bars in history. A backtest signal built on a closed value may not form live.',
     R2: 'Without barstate.isconfirmed the script can act inside a bar. An early live entry changes the position, so a later backtest signal may never form.',
     R4: 'With calc_on_every_tick=true the strategy enters inside the bar live and on the bar close in history, so the two can take different trades.',
     R5: SYNTHETIC + ', so a backtest signal may not form live. This does not apply to Heikin-Ashi.',
@@ -49,6 +50,7 @@ export const CAN_EXPLAIN = {
   },
   phantom: {
     R1: 'The backtest read a value from the future (lookahead_on). Live, the script saw a different value and may have signalled where the backtest did not.',
+    R9: 'If this timeframe is higher than the chart, request.security returns the developing higher-timeframe bar on live bars and only closed bars in history. Live, the script can signal on a value the backtest never saw.',
     R2: 'Without barstate.isconfirmed a condition can be true inside a bar and false at its close. The alert fires; the backtest, which sees only the close, has no signal.',
     R4: 'With calc_on_every_tick=true the strategy can enter inside a live bar on a condition that is gone at the close, where the backtest has no trade.',
     R5: SYNTHETIC + ', so a live signal may have no backtest bar. This does not apply to Heikin-Ashi.',
@@ -79,7 +81,6 @@ export const NON_CODE_CAUSES = [
   'The alert was paused or expired during this window.',
   'The alert was created before the strategy settings were changed.',
   'The alert runs on a different symbol or timeframe than the backtest.',
-  'The log was truncated: TradingView keeps only the last 100 triggers per alert.',
 ];
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -107,14 +108,98 @@ export function fmtBar(sec) {
   return sec + ' s';
 }
 
-function median(values) {
+/* ---------- delay distribution ---------- */
+
+/* Below these counts nearest-rank p90 / p99 always equal the slowest delay, so they are not shown. */
+export const DELAY_P90_MIN = 10;
+export const DELAY_P99_MIN = 100;
+
+export const DELAY_DEF = "Delay runs from each matched signal's time in the List of trades to TradingView's fire time for its first alert in the Alerts log. Time a webhook or broker took after that is in neither file.";
+export const DELAY_BAR_OPEN_NOTE = 'A delay of a minute or more is not always lag. For a backtest trade TradingView lists the open time of the bar it filled on, so a stop or limit order that filled later in that bar adds that time to the delay.';
+
+/** Nearest-rank: the smallest value with at least pct% of values at or below it.
+    Integer maths, so 90% of 10 is exactly 9. sorted ascending, non-empty. */
+export function nearestRank(sorted, pct) {
+  return sorted[Math.ceil((pct * sorted.length) / 100) - 1];
+}
+
+/** null when there is no finite delay. Signs are kept: a negative delay is a real observation. */
+export function delayStats(delays) {
+  const s = (delays || []).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return null;
+  return {
+    count: s.length,
+    p50: median(s),
+    p90: s.length >= DELAY_P90_MIN ? nearestRank(s, 90) : null,
+    p99: s.length >= DELAY_P99_MIN ? nearestRank(s, 99) : null,
+    max: s[s.length - 1],
+    min: s[0],
+    early: s.filter((d) => d < 0).length,
+  };
+}
+
+const MINUS = '−';
+
+/** '2 s', '2.5 s', '1 min 1 s', '1 h 30 min', '−3 s'; '—' for null. */
+export function fmtDelay(sec) {
+  if (sec === null || sec === undefined || !Number.isFinite(sec)) return '—';
+  const sign = sec < 0 ? MINUS : '';
+  /* Round once, in tenths of a second, then split: rounding each part on its own printed
+     '1 h 60 min' for 7170 s. Over an hour the value is shown in whole minutes. */
+  const tenths = Math.round(Math.abs(sec) * 10);
+  const one = (t) => (t % 10 === 0 ? String(t / 10) : (t / 10).toFixed(1));
+  if (tenths < 600) return sign + one(tenths) + ' s';
+  if (tenths < 36000) {
+    const m = Math.floor(tenths / 600);
+    const s = tenths - m * 600;
+    return sign + m + ' min' + (s > 0 ? ' ' + one(s) + ' s' : '');
+  }
+  const totalMin = Math.round(tenths / 600);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin - h * 60;
+  return sign + h + ' h' + (m > 0 ? ' ' + m + ' min' : '');
+}
+
+/* With an early (negative) delay, "within" would read as a magnitude, so values are signed. */
+const signed = (v) => (v > 0 ? '+' : '') + fmtDelay(v);
+
+function delayParts(stats) {
+  if (!stats || stats.count < 2) return [];
+  const early = stats.early > 0;
+  const parts = [];
+  if (stats.p90 !== null) parts.push(early ? '9 in 10 no later than ' + signed(stats.p90) : '9 in 10 within ' + fmtDelay(stats.p90));
+  if (stats.p99 !== null) parts.push(early ? '99 in 100 no later than ' + signed(stats.p99) : '99 in 100 within ' + fmtDelay(stats.p99));
+  parts.push(early ? 'latest ' + signed(stats.max) : 'slowest ' + fmtDelay(stats.max));
+  return parts;
+}
+
+/** The card's second line: '9 in 10 within 3 s · slowest 3 s'. '' for null or one signal. */
+export function delaySub(stats) {
+  return delayParts(stats).join(' · ');
+}
+
+/** Notes under the cards: the definition, then early and bar-open notes when they apply. */
+export function delayNotes(stats) {
+  if (!stats) return [];
+  const notes = [DELAY_DEF];
+  if (stats.early > 0) {
+    const n = stats.early;
+    notes.push(n + ' matched signal' + (n === 1 ? '' : 's') + ' fired before ' + (n === 1 ? 'its' : 'their')
+      + ' listed trade time (earliest ' + fmtDelay(stats.min) + '). This can happen when a strategy calculates on every tick live: '
+      + "it can fill inside the signal bar, while the backtest fills at the next bar's open.");
+  }
+  if (stats.max >= 60) notes.push(DELAY_BAR_OPEN_NOTE);
+  return notes;
+}
+
+export function median(values) {
   if (!values.length) return null;
   const s = [...values].sort((a, b) => a - b);
   const mid = s.length >> 1;
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-function verdictOf(matched, ghost, phantom, matchRate) {
+export function verdictOf(matched, ghost, phantom, matchRate) {
   if (matched + ghost < THRESHOLDS.minSlots) return 'insufficient';
   if (ghost === 0 && phantom === 0) return 'clean';
   if (matchRate >= THRESHOLDS.minor) return 'minor';
@@ -214,6 +299,7 @@ export function buildReport(slots, trades, alerts, match, offsetSec, direction =
        alerts are the user's choice, not broken JSON. */
     invalidJson: invalidJsonCount(alerts),
     medianDelaySec: median(delays),
+    delay: delayStats(delays),
     verdict: verdictOf(matched, ghost, phantom, matchRate),
     rows,
   };
@@ -286,7 +372,7 @@ export function tradeStats(trades, status) {
  * calculate on bar close moves BAR_CLOSE_EXEMPT findings to notCause; an unknown flag
  * (null) or no model exempts nothing.
  */
-export function selectCauses(report, findings, model = null) {
+export function selectCauses(report, findings, model = null, barSec = null) {
   const counts = {
     ghost: report.ghost,
     phantom: report.phantom,
@@ -306,6 +392,9 @@ export function selectCauses(report, findings, model = null) {
         /* Heikin-Ashi bars are computed the same way live and in history, so R5 cannot explain
            a timing gap; its fill-price problem is what the Check tab reports. */
         if (id === 'R5' && model && model.haOnly === true) continue;
+        /* A request.security call on the report's own or a lower timeframe has no developing
+           higher-timeframe bar, so it cannot explain the gap. Unknown timeframes stay. */
+        if (id === 'R9' && barSec && Number.isFinite(f.tfSec) && f.tfSec <= barSec) continue;
         if (barClose && BAR_CLOSE_EXEMPT.includes(id)) exempt.add(f);
         else items.push({ finding: f, why: CAN_EXPLAIN[symptom][id] });
       }
@@ -325,12 +414,20 @@ export function summaryText(report, meta) {
     ...(meta.sample ? ['Sample data, not a real strategy.'] : []),
     'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd),
     'Alerts compared: ' + meta.alertNames.join(', '),
+    ...(meta.capped && meta.capped.length
+      ? ["Probably truncated by TradingView's 100-trigger limit: " + meta.capped.map((c) => c.name + (c.ticker ? ' (' + c.ticker + ')' : '')).join(', ')]
+      : []),
     'Signals: ' + report.matched + ' matched, ' + report.ghost + ' ghost'
       + (report.ghostExits ? ' (' + report.ghostExits + (report.ghostExits === 1 ? ' exit)' : ' exits)') : '')
       + ', ' + report.phantom + ' phantom, ' + report.duplicates + ' duplicate'
       + (report.wrongSide === null || report.wrongSide === undefined ? '' : ', ' + report.wrongSide + ' wrong side'),
     'Match rate: ' + (report.matchRate === null ? '—' : (report.matchRate * 100).toFixed(1) + '%'),
   ];
+  if (report.delay) {
+    lines.push('Delay to TradingView fire time: median ' + fmtDelay(report.delay.p50)
+      + delayParts(report.delay).map((p) => ', ' + p).join('')
+      + (report.delay.early ? ', ' + report.delay.early + ' before the listed trade time' : ''));
+  }
   if (report.ghostPnl !== null) {
     lines.push('Ghost P&L: ' + report.ghostPnl.toFixed(2)
       + (report.ghostPnlShare === null ? '' : ' (' + (report.ghostPnlShare * 100).toFixed(1) + '% of net)'));

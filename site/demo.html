@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PineCheck — Product demo</title>
-<meta name="description" content="PineCheck — 60-second product tour: paste a Pine Script v6 strategy, run 44 checks, simulate a backtest, get a verdict.">
+<meta name="description" content="PineCheck — 60-second product tour: paste a Pine Script v6 strategy, run 45 checks, simulate a backtest, get a verdict.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PineCheck">
 <meta property="og:title" content="PineCheck — Product demo">
-<meta property="og:description" content="60-second product tour: paste a Pine Script v6 strategy, run 44 checks, simulate a backtest, get a verdict.">
+<meta property="og:description" content="60-second product tour: paste a Pine Script v6 strategy, run 45 checks, simulate a backtest, get a verdict.">
 <meta property="og:image" content="https://preflight-pine-production.up.railway.app/og/pinecheck-og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -174,15 +174,15 @@ function EditorScene(){
                 <svg width="120" height="120" viewBox="0 0 120 120">
                   <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="9"/>
                   <circle cx="60" cy="60" r={R} fill="none" stroke={C.green} strokeWidth="9" strokeLinecap="round"
-                    strokeDasharray={circ} strokeDashoffset={circ*(1 - gaugeP*(33/44))} transform="rotate(-90 60 60)"/>
+                    strokeDasharray={circ} strokeDashoffset={circ*(1 - gaugeP*(33/45))} transform="rotate(-90 60 60)"/>
                 </svg>
                 <div style={{position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center'}}>
-                  <span style={{fontFamily:MONO, fontSize:26, fontWeight:700, color:C.text}}>{score}<span style={{color:C.faint, fontSize:16}}>/44</span></span>
+                  <span style={{fontFamily:MONO, fontSize:26, fontWeight:700, color:C.text}}>{score}<span style={{color:C.faint, fontSize:16}}>/45</span></span>
                 </div>
               </div>
               <div style={{opacity:clamp((t-6.2)/0.5,0,1)}}>
                 <div style={{fontFamily:SANS, fontWeight:700, fontSize:22, color:C.text}}>Readiness</div>
-                <div style={{fontFamily:MONO, fontSize:13, color:C.faint, marginTop:4}}>44 rules · v6 · repaint · alerts</div>
+                <div style={{fontFamily:MONO, fontSize:13, color:C.faint, marginTop:4}}>45 rules · v6 · repaint · alerts</div>
               </div>
             </div>
             {/* findings */}
@@ -375,7 +375,7 @@ function OutroScene(){
       <div style={{position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', transform:`scale(${zoom})`}}>
         <div style={{transform:`scale(${scale})`, opacity:op, filter:'drop-shadow(0 0 22px rgba(47,191,113,0.45))'}}><Mark size={78}/></div>
         <div style={{opacity:op, fontFamily:SERIF, fontWeight:700, fontSize:52, color:C.text, marginTop:20}}>Pine<span style={{color:C.green}}>Check</span></div>
-        <div style={{opacity:clamp((t-0.7)/0.7,0,1), fontFamily:MONO, fontSize:14, color:C.dim, marginTop:14, letterSpacing:'.1em'}}>44 CHECKS · BACKTEST · PATTERNS</div>
+        <div style={{opacity:clamp((t-0.7)/0.7,0,1), fontFamily:MONO, fontSize:14, color:C.dim, marginTop:14, letterSpacing:'.1em'}}>45 CHECKS · BACKTEST · PATTERNS</div>
         <div style={{opacity:clamp((t-1.5)/0.8,0,1), fontFamily:SANS, fontSize:22, color:C.bright, marginTop:20}}>Free, and it never leaves your browser.</div>
       </div>
     </div>

@@ -11,6 +11,7 @@ import { parseAlerts, alertNames } from '../site/gap/parse-alerts.js';
 import { inferBarSeconds, matchSlots, detectOffset } from '../site/gap/match.js';
 import {
   buildReport, selectCauses, summaryText, tradeStats, fmtUtc, fmtOffset, fmtBar,
+  nearestRank, delayStats, fmtDelay, delaySub, delayNotes, DELAY_DEF, DELAY_BAR_OPEN_NOTE,
   SYMPTOM_RULES, SYMPTOM_TITLE, CAN_EXPLAIN, NON_CODE_CAUSES, BAR_CLOSE_NOTE, EXIT_HINT,
 } from '../site/gap/report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from '../site/gap/samples.js';
@@ -918,4 +919,545 @@ test('store: delete removes the key', () => {
   deleteReport(st, a.key);
   assert.equal(st.getItem(a.key), null);
   assert.equal(listReports(st).length, 0);
+});
+
+/* ---------- stage 7: delay distribution ---------- */
+const delayed = (ds) => {
+  const slots = hourly(ds.length);
+  const alerts = ds.map((d, i) => ({ t: i * 3600 + d, name: 'A', ticker: '', message: '' }));
+  return buildReport(slots, [], alerts, matchSlots(slots, alerts, plain(alerts, { windowStart: Math.min(0, alerts[0].t) })), 0);
+};
+
+test('delayStats: the sample (one delay per matched signal, from its first alert)', () => {
+  const r = sampleReport();
+  assert.deepEqual(r.delay, { count: 10, p50: 2, p90: 3, p99: null, max: 3, min: 2, early: 0 });
+  assert.equal(r.medianDelaySec, 2);
+  assert.equal(delaySub(r.delay), '9 in 10 within 3 s · slowest 3 s');
+  assert.deepEqual(delayNotes(r.delay), [DELAY_DEF]);
+});
+
+test('delayStats: entries-only sample has five delays and only the slowest', () => {
+  const s = sample();
+  const r = buildReport(s.slots, s.trades, s.alerts, matchSlots(s.slots, s.alerts, opts(s, { entriesOnly: true })), 10800);
+  assert.deepEqual(r.delay, { count: 5, p50: 2, p90: null, p99: null, max: 3, min: 2, early: 0 });
+  assert.equal(delaySub(r.delay), 'slowest 3 s');
+});
+
+test('delayStats: nearest-rank keeps "9 in 10 within" literally true', () => {
+  const st = delayStats(Array.from({ length: 12 }, (_, i) => i + 1));
+  assert.equal(st.p90, 11);
+  assert.equal(nearestRank([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 90), 9);
+  assert.equal(delayStats([2, 4]).p50, 3, 'the median stays the mean of the middle two');
+});
+
+test('delayStats: p90 from 10 signals, p99 from 100', () => {
+  assert.equal(delayStats([0, 1, 2, 3, 4, 5, 6, 7, 8]).p90, null);
+  assert.equal(delayStats(Array.from({ length: 99 }, (_, i) => i + 1)).p99, null);
+  const r = delayed(Array.from({ length: 100 }, (_, i) => i + 1));
+  assert.equal(r.matched, 100);
+  assert.deepEqual(r.delay, { count: 100, p50: 50.5, p90: 90, p99: 99, max: 100, min: 1, early: 0 });
+  assert.equal(delaySub(r.delay), '9 in 10 within 1 min 30 s · 99 in 100 within 1 min 39 s · slowest 1 min 40 s');
+});
+
+test('delayStats: negative delays keep their sign and change the wording', () => {
+  const r = delayed([-40, -5, 2, 3, 75]);
+  assert.deepEqual(r.delay, { count: 5, p50: 2, p90: null, p99: null, max: 75, min: -40, early: 2 });
+  assert.equal(delaySub(r.delay), 'latest +1 min 15 s');
+  const notes = delayNotes(r.delay);
+  assert.equal(notes.length, 3);
+  assert.equal(notes[0], DELAY_DEF);
+  assert.ok(notes[1].startsWith('2 matched signals fired before their listed trade time (earliest −40 s).'));
+  assert.equal(notes[2], DELAY_BAR_OPEN_NOTE);
+  assert.ok(delayNotes(delayStats([-3, 2])).some((n) => n.startsWith('1 matched signal fired before its listed trade time')));
+  assert.equal(delaySub(delayStats([-9, -5, -3])), 'latest −3 s');
+  const ten = delayStats([-9, -8, -7, -6, -5, -4, -3, -2, -1, 4]);
+  assert.equal(delaySub(ten), '9 in 10 no later than −1 s · latest +4 s');
+});
+
+test('delayStats: nothing matched gives null everywhere', () => {
+  assert.equal(delayStats([]), null);
+  assert.equal(delayStats([NaN]), null);
+  const slots = hourly(3);
+  const r = buildReport(slots, [], [], matchSlots(slots, [], { offsetSec: 0, tolSec: 3600, windowStart: 0, windowEnd: 9000, entriesOnly: false }), 0);
+  assert.equal(r.delay, null);
+  assert.equal(r.medianDelaySec, null);
+  assert.equal(delaySub(null), '');
+  assert.deepEqual(delayNotes(null), []);
+  assert.equal(delaySub(delayStats([4])), '', 'one signal has no spread to show');
+});
+
+test('fmtDelay: seconds, minutes, hours, sign', () => {
+  const got = [0, 2, 2.5, 59, 60, 61, 125, 3600, 3661, 5400, 86400, -3, -3600, null].map(fmtDelay);
+  assert.deepEqual(got, ['0 s', '2 s', '2.5 s', '59 s', '1 min', '1 min 1 s', '2 min 5 s', '1 h', '1 h 1 min', '1 h 30 min', '24 h', '−3 s', '−1 h', '—']);
+});
+
+test('summaryText: the delay line follows the match rate', () => {
+  const meta = { windowStart: 0, windowEnd: 3600, alertNames: ['A'], barSec: 3600, offsetSec: 0 };
+  const lines = summaryText(sampleReport(), meta).split('\n');
+  const i = lines.findIndex((l) => l.startsWith('Match rate:'));
+  assert.equal(lines[i + 1], 'Delay to TradingView fire time: median 2 s, 9 in 10 within 3 s, slowest 3 s');
+  const neg = summaryText(delayed([-40, -5, 2, 3, 75]), meta);
+  assert.ok(neg.includes('Delay to TradingView fire time: median 2 s, latest +1 min 15 s, 2 before the listed trade time'));
+  const slots = hourly(2);
+  const none = buildReport(slots, [], [], matchSlots(slots, [], { offsetSec: 0, tolSec: 3600, windowStart: 0, windowEnd: 3600, entriesOnly: false }), 0);
+  assert.ok(!summaryText(none, meta).includes('Delay'));
+});
+
+test('delay copy: no "caused", no "latency"', () => {
+  const all = [DELAY_DEF, DELAY_BAR_OPEN_NOTE, ...delayNotes(delayStats([-40, -5, 2, 3, 75]))].join(' ');
+  assert.ok(!/caused|latency/i.test(all));
+});
+
+/* ---------- stage 7: limits, live window, reminder ---------- */
+const { LOG_RETENTION_DAYS, TRIGGERS_PER_ALERT, liveWindow, truncationNotes } = await import('../site/gap/limits.js');
+const { REMINDER_LEAD_DAYS, ICS_SUMMARY, reminderPlan, reminderCopy, icsDescription, icsEscape, icsFold, buildIcs } = await import('../site/gap/reminder.js');
+const iso = (s) => Date.parse(s) / 1000;
+const truncated = () => {
+  const { slots, trades } = parseTrades(parseCsv(fx('trades-sample.csv')));
+  const all = parseAlerts(parseCsv(fx('alerts-truncated.csv'))).alerts;
+  return { slots, trades, all };
+};
+
+test('limits: TradingView figures live in one place', () => {
+  assert.equal(LOG_RETENTION_DAYS, 30);
+  assert.equal(TRIGGERS_PER_ALERT, 100);
+});
+
+test('liveWindow: the sample, one alert, is unchanged', () => {
+  const all = allAlerts();
+  const w = liveWindow(selected(), all);
+  assert.equal(w.windowStart, 1791183602);
+  assert.equal(w.windowEnd, 1791316800);
+  assert.equal(w.compared.length, 12);
+  assert.equal(w.alertsBeforeWindow, 0);
+  assert.deepEqual(w.capped, []);
+  assert.equal(liveWindow([], all), null);
+});
+
+test('liveWindow: a capped alert moves the window when another alert has older triggers', () => {
+  const { slots, trades, all } = truncated();
+  const w = liveWindow(all, all, 9);
+  assert.deepEqual(w.capped, [{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 9, first: 1791208802 }]);
+  assert.equal(w.windowStart, 1791208802);
+  assert.equal(w.alertsBeforeWindow, 1);
+  assert.equal(w.compared.length, 10);
+  const o = { offsetSec: 10800, tolSec: 3600, windowEnd: w.windowEnd, entriesOnly: false };
+  const moved = buildReport(slots, trades, w.compared, matchSlots(slots, w.compared, { ...o, windowStart: w.windowStart }), 10800);
+  assert.deepEqual([moved.matched, moved.ghost, moved.phantom], [7, 2, 1]);
+  const old = buildReport(slots, trades, all, matchSlots(slots, all, { ...o, windowStart: all[0].t }), 10800);
+  assert.deepEqual([old.ghost, old.phantom], [4, 2], 'the old window shows false ghosts and a false phantom');
+});
+
+test('liveWindow: a single capped alert alone is never moved; counts use >= the cap', () => {
+  const tr = truncated().all.filter((a) => a.name === 'Trend Rider');
+  const w = liveWindow(tr, tr, 9);
+  assert.equal(w.windowStart, tr[0].t);
+  assert.equal(w.alertsBeforeWindow, 0);
+  assert.equal(liveWindow(tr, tr, 8).capped[0].count, 9, '9 triggers with a cap of 8 is still capped');
+  assert.deepEqual(liveWindow(tr, tr, 10).capped, []);
+});
+
+test('liveWindow: groups by name and ticker when the log has tickers', () => {
+  const a = (t, ticker) => ({ t, name: 'X', ticker, message: '' });
+  const sel = [a(0, 'ETH'), a(10, 'BTC'), a(20, 'BTC'), a(30, 'BTC')];
+  const w = liveWindow(sel, sel, 3);
+  assert.deepEqual(w.capped, [{ name: 'X', ticker: 'BTC', count: 3, first: 10 }]);
+  assert.equal(w.windowStart, 10);
+  assert.equal(w.alertsBeforeWindow, 1);
+});
+
+test('truncationNotes: exact text, with and without a ticker', () => {
+  assert.deepEqual(truncationNotes([{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 100, first: 1791183602 }], 1791183602), [
+    'Trend Rider (BTCUSDT) has 100 triggers in this file. TradingView keeps 100 per alert (it deletes the rest once a day), so older triggers of this alert were probably deleted.',
+    'The live window starts at its oldest kept trigger, 2026-10-05 07:00:02 UTC.',
+  ]);
+  const two = truncationNotes([{ name: 'A', ticker: '', count: 120, first: 0 }, { name: 'B', ticker: '', count: 100, first: 60 }], 60);
+  assert.ok(two[0].startsWith('A has 120 triggers in this file.'));
+  assert.equal(two.at(-1), 'The live window starts at 1970-01-01 00:01:00 UTC, the latest of their oldest kept triggers.');
+  assert.deepEqual(truncationNotes([], 0), []);
+});
+
+test('reminderPlan: the sample uses the rate of its busiest alert', () => {
+  const p = reminderPlan(selected(), 1791316800, iso('2026-10-07T00:00:00Z'));
+  assert.equal(p.reason, 'cap');
+  assert.equal(p.capName, 'Trend Rider');
+  assert.equal(p.deadline, 1792455056);
+  assert.equal(p.deadlineDay, '2026-10-20');
+  assert.equal(p.remindOn, '2026-10-17');
+  assert.equal(p.capDays, 13);
+  assert.equal(p.status, 'ok');
+  assert.equal(p.daysLeft, 13);
+  assert.equal(REMINDER_LEAD_DAYS, 3);
+});
+
+test('reminderPlan: too few triggers for a rate falls back to retention, at the 21:00 UTC cleanup', () => {
+  const p = reminderPlan(selected().slice(0, 2), 1791316800, iso('2026-10-07T00:00:00Z'));
+  assert.equal(p.reason, 'retention');
+  assert.equal(p.deadline, iso('2026-11-05T21:00:00Z'));
+  assert.equal(p.deadlineDay, '2026-11-05');
+  assert.equal(p.remindOn, '2026-11-02');
+  assert.equal(p.capName, null);
+});
+
+test('reminderPlan: status bands', () => {
+  const soon = reminderPlan(selected(), 1791316800, iso('2026-10-18T00:00:00Z'));
+  assert.equal(soon.status, 'soon');
+  assert.equal(soon.daysLeft, 2);
+  assert.equal(reminderPlan(selected(), 1791316800, iso('2026-11-25T00:00:00Z')).status, 'past');
+});
+
+test('reminderCopy: hedges only what PineCheck infers', () => {
+  const now = iso('2026-10-07T00:00:00Z');
+  const cap = reminderCopy(reminderPlan(selected(), 1791316800, now), 1791316800, now);
+  assert.ok(/around/.test(cap.text) && /probably/.test(cap.text));
+  assert.equal(cap.button, true);
+  assert.equal(cap.sub, 'Downloads a calendar file for 2026-10-17, 3 days before. It is made in this browser; nothing is uploaded.');
+  const ret = reminderCopy(reminderPlan(selected().slice(0, 2), 1791316800, now), 1791316800, now);
+  assert.equal(ret.text, "Export the alerts log again before 21:00 UTC on 2026-11-05 to keep the triggers logged after this file's newest one, 2026-10-06 20:00:00 UTC. TradingView deletes triggers older than 30 days, in a cleanup that runs daily at 21:00 UTC. An alert that logs more than 100 triggers before then loses its oldest ones sooner.");
+  assert.ok(!/around|probably/.test(ret.text));
+  const soonNow = iso('2026-10-18T00:00:00Z');
+  const soon = reminderCopy(reminderPlan(selected(), 1791316800, soonNow), 1791316800, soonNow);
+  assert.equal(soon.button, false);
+  assert.ok(soon.text.endsWith(' That is 2 days from now.'));
+  const pastNow = iso('2026-11-25T12:00:00Z');
+  const past = reminderCopy(reminderPlan(selected().slice(0, 2), 1791316800, pastNow), 1791316800, pastNow);
+  assert.equal(past.text, 'Triggers logged before 2026-10-25 21:00 UTC are already deleted by TradingView. Export the log now to keep the rest.');
+  assert.equal(past.button, false);
+  for (const c of [cap, ret, soon, past]) assert.ok(!/caused|PDF|Upgrade/i.test(c.text + (c.sub || '')));
+});
+
+test('buildIcs: minimal valid RFC 5545 calendar with no user data', () => {
+  const now = iso('2026-10-07T00:00:00Z');
+  const plan = reminderPlan(selected(), 1791316800, now);
+  const text = buildIcs({ uid: 'test-uid@pinecheck', nowSec: now, date: plan.remindOn, summary: ICS_SUMMARY, description: icsDescription(plan) });
+  assert.ok(text.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:'));
+  assert.ok(text.endsWith('END:VCALENDAR\r\n'));
+  for (const l of text.split('\r\n')) {
+    assert.ok(!l.includes('\n'));
+    assert.ok(Buffer.byteLength(l) <= 75, l);
+  }
+  for (const want of ['UID:test-uid@pinecheck', 'DTSTAMP:20261007T000000Z', 'DTSTART;VALUE=DATE:20261017', 'DTEND;VALUE=DATE:20261018', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT9H', 'DESCRIPTION:' + ICS_SUMMARY]) assert.ok(text.includes(want), want);
+  assert.ok(!text.includes('DURATION'));
+  assert.ok(!/Trend Rider|BTCUSDT|action/.test(text), 'no names, tickers or payload keys (case-sensitive)');
+  assert.ok(!/\d{2}:\d{2}:\d{2}/.test(text.replace(/DTSTAMP:\S+/, '')), 'no time of day outside DTSTAMP');
+});
+
+test('buildIcs: folding, escaping and date rollover', () => {
+  assert.equal(icsEscape('a,b;c\\d\ne:f'), 'a\\,b\\;c\\\\d\\ne:f');
+  const folded = icsFold('DESCRIPTION:' + 'é'.repeat(80));
+  for (const l of folded.split('\r\n')) {
+    assert.equal(Buffer.from(l).toString(), l);
+    assert.ok(Buffer.byteLength(l) <= 75);
+  }
+  assert.equal(folded.replace(/\r\n[ \t]/g, ''), 'DESCRIPTION:' + 'é'.repeat(80));
+  const ics = buildIcs({ uid: 'u', nowSec: 0, date: '2026-12-31', summary: 's', description: 'd' });
+  assert.ok(ics.includes('DTEND;VALUE=DATE:20270101'));
+});
+
+test('summaryText: names alerts probably cut by the 100-trigger limit', () => {
+  const meta = { windowStart: 0, windowEnd: 3600, alertNames: ['A'], barSec: 3600, offsetSec: 0 };
+  const base = summaryText(sampleReport(), meta).split('\n').length;
+  const capped = summaryText(sampleReport(), { ...meta, capped: [{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 100, first: 0 }] });
+  assert.ok(capped.includes("Probably truncated by TradingView's 100-trigger limit: Trend Rider (BTCUSDT)"));
+  assert.equal(capped.split('\n').length, base + 1);
+});
+
+test('non-code causes no longer offer truncation (the window starts at the oldest kept trigger)', () => {
+  assert.ok(!NON_CODE_CAUSES.some((c) => /truncated|100 triggers/.test(c)));
+  assert.equal(NON_CODE_CAUSES.length, 3);
+});
+
+/* ---------- stage 7: R9 in the Reality causes ---------- */
+test('selectCauses: R9 can explain the sample ghosts and phantom, right after R1', () => {
+  const r = sampleReport();
+  const g = selectCauses(r, [{ ruleId: 'R9', title: 'x', line: 4, tfSec: 86400 }], null, 3600).groups;
+  assert.deepEqual(g.map((x) => [x.symptom, x.count, x.items.map((i) => i.finding.ruleId)]), [['ghost', 2, ['R9']], ['phantom', 1, ['R9']]]);
+  const order = selectCauses(r, [{ ruleId: 'R2' }, { ruleId: 'R9', tfSec: null }, { ruleId: 'R1' }]).groups[0].items.map((i) => i.finding.ruleId);
+  assert.deepEqual(order, ['R1', 'R9', 'R2']);
+});
+
+test('selectCauses: a bar-close strategy keeps R9', () => {
+  const c = selectCauses(sampleReport(), [{ ruleId: 'R9', tfSec: 86400 }], BAR_CLOSE, 3600);
+  assert.deepEqual(c.groups.map((x) => x.symptom), ['ghost', 'phantom']);
+  assert.deepEqual(c.notCause, []);
+});
+
+test('selectCauses: R9 on a timeframe not above the report bar is no cause', () => {
+  const r = sampleReport();
+  const ids = (barSec, tfSec) => selectCauses(r, [{ ruleId: 'R9', tfSec }], null, barSec).groups.length;
+  assert.equal(ids(3600, 3600), 0, 'the chart\'s own timeframe');
+  assert.equal(ids(3600, 300), 0, 'a lower timeframe');
+  assert.equal(ids(3600, 86400), 2, 'a daily call on an hourly report');
+  assert.equal(ids(3600, null), 2, 'an unknown timeframe stays a candidate');
+  assert.equal(ids(null, 300), 2, 'with no bar size nothing is filtered');
+});
+
+test('CAN_EXPLAIN: R9 sentences are conditional and differ', () => {
+  for (const s of [CAN_EXPLAIN.ghost.R9, CAN_EXPLAIN.phantom.R9]) {
+    assert.ok(s.includes('If this timeframe is higher than the chart'));
+    assert.ok(/\b(can|may)\b/.test(s));
+    assert.ok(!/\bcaused\b/i.test(s));
+  }
+  assert.notEqual(CAN_EXPLAIN.ghost.R9, CAN_EXPLAIN.phantom.R9);
+  assert.deepEqual(SYMPTOM_RULES.ghost.slice(0, 2), ['R1', 'R9']);
+  assert.deepEqual(SYMPTOM_RULES.phantom.slice(0, 2), ['R1', 'R9']);
+});
+
+/* ---------- stage 7: shared snapshot links ---------- */
+const share = await import('../site/gap/share.js');
+const { deflateRawSync } = await import('node:zlib');
+const NONE = { names: false, pnl: false, time: false };
+const snapOpen = () => {
+  const s = sample();
+  const r = buildReport(s.slots, s.trades, s.alerts, matchSlots(s.slots, s.alerts, opts(s)), 10800, DIR);
+  r.entriesOnly = false;
+  const meta = { alertNames: ['Trend Rider'], barSec: 3600, offsetSec: 10800, windowStart: s.windowStart, windowEnd: s.windowEnd,
+    entriesOnly: false, capped: [], alertsBeforeWindow: 0 };
+  return { r, meta };
+};
+const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const zLink = (obj) => '#snap=z' + b64url(deflateRawSync(Buffer.from(JSON.stringify(obj))));
+const openData = () => { const { r, meta } = snapOpen(); return share.snapshotData(r, meta, NONE); };
+const crafted = async (mutate) => { const d = openData(); mutate(d); return share.decodeSnapshot(zLink(d)); };
+
+test('share: the sample round-trips with nothing hidden', async () => {
+  const { r, meta } = snapOpen();
+  const e = await share.encodeSnapshot(r, meta, { redact: NONE, baseUrl: 'https://x.test/index.html' });
+  assert.equal(e.ok, true);
+  assert.equal(e.compressed, true);
+  assert.ok(e.hash.startsWith('#snap=z'));
+  assert.ok(e.length < 600, String(e.length));
+  assert.equal(e.url, 'https://x.test/index.html' + e.hash);
+  const d = await share.decodeSnapshot(e.hash);
+  assert.equal(d.ok, true);
+  assert.deepEqual(d.report.rows, r.rows);
+  for (const k of ['matched', 'ghost', 'phantom', 'duplicates', 'ghostPnl', 'ghostExits', 'medianDelaySec', 'wrongSide', 'verdict']) assert.deepEqual(d.report[k], r[k], k);
+  near(d.report.matchRate, 10 / 13);
+  assert.deepEqual(d.report.delay, r.delay);
+  assert.deepEqual(d.meta.alertNames, ['Trend Rider']);
+  assert.equal(d.meta.offsetSec, 10800);
+  assert.equal(d.meta.windowStart, 1791183602);
+  assert.equal(d.meta.windowEnd, 1791316800);
+});
+
+test('share: redacted by default, in the link itself', async () => {
+  const { r, meta } = snapOpen();
+  const data = share.snapshotData(r, meta, share.REDACT_DEFAULT);
+  assert.equal(data.t0, 0);
+  assert.equal(data.offsetSec, 0);
+  assert.deepEqual(data.names, ['']);
+  assert.equal(data.pnl, null);
+  assert.equal(data.hasPnl, true);
+  near(data.share, 200 / 480);
+  const json = JSON.stringify(data);
+  for (const bad of ['Trend Rider', 'BTCUSDT', 'action', '1791']) assert.ok(!json.includes(bad), bad);
+  const e = await share.encodeSnapshot(r, meta);
+  const d = await share.decodeSnapshot(e.hash);
+  assert.equal(d.ok, true);
+  assert.equal(d.report.ghostPnl, null);
+  near(d.report.ghostPnlShare, 200 / 480);
+  assert.equal(d.meta.alertNames, null);
+  assert.equal(d.meta.alertCount, 1);
+  assert.equal(d.meta.offsetSec, null);
+  assert.equal(d.meta.snapshot.timeHidden, true);
+  assert.equal(d.meta.windowStart, 2);
+  assert.equal(d.meta.windowEnd, 133200);
+  assert.equal(d.report.rows[0].t, 0);
+  assert.equal(d.report.rows[12].t, 126000);
+  assert.equal(d.report.matched, 10);
+  assert.equal(d.report.verdict, 'severe');
+});
+
+test('share: fmtElapsed', () => {
+  assert.equal(share.fmtElapsed(0), '+0d 00:00:00');
+  assert.equal(share.fmtElapsed(70205), '+0d 19:30:05');
+  assert.equal(share.fmtElapsed(126000), '+1d 11:00:00');
+});
+
+test('share: plain fallback without compression; a compressed link there is unsupported', async () => {
+  const { r, meta } = snapOpen();
+  const e = await share.encodeSnapshot(r, meta, { env: {} });
+  assert.equal(e.ok, true);
+  assert.equal(e.compressed, false);
+  assert.ok(e.hash.startsWith('#snap=j'));
+  const d = await share.decodeSnapshot(e.hash, {});
+  assert.equal(d.ok, true);
+  assert.equal(d.report.matched, 10);
+  const z = await share.encodeSnapshot(r, meta);
+  assert.deepEqual(await share.decodeSnapshot(z.hash, {}), { ok: false, reason: 'unsupported' });
+  assert.ok((await share.encodeSnapshot(r, meta, { compress: false })).hash.startsWith('#snap=j'));
+});
+
+test('share: the 8,000-character cap and the base URL', async () => {
+  assert.equal((await share.decodeSnapshot('#snap=z' + 'A'.repeat(8000))).reason, 'too-long');
+  const { r, meta } = snapOpen();
+  const long = await share.encodeSnapshot(r, meta, { baseUrl: 'https://x.test/' + 'a'.repeat(8000) });
+  assert.equal(long.ok, false);
+  assert.equal(long.reason, 'too-long');
+  assert.ok(long.length > 8000);
+  await assert.rejects(() => share.encodeSnapshot(r, meta, { baseUrl: 'https://x.test/index.html#code=abc' }));
+  await assert.rejects(() => share.encodeSnapshot(r, meta, { baseUrl: 'https://x.test/index.html?x=1' }));
+});
+
+test('share: a zip bomb is refused by its inflated size', async () => {
+  const d = openData();
+  d.names = ['a'.repeat(5_000_000)];
+  const link = zLink(d);
+  assert.ok(link.length < 8000, String(link.length));
+  assert.equal((await share.decodeSnapshot(link)).reason, 'too-large');
+});
+
+test('share: a strict schema refuses crafted links', async () => {
+  const cases = {
+    'status <b>': (d) => { d.rows[0][3] = '<b>'; },
+    'status constructor': (d) => { d.rows[0][3] = 'constructor'; },
+    'status __proto__': (d) => { d.rows[0][3] = '__proto__'; },
+    'kind toString': (d) => { d.rows[0][1] = 'toString'; },
+    'an extra key': (d) => { d.html = '<script>'; },
+    'red as an array': (d) => { d.red = [false, false, false]; },
+    'a bidi name': (d) => { d.names = ['Trend\u202eRider']; },
+    'a name under red.names': (d) => { d.red.names = true; },
+    't0 under red.time': (d) => { d.red.time = true; d.offsetSec = 0; },
+    'offset under red.time': (d) => { d.red.time = true; d.t0 = 0; },
+    't0 1e17': (d) => { d.t0 = 1e17; },
+    'offset not on a half hour': (d) => { d.offsetSec = 900; },
+    'barSec 61': (d) => { d.barSec = 61; },
+    'wrong side without dir': (d) => { d.dir = false; d.rows[0][3] = 'w'; },
+    'delay out of range': (d) => { d.rows[0][5] = 99999; },
+    'rows reversed': (d) => { d.rows.reverse(); },
+    'P&L under red.pnl': (d) => { d.red.pnl = true; },
+    'a ghost with an alert': (d) => { const g = d.rows.find((x) => x[3] === 'g'); g[4] = 1; },
+    'a phantom with a trade': (d) => { const p = d.rows.find((x) => x[3] === 'p'); p[2] = [1]; },
+    'markup in tradeNos': (d) => { d.rows[0][2] = ['<img>']; },
+    'tradeNos not ascending': (d) => { const b = d.rows.find((x) => x[2].length === 1); b[2] = [3, 2]; },
+    'a row of length 5': (d) => { d.rows[0] = d.rows[0].slice(0, 5); },
+    'dup too large': (d) => { d.dup = 50; },
+    'a fractional dt': (d) => { d.rows[1][0] = 0.5; },
+    'no names': (d) => { d.names = []; },
+    '51 names': (d) => { d.names = Array.from({ length: 51 }, (_, i) => 'n' + i); },
+    'a 101-char name': (d) => { d.names = ['x'.repeat(101)]; },
+    'v as a string': (d) => { d.v = '1'; },
+  };
+  for (const [name, mutate] of Object.entries(cases)) {
+    const res = await crafted(mutate);
+    assert.deepEqual(res, { ok: false, reason: 'damaged' }, name);
+  }
+  assert.deepEqual(await crafted((d) => { d.v = 2; }), { ok: false, reason: 'newer' });
+});
+
+test('share: markup in a shown alert name decodes as plain text', async () => {
+  const res = await crafted((d) => { d.names = ['<img src=x onerror=alert(1)>']; });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.meta.alertNames, ['<img src=x onerror=alert(1)>']);
+});
+
+test('share: charset and base64 errors are damaged', async () => {
+  for (const t of ['#snap=zAB"<x>', '#snap=zAAECAwQF', '#snap=j' + b64url(Buffer.from('{"v":1')), '#snap=', '#snap=j' + b64url(Buffer.from([0xff, 0xfe]))]) {
+    assert.deepEqual(await share.decodeSnapshot(t), { ok: false, reason: 'damaged' }, t);
+  }
+  assert.deepEqual(await share.decodeSnapshot(null), { ok: false, reason: 'damaged' });
+});
+
+test('share: encode refuses names a link cannot carry, unless they are hidden', async () => {
+  const { r, meta } = snapOpen();
+  const bad = { ...meta, alertNames: ['Trend\u0007Rider'] };
+  assert.deepEqual(await share.encodeSnapshot(r, bad, { redact: NONE }), { ok: false, reason: 'names' });
+  assert.equal((await share.encodeSnapshot(r, bad)).ok, true);
+});
+
+test('share: the verdict and counts are recomputed from the rows', async () => {
+  const d = openData();
+  const m = d.rows.find((x) => x[3] === 'm');
+  const twelve = { ...d, dup: 0, hasPnl: false, pnl: null, share: null, rows: Array.from({ length: 12 }, (_, i) => [i * 3600, 'n', [i + 1], 'm', 1, 2]), ws: 0 };
+  const clean = await share.decodeSnapshot(zLink(twelve));
+  assert.equal(clean.ok, true);
+  assert.equal(clean.report.verdict, 'clean');
+  assert.equal(clean.report.matched, 12);
+  const nine = { ...twelve, rows: [...twelve.rows.slice(0, 8), [8 * 3600, 'n', [9], 'g', 0, null]] };
+  assert.equal((await share.decodeSnapshot(zLink(nine))).report.verdict, 'insufficient');
+  assert.ok(m);
+});
+
+test('share: no ghosts means no ghost P&L', async () => {
+  const d = openData();
+  const noGhost = { ...d, dup: 0, rows: [[0, 'n', [1], 'm', 1, 2]], ws: 0 };
+  assert.deepEqual(await share.decodeSnapshot(zLink({ ...noGhost, pnl: 50, share: 0.5 })), { ok: false, reason: 'damaged' });
+  assert.equal((await share.decodeSnapshot(zLink({ ...noGhost, pnl: 0, share: 0 }))).ok, true);
+});
+
+/* ---------- stage 7 review fixes ---------- */
+test('fmtDelay: minutes carry into the hour (review C1)', () => {
+  assert.equal(fmtDelay(7170), '2 h');
+  assert.equal(fmtDelay(7199), '2 h');
+  assert.equal(fmtDelay(10780), '3 h');
+  assert.equal(fmtDelay(3599.6), '59 min 59.6 s');
+  assert.equal(fmtDelay(3599.96), '1 h');
+  assert.equal(fmtDelay(119.96), '2 min');
+  assert.equal(fmtDelay(59.96), '1 min');
+});
+
+test('reminderCopy: today and tomorrow follow the UTC calendar, not 24-hour blocks (review C2)', () => {
+  const two = selected().slice(0, 2);
+  const end = iso('2026-10-06T21:00:00Z');
+  const p = reminderPlan(two, end, iso('2026-11-05T22:00:00Z'));
+  assert.equal(p.deadlineDay, '2026-11-06');
+  assert.equal(p.daysLeft, 1);
+  assert.ok(reminderCopy(p, end, iso('2026-11-05T22:00:00Z')).text.endsWith(' That is tomorrow (UTC).'));
+  const same = reminderPlan(two, end, iso('2026-11-06T01:00:00Z'));
+  assert.ok(reminderCopy(same, end, iso('2026-11-06T01:00:00Z')).text.endsWith(' That is today (UTC).'));
+});
+
+test('reminderPlan: follows the alert that reaches 100 triggers first (review C7)', () => {
+  const a = (name, t) => ({ t, name, ticker: '', message: '' });
+  const day = 86400;
+  const start = iso('2026-10-01T00:00:00Z');
+  const slow = Array.from({ length: 50 }, (_, i) => a('Slow', start + i * (25 * day / 49)));
+  const fast = Array.from({ length: 20 }, (_, i) => a('Fast', start + 24 * day + i * (day / 19)));
+  const all = [...slow, ...fast].sort((x, y) => x.t - y.t);
+  const p = reminderPlan(all, all.at(-1).t, all.at(-1).t);
+  assert.equal(p.reason, 'cap');
+  assert.equal(p.capName, 'Fast');
+});
+
+test('reminderCopy: the cap estimate gives a date, and a past one counts from the alert\'s own last trigger (review C3/C4)', () => {
+  const a = (t) => ({ t, name: 'Fast', ticker: '', message: '' });
+  const start = iso('2026-10-01T00:00:00Z');
+  const fast = Array.from({ length: 20 }, (_, i) => a(start + i * (86400 / 19)));
+  const end = fast.at(-1).t + 3 * 86400;
+  const ok = reminderCopy(reminderPlan(fast, end, end), end, end);
+  assert.ok(!/in around \d+ days?/.test(ok.text), ok.text);
+  assert.ok(/probably logs 100 more triggers by around \d{4}-\d{2}-\d{2}/.test(ok.text), ok.text);
+  const plan = reminderPlan(fast, end, end + 30 * 86400);
+  const past = reminderCopy(plan, end, end + 30 * 86400);
+  assert.equal(plan.status, 'past');
+  assert.ok(past.text.includes('since its last trigger in this file, ' + fmtUtc(fast.at(-1).t) + ' UTC'), past.text);
+});
+
+test('share: trade numbers on one bar are sorted, so a newest-first file can be shared (review C10)', async () => {
+  const { r, meta } = snapOpen();
+  const rows = r.rows.map((x) => ({ ...x, tradeNos: x.tradeNos.slice() }));
+  rows[1] = { ...rows[1], tradeNos: [2, 1] };
+  const e = await share.encodeSnapshot({ ...r, rows }, meta, { redact: NONE });
+  assert.equal(e.ok, true);
+  assert.deepEqual((await share.decodeSnapshot(e.hash)).report.rows[1].tradeNos, [1, 2]);
+});
+
+test('share: a capped alert carries its name only, never the Ticker column (review C8)', () => {
+  const { r, meta } = snapOpen();
+  const d = share.snapshotData(r, { ...meta, capped: [{ name: 'Trend Rider', ticker: 'BTCUSDT', count: 100, first: 0 }] }, NONE);
+  assert.deepEqual(d.capped, ['Trend Rider']);
+  assert.ok(!JSON.stringify(d).includes('BTCUSDT'));
+});
+
+test('share: an unnamed alert travels as "(no name)", the label the picker shows (review C13)', async () => {
+  const { r, meta } = snapOpen();
+  const e = await share.encodeSnapshot(r, { ...meta, alertNames: [''] }, { redact: NONE });
+  assert.equal(e.ok, true);
+  assert.deepEqual((await share.decodeSnapshot(e.hash)).meta.alertNames, ['(no name)']);
+});
+
+test('share: invisible characters beyond the bidi set are refused too', async () => {
+  for (const ch of [0x061c, 0x2060, 0x3164, 0x115f, 0x180e]) {
+    assert.deepEqual(await crafted((d) => { d.names = ['Trend' + String.fromCharCode(ch) + 'Rider']; }), { ok: false, reason: 'damaged' }, ch.toString(16));
+  }
 });

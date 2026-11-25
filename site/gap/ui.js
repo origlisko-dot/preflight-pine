@@ -7,12 +7,16 @@ import { TIMEFRAMES, inferBarSeconds, matchSlots, detectOffset } from './match.j
 import {
   buildReport, selectCauses, summaryText, tradeStats,
   VERDICT_TEXT, NON_CODE_CAUSES, THRESHOLDS, fmtUtc, fmtOffset, fmtBar,
+  fmtDelay, delaySub, delayNotes,
   SYMPTOM_TITLE, BAR_CLOSE_NOTE, EXIT_HINT,
 } from './report.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV, SAMPLE_ALERT_NAME } from './samples.js';
 import { timelineMarks, statusCounts } from './timeline.js';
 import { classifyCsv, routeFiles } from './classify.js';
 import { auditPayloads, suggestDirection, alertAction } from './payload.js';
+import { LOG_RETENTION_DAYS, liveWindow, truncationNotes } from './limits.js';
+import { ICS_SUMMARY, reminderPlan, reminderCopy, icsDescription, buildIcs } from './reminder.js';
+import { encodeSnapshot, decodeSnapshot, fmtElapsed, SNAP_MAX_CHARS } from './share.js';
 import { serializeReport, parseReport, listReports, deleteReport } from './store.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
@@ -66,10 +70,14 @@ function getMatchInputs() {
   const alerts = selectedAlerts();
   if (!state.slots || !state.slots.length || !state.alertsAll || !alerts.length) return null;
   if (!state.barSec || state.offsetSec === null) return null;
+  /* alerts: every selected alert (the message audit reads them all). compared: those inside the
+     live window, which starts after any alert TradingView probably cut at 100 triggers. */
+  const w = liveWindow(alerts, state.alertsAll);
   return {
-    slots: state.slots, trades: state.trades, alerts,
+    slots: state.slots, trades: state.trades, alerts, compared: w.compared,
     barSec: state.barSec, offsetSec: state.offsetSec, entriesOnly: state.entriesOnly,
-    windowStart: alerts[0].t, windowEnd: state.alertsAll[state.alertsAll.length - 1].t,
+    windowStart: w.windowStart, windowEnd: w.windowEnd,
+    capped: w.capped, alertsBeforeWindow: w.alertsBeforeWindow,
     alertNames: [...state.selectedNames],
   };
 }
@@ -199,6 +207,7 @@ function autoOffset() {
 /* Demo for a visitor with no export files: the samples go through the same path as a
    dropped file, then the strategy's alert is ticked and the comparison runs. */
 function loadSamples() {
+  if (inSnapshot()) closeSnapshot(true);
   $('gapRouteNote').textContent = '';
   loadText('trades', SAMPLE_TRADES_CSV, true);
   loadText('alerts', SAMPLE_ALERTS_CSV, true);
@@ -233,6 +242,7 @@ function routeNote(route, zone, name, other) {
    read here in the page, classified by its header row and loaded into its slot. zone is
    the slot the drop landed on (or the picker used), null for a drop elsewhere. */
 async function takeFiles(files, zone) {
+  if (inSnapshot()) closeSnapshot(true);
   const picked = files.slice(0, 2);
   if (!picked.length) return;
   const texts = await Promise.all(picked.map((f) => f.text()));
@@ -290,7 +300,6 @@ function wireDrop(key) {
 const pct = (x) => (x * 100).toFixed(1) + '%';
 const card = (label, value, sub) => '<div class="stat-card"><div class="gap-card-k">' + label + '</div><div class="gap-card-v">' + value
   + '</div>' + (sub ? '<div class="gap-card-sub">' + sub + '</div>' : '') + '</div>';
-const secs = (n) => (n === null ? '—' : (Number.isInteger(n) ? n : n.toFixed(1)) + ' s');
 
 function causesHtml(report) {
   if (report.ghost + report.phantom + report.duplicates + (report.invalidJson || 0) === 0) return '';
@@ -305,7 +314,7 @@ function causesHtml(report) {
   }
   const findings = window.runAllChecks(code);
   const model = window.scriptModel(code);
-  const causes = selectCauses(report, findings, model);
+  const causes = selectCauses(report, findings, model, state.barSec);
   const row = (f, why) => '<div class="gap-cause"><span class="gap-cause-id">' + esc(f.ruleId) + '</span>'
     + '<span class="gap-cause-title">' + esc(f.title) + '</span>'
     + (f.line ? '<button class="btn small" data-gap-line="' + Number(f.line) + '">Line ' + Number(f.line) + '</button>' : '')
@@ -331,24 +340,27 @@ function causesHtml(report) {
 /* Two lanes, backtest over live. Mouse-only by design: the table below is the keyboard
    and screen-reader route to every row, and the strip carries a spoken summary. */
 const MARK_ORDER = { matched: 0, duplicate: 1, 'wrong-side': 1, ghost: 2, phantom: 2 };
-function timelineHtml(report) {
+/* fmtMark returns a whole time label, zone included: a snapshot with dates hidden passes an
+   elapsed-time formatter, so no "UTC" is printed next to a time that is not one. */
+const utcMark = (t) => fmtUtc(t).slice(0, 16) + ' UTC';
+function timelineHtml(report, fmtMark = utcMark) {
   const m = timelineMarks(report.rows);
   if (!m.backtest.length && !m.live.length) return '';
   const n = (lane, status) => lane.filter((k) => k.status === status).length;
   const label = 'Timeline: ' + m.backtest.length + ' backtest signals, ' + n(m.backtest, 'ghost') + ' never fired; '
     + m.live.length + ' live alerts, ' + n(m.live, 'phantom') + ' not in the backtest.';
-  const marks = (lane, y) => [...lane].sort((a, b) => MARK_ORDER[a.status] - MARK_ORDER[b.status]).map((k) => {
+  const marks = (lane, y) => [...lane].sort((a, b) => (MARK_ORDER[a.status] ?? 0) - (MARK_ORDER[b.status] ?? 0)).map((k) => {
     const r = report.rows[k.row];
-    const what = r.kind === 'alert' ? 'alert' : 'trade ' + r.tradeNos.join(', ');
-    return '<rect class="gap-mk gap-mk-' + k.status + '" data-row="' + k.row + '" x="' + (k.x * 996).toFixed(1)
-      + '" y="' + y + '" width="4" height="20"><title>' + fmtUtc(k.t).slice(0, 16) + ' UTC · ' + k.status + ' · ' + what + '</title></rect>';
+    const what = r.kind === 'alert' ? 'alert' : 'trade ' + r.tradeNos.map(Number).join(', ');
+    return '<rect class="gap-mk gap-mk-' + esc(k.status) + '" data-row="' + Number(k.row) + '" x="' + (k.x * 996).toFixed(1)
+      + '" y="' + y + '" width="4" height="20"><title>' + esc(fmtMark(k.t)) + ' · ' + esc(k.status) + ' · ' + what + '</title></rect>';
   }).join('');
   return '<div class="gap-tl">'
     + '<div class="gap-tl-lanes" aria-hidden="true"><span>Backtest</span><span>Live</span></div>'
     + '<svg class="gap-timeline" role="img" aria-label="' + label + '" viewBox="0 0 1000 64" preserveAspectRatio="none">'
     + '<rect class="gap-tl-lane" x="0" y="4" width="1000" height="24"></rect><rect class="gap-tl-lane" x="0" y="36" width="1000" height="24"></rect>'
     + marks(m.backtest, 6) + marks(m.live, 38) + '</svg>'
-    + '<div class="gap-tl-axis" aria-hidden="true"><span>' + fmtUtc(m.start).slice(0, 16) + ' UTC</span><span>' + fmtUtc(m.end).slice(0, 16) + ' UTC</span></div>'
+    + '<div class="gap-tl-axis" aria-hidden="true"><span>' + esc(fmtMark(m.start)) + '</span><span>' + esc(fmtMark(m.end)) + '</span></div>'
     + '</div>';
 }
 
@@ -435,44 +447,84 @@ function pasteScript() {
   if (lastReport) $('gapCauses').innerHTML = causesHtml(lastReport);
 }
 
-function reportHtml(report, meta) {
+/* The report in parts, so a shared snapshot can render the same verdict, cards, notes, timeline
+   and table. Values from rows are escaped or forced to numbers: in a snapshot they come from a link. */
+function verdictHtml(report) {
   const tone = report.verdict === 'clean' ? ' good' : (report.verdict === 'significant' || report.verdict === 'severe') ? ' bad' : '';
+  return '<div class="verdict-box' + tone + '"><b>' + esc(VERDICT_TEXT[report.verdict] || '') + '.</b> '
+    + Number(report.matched) + ' of ' + (Number(report.matched) + Number(report.ghost)) + ' backtest signals fired live'
+    + (report.wrongSide ? ' (' + Number(report.wrongSide) + ' of them on the wrong side)' : '') + '. '
+    + Number(report.ghost) + ' never fired, ' + Number(report.phantom) + ' fired live and are missing from the backtest.'
+    + (report.verdict === 'insufficient' ? ' Fewer than ' + THRESHOLDS.minSlots + ' signals in the live window — treat this as a preview.' : '')
+    + '</div>';
+}
+
+function cardsHtml(report, meta) {
+  const snap = meta.snapshot || null;
+  let pnlCard = '';
+  if (report.ghostPnl !== null) {
+    pnlCard = card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
+      (report.ghostPnlShare === null ? '' : pct(report.ghostPnlShare) + ' of net · ') + 'from trades that never fired');
+  } else if (snap && snap.hasPnl) {
+    /* The sender hid the amount; the share of net still travels. */
+    pnlCard = card('Ghost P&amp;L share', report.ghostPnlShare === null ? '—' : pct(report.ghostPnlShare),
+      'of net · amount hidden by the sender' + (report.ghostPnlShare === null ? ' · net P&amp;L of the compared trades was 0 or less' : ''));
+  }
+  return '<div class="gap-cards">'
+    + card('Match rate', report.matchRate === null ? '—' : pct(report.matchRate))
+    + card('Ghost signals', Number(report.ghost), 'in backtest, never fired'
+      + (report.ghostExits ? ' · ' + Number(report.ghostExits) + (report.ghostExits === 1 ? ' exit' : ' exits') + ' among them' : ''))
+    + card('Phantom alerts', Number(report.phantom), 'fired, not in backtest')
+    + card('Duplicate alerts', Number(report.duplicates))
+    + (report.wrongSide === null ? '' : card('Wrong side', Number(report.wrongSide), 'alert sent the other side · counted as matched by time'))
+    + pnlCard
+    + card('Median delay', fmtDelay(report.delay ? report.delay.p50 : null), esc(delaySub(report.delay)))
+    + '</div>';
+}
+
+function notesHtml(report, meta) {
+  let html = '';
+  /* Names come from the user's file (or a link), so every note is escaped. */
+  const notes = truncationNotes(meta.capped || [], meta.windowStart).map(esc);
+  const fall = (n, noun) => n + ' ' + noun + (n === 1 ? ' falls' : 's fall');
+  const before = Number(meta.alertsBeforeWindow) || 0;
+  if (before) notes.push(fall(before, 'alert') + ' before the live window and ' + (before === 1 ? 'was' : 'were') + ' not compared.');
+  if (report.outsideWindow) notes.push(fall(Number(report.outsideWindow), 'backtest signal') + ' outside the live window and ' + (report.outsideWindow === 1 ? 'was' : 'were') + ' not compared.');
+  if (report.ignored) notes.push(Number(report.ignored) + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
+  if (report.alertsOutside) notes.push(fall(Number(report.alertsOutside), 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
+  if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
+  /* What the delay figures measure, and when a large or negative one is not lag. */
+  const dNotes = delayNotes(report.delay);
+  if (dNotes.length) html += '<div class="st-note gap-delay-note">' + dNotes.map(esc).join('<br>') + '</div>';
+  return html;
+}
+
+function tableHtml(report, fmtCell = fmtUtc, timeHead = 'Time (UTC)') {
+  return '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
+    + '<th>' + esc(timeHead) + '</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
+    + report.rows.map((r, i) => '<tr data-row="' + i + '" data-status="' + esc(r.status) + '"><td>' + esc(fmtCell(r.t)) + '</td><td>' + esc(r.kind) + '</td><td>'
+      + (r.tradeNos.length ? r.tradeNos.map(Number).join(', ') : '—') + '</td><td><span class="gap-pill gap-status-' + esc(r.status) + '">' + esc(r.status) + '</span></td><td>'
+      + Number(r.alerts) + '</td><td>' + fmtDelay(r.delaySec) + '</td></tr>').join('')
+    + '</tbody></table></div>';
+}
+
+function reportHtml(report, meta) {
   /* Shown only when printing: the same facts as the copied summary's header. */
   let html = '<div class="gap-print-head"><b>PineCheck Reality Gap</b>'
     + 'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd) + '<br>'
     + 'Alerts compared: ' + esc(meta.alertNames.join(', ')) + '<br>'
     + '<span class="gap-print-gen"></span></div>';
   if (meta.sample) html += '<div class="gap-sample-banner" role="note">Sample data. Drop your own two files to replace it.</div>';
-  html += '<div class="verdict-box' + tone + '"><b>' + VERDICT_TEXT[report.verdict] + '.</b> '
-    + report.matched + ' of ' + (report.matched + report.ghost) + ' backtest signals fired live'
-    + (report.wrongSide ? ' (' + report.wrongSide + ' of them on the wrong side)' : '') + '. '
-    + report.ghost + ' never fired, ' + report.phantom + ' fired live and are missing from the backtest.'
-    + (report.verdict === 'insufficient' ? ' Fewer than ' + THRESHOLDS.minSlots + ' signals in the live window — treat this as a preview.' : '')
-    + '</div>';
+  html += verdictHtml(report);
 
   if (GAP_WAITLIST_URL) {
     html += '<div class="gap-waitlist"><a href="' + esc(GAP_WAITLIST_URL) + '" target="_blank" rel="noopener">'
-      + 'TradingView deletes this log after 30 days. Want PineCheck to keep it?</a></div>';
+      + 'TradingView deletes alert triggers older than ' + LOG_RETENTION_DAYS + ' days. Want PineCheck to keep them?</a></div>';
   }
 
-  html += '<div class="gap-cards">'
-    + card('Match rate', report.matchRate === null ? '—' : pct(report.matchRate))
-    + card('Ghost signals', report.ghost, 'in backtest, never fired'
-      + (report.ghostExits ? ' · ' + report.ghostExits + (report.ghostExits === 1 ? ' exit' : ' exits') + ' among them' : ''))
-    + card('Phantom alerts', report.phantom, 'fired, not in backtest')
-    + card('Duplicate alerts', report.duplicates)
-    + (report.wrongSide === null ? '' : card('Wrong side', report.wrongSide, 'alert sent the other side · counted as matched by time'))
-    + (report.ghostPnl === null ? '' : card('Ghost P&amp;L', report.ghostPnl.toFixed(2),
-      (report.ghostPnlShare === null ? '' : pct(report.ghostPnlShare) + ' of net · ') + 'from trades that never fired'))
-    + card('Median delay', secs(report.medianDelaySec))
-    + '</div>';
-
-  const notes = [];
-  const fall = (n, noun) => n + ' ' + noun + (n === 1 ? ' falls' : 's fall');
-  if (report.outsideWindow) notes.push(fall(report.outsideWindow, 'backtest signal') + ' outside the live window and ' + (report.outsideWindow === 1 ? 'was' : 'were') + ' not compared.');
-  if (report.ignored) notes.push(report.ignored + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
-  if (report.alertsOutside) notes.push(fall(report.alertsOutside, 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
-  if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
+  html += cardsHtml(report, meta);
+  html += notesHtml(report, meta);
+  html += reminderHtml(meta);
 
   html += timelineHtml(report);
 
@@ -484,27 +536,202 @@ function reportHtml(report, meta) {
     + filterChipsHtml(report)
     + '<span class="gap-spacer"></span>'
     + (meta.perf ? '<button class="btn ghost small" id="gapPerfBtn">Check this edge</button>' : '')
+    + '<button class="btn ghost small" id="gapShareBtn" type="button" aria-expanded="false" aria-controls="gapSharePanel">Share snapshot</button>'
     + '<button class="btn ghost small" id="gapSaveBtn">Save report</button>'
     + '<button class="btn ghost small" id="gapPrintBtn">Print report</button>'
     + '<button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
+  html += '<div id="gapSharePanel" class="gap-share" hidden>' + sharePanelHtml() + '</div>';
 
-  html += '<div class="st-table-wrap"><table class="st-table"><thead><tr>'
-    + '<th>Time (UTC)</th><th>Kind</th><th>Trade #</th><th>Status</th><th>Alerts</th><th>Delay</th></tr></thead><tbody>'
-    + report.rows.map((r, i) => '<tr data-row="' + i + '" data-status="' + r.status + '"><td>' + fmtUtc(r.t) + '</td><td>' + r.kind + '</td><td>'
-      + (r.tradeNos.length ? r.tradeNos.join(', ') : '—') + '</td><td><span class="gap-pill gap-status-' + r.status + '">' + r.status + '</span></td><td>'
-      + r.alerts + '</td><td>' + secs(r.delaySec) + '</td></tr>').join('')
-    + '</tbody></table></div>';
+  html += tableHtml(report);
   return html;
+}
+
+/* ---------- shared snapshots: the sender ---------- */
+
+function sharePanelHtml() {
+  const box = (id, label) => '<label><input type="checkbox" id="' + id + '" checked> ' + label + '</label>';
+  return '<div class="gap-h">Share this report as a link</div>'
+    + box('gapShareNames', 'Hide alert names')
+    + box('gapSharePnl', 'Hide P&amp;L amounts')
+    + box('gapShareTime', 'Hide dates and times (show time since the first event)')
+    + '<p class="st-note">The link carries the counts, the event table and the report settings. It never carries your files, alert messages, the Ticker column or your script. Alert names, if you show them, go in exactly as you wrote them, and a name can contain a ticker.</p>'
+    + '<p class="st-note">With dates hidden, the link still holds the time between events and the trade numbers.</p>'
+    + "<p class=\"st-note\">Anyone who has the link can read what is in it, and so can your clipboard history, your browser's synced history and any app you paste it into. Browsers do not send the part of a link after # to a web server, so PineCheck's server never receives the report.</p>"
+    + '<button class="btn small primary" id="gapShareCopy" type="button">Copy link</button>'
+    + '<p class="gap-note" id="gapShareNote" role="status"></p>'
+    + '<input type="text" id="gapShareLink" readonly aria-label="Snapshot link" hidden>';
+}
+
+/* The sender's own URL never changes: a reload must not turn their live report into a snapshot. */
+async function copySnapshot() {
+  const note = $('gapShareNote');
+  const field = $('gapShareLink');
+  field.hidden = true;
+  if (!lastReport || !lastMeta) return;
+  const redact = { names: $('gapShareNames').checked, pnl: $('gapSharePnl').checked, time: $('gapShareTime').checked };
+  let r;
+  try {
+    r = await encodeSnapshot(lastReport, lastMeta, { redact, baseUrl: location.origin + location.pathname });
+  } catch (e) {
+    r = { ok: false, reason: 'invalid' };
+  }
+  const n = (x) => x.toLocaleString('en-US');
+  if (!r.ok) {
+    note.textContent = r.reason === 'too-long'
+      ? 'This report is too long for a link: ' + n(r.length) + ' characters, and the limit is ' + n(SNAP_MAX_CHARS) + '. Use Print report instead.'
+        + (r.compressed === false ? ' This browser cannot compress the link, which makes it longer.' : '')
+      : r.reason === 'names'
+        ? 'An alert name is too long or has characters a link cannot carry. Tick Hide alert names and copy again.'
+        : 'This report cannot be shared as a link.';
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(r.url);
+    note.textContent = 'Link copied. It is ' + n(r.length) + ' characters long.';
+  } catch (e) {
+    note.textContent = 'Copying was blocked. Select the link below and copy it.';
+    field.value = r.url;
+    field.hidden = false;
+    field.select();
+  }
+}
+
+/* ---------- shared snapshots: the recipient ---------- */
+
+const SNAP_ERROR = {
+  'too-long': 'This snapshot link is longer than 8,000 characters, so it was not opened.',
+  'too-large': 'This snapshot link holds more data than a snapshot can, so it was not opened.',
+  damaged: 'This snapshot link is damaged or incomplete, so it could not be opened. Ask for the link again.',
+  unsupported: 'This browser cannot open compressed snapshot links. Open it in a current version of Chrome, Edge, Firefox or Safari.',
+  newer: 'This snapshot was made by a newer version of PineCheck. Reload the page and open the link again.',
+};
+const SNAP_CLOSE = '<button class="btn ghost small" id="gapSnapClose" type="button">Close snapshot and use your own files</button>';
+
+/* Every open, close, file drop, sample load or other hash bumps the token and cancels the
+   pending decode, so a late result never covers the user's own work. */
+let snapToken = 0;
+let snapAbort = null;
+/* A pending decode, a snapshot on screen, or the error a bad link left: all are closed by
+   the user's own next step. */
+const inSnapshot = () => !!snapAbort || !$('gapSnap').hidden;
+
+function closeSnapshot(clearHash) {
+  snapToken++;
+  if (snapAbort) { snapAbort.abort(); snapAbort = null; }
+  $('panel-reality').classList.remove('is-snapshot');
+  const box = $('gapSnap');
+  box.hidden = true;
+  box.innerHTML = '';
+  if (clearHash && location.hash.startsWith('#snap=')) history.replaceState(null, '', location.pathname + location.search);
+}
+
+const andList = (items) => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + (items.length > 2 ? ',' : '') + ' and ' + items[items.length - 1]);
+
+/* Everything that came from the link is escaped or a number; verdict, status and kind were
+   validated against closed tables and the figures recomputed from the rows. */
+function snapshotHtml(report, meta) {
+  const snap = meta.snapshot;
+  const timeHidden = snap.timeHidden;
+  /* Hidden and shown follow the sender's boxes; P&L only counts when the report has any. */
+  const hidden = [];
+  const shown = [];
+  (snap.redact.names ? hidden : shown).push('alert names');
+  if (snap.hasPnl) (snap.redact.pnl ? hidden : shown).push('P&amp;L amounts');
+  (timeHidden ? hidden : shown).push(timeHidden ? 'dates and times, shown as time since the first event' : 'dates and times');
+  /* Each name from the link sits in its own chip, so a name cannot close a quote and pass off
+     its own words as PineCheck's. */
+  const chips = (list) => '<span class="gap-snap-names">' + list.map((x) => '<code>' + esc(x) + '</code>').join(' ') + '</span>';
+  let html = '<div class="gap-snap-head" role="note"><h2 id="gapSnapTitle" class="gap-h" tabindex="-1">Shared Reality snapshot</h2>'
+    + "<p>This report was computed in the sender's browser and was not verified by PineCheck. Anyone can edit a link, so treat these numbers as the sender's claim.</p>"
+    + '<p>A snapshot carries the report only: no files, no alert messages and no script. It cannot be compared again, cannot look for causes in a script, cannot check alert messages or direction, cannot be saved to your Library, and cannot be sent to Performance with Check this edge.</p>'
+    + '<p>' + (hidden.length ? 'Hidden by the sender: ' + andList(hidden) + '.' : 'The sender chose to show ' + andList(shown) + '.')
+    + (snap.hasPnl ? '' : ' This report has no P&amp;L amounts.') + '</p>'
+    + '<p>Alerts compared, as the sender named them: ' + (meta.alertNames ? chips(meta.alertNames)
+      : plural(Number(meta.alertCount), 'alert', 'alerts') + ' (names hidden by the sender)') + '</p>'
+    + (meta.cappedCount ? "<p>Probably cut by TradingView's 100-trigger limit: "
+      + (meta.cappedNames ? chips(meta.cappedNames) : plural(Number(meta.cappedCount), 'alert', 'alerts')) + '</p>' : '')
+    + '<p>Settings: Bar size ' + fmtBar(meta.barSec) + (timeHidden ? '' : ' · Trades file time zone ' + fmtOffset(meta.offsetSec))
+    + ' · Entries only ' + (meta.entriesOnly ? 'on' : 'off') + '</p>'
+    + '<p>Window: ' + (timeHidden ? fmtElapsed(meta.windowStart) + ' – ' + fmtElapsed(meta.windowEnd) + ' after the first event'
+      : fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd) + ' UTC') + '</p>'
+    + '<span class="gap-print-gen"></span>'
+    + SNAP_CLOSE + '</div>';
+  html += verdictHtml(report);
+  html += cardsHtml(report, meta);
+  html += notesHtml(report, { capped: [], windowStart: meta.windowStart, alertsBeforeWindow: meta.alertsBeforeWindow });
+  html += timelineHtml(report, timeHidden ? fmtElapsed : utcMark);
+  html += '<div class="gap-filters" role="group" aria-label="Filter events">' + filterChipsHtml(report)
+    + '<span class="gap-spacer"></span><button class="btn ghost small" id="gapSnapPrint" type="button">Print report</button></div>';
+  html += tableHtml(report, timeHidden ? fmtElapsed : fmtUtc, timeHidden ? 'Time since first event' : 'Time (UTC)');
+  return html;
+}
+
+async function openSnapshotFromHash() {
+  const text = location.hash;
+  closeSnapshot(false);
+  const token = ++snapToken;
+  const ctrl = new AbortController();
+  snapAbort = ctrl;
+  const panel = $('panel-reality');
+  const box = $('gapSnap');
+  panel.classList.add('is-snapshot');
+  box.hidden = false;
+  box.innerHTML = '<p class="st-note" role="status">Opening snapshot…</p>';
+  window.activateTab('reality');
+  let res;
+  try { res = await decodeSnapshot(text, globalThis, ctrl.signal); } catch (e) { res = { ok: false, reason: 'damaged' }; }
+  if (token !== snapToken || location.hash !== text) return;
+  snapAbort = null;
+  if (!res.ok && res.reason === 'cancelled') return;
+  let html = null;
+  if (res.ok) { try { html = snapshotHtml(res.report, res.meta); } catch (e) { html = null; } }
+  if (html === null) {
+    /* Nothing from the link is shown; the user's own inputs stay in reach. */
+    panel.classList.remove('is-snapshot');
+    box.innerHTML = '<div class="gap-snap-head"><p class="gap-err" role="alert">' + (SNAP_ERROR[res.ok ? 'damaged' : res.reason] || SNAP_ERROR.damaged) + '</p>' + SNAP_CLOSE + '</div>';
+    return;
+  }
+  box.innerHTML = html;
+  $('gapSnapTitle').focus();
+}
+
+function onSnapClick(e) {
+  const root = $('gapSnap');
+  if (e.target.closest('#gapSnapClose')) {
+    closeSnapshot(true);
+    $('gapSampleBtn').focus();
+    return;
+  }
+  if (e.target.closest('#gapSnapPrint')) {
+    const gen = root.querySelector('.gap-print-gen');
+    if (gen) gen.textContent = 'Generated ' + fmtUtc(Math.floor(Date.now() / 1000)) + ' UTC';
+    window.print();
+    return;
+  }
+  const mark = e.target.closest('rect[data-row]');
+  if (mark) {
+    const tr = root.querySelector('tbody tr[data-row="' + Number(mark.getAttribute('data-row')) + '"]');
+    if (!tr) return;
+    if (tr.hidden) root.querySelector('[data-gap-filter="all"]').click();
+    tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  const filterBtn = e.target.closest('[data-gap-filter]');
+  if (filterBtn) {
+    const want = filterBtn.getAttribute('data-gap-filter');
+    for (const b of root.querySelectorAll('[data-gap-filter]')) b.setAttribute('aria-pressed', String(b === filterBtn));
+    for (const tr of root.querySelectorAll('tbody tr')) tr.hidden = want !== 'all' && tr.getAttribute('data-status') !== want;
+  }
 }
 
 function compare() {
   const inp = getMatchInputs();
   if (!inp) return;
-  const match = matchSlots(inp.slots, inp.alerts, {
+  const match = matchSlots(inp.slots, inp.compared, {
     offsetSec: inp.offsetSec, tolSec: Math.max(60, inp.barSec),
     windowStart: inp.windowStart, windowEnd: inp.windowEnd, entriesOnly: inp.entriesOnly,
   });
-  const report = buildReport(inp.slots, inp.trades, inp.alerts, match, inp.offsetSec, state.direction);
+  const report = buildReport(inp.slots, inp.trades, inp.compared, match, inp.offsetSec, state.direction);
   report.entriesOnly = inp.entriesOnly;
 
   /* Build the markup first and only then reveal it, so a failure here can
@@ -514,14 +741,18 @@ function compare() {
     const day = (t) => fmtUtc(t).slice(0, 16);
     lastReport = null;
     html = '<div class="verdict-box">These two files do not overlap in time. Alerts: '
-      + day(inp.alerts[0].t) + ' – ' + day(inp.alerts[inp.alerts.length - 1].t) + ' UTC. Backtest: '
+      + day(inp.compared[0].t) + ' – ' + day(inp.compared[inp.compared.length - 1].t) + ' UTC. Backtest: '
       + day(inp.slots[0].t - inp.offsetSec) + ' – ' + day(inp.slots[inp.slots.length - 1].t - inp.offsetSec) + ' UTC.</div>';
   } else {
     lastReport = report;
     lastMeta = {
       alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd,
       sample: FILES.trades.sample && FILES.alerts.sample,
+      entriesOnly: inp.entriesOnly, capped: inp.capped, alertsBeforeWindow: inp.alertsBeforeWindow,
     };
+    /* Recomputed on every compare, so a reopened saved report is judged against today. */
+    const nowSec = Math.floor(Date.now() / 1000);
+    lastMeta.reminder = lastMeta.sample ? null : { plan: reminderPlan(inp.alerts, inp.windowEnd, nowSec), nowSec };
     const stats = tradeStats(inp.trades, match.status);
     lastMeta.perf = stats ? { stats, pnlColumn: state.pnlColumn, sample: FILES.trades.sample } : null;
     /* Selected alerts only: another alert's messages say nothing about this strategy. */
@@ -573,6 +804,7 @@ function saveReport(btn) {
 /* Reopening runs the same path as dropping the two files, so a saved report is always
    what a fresh upload of the same files would show. */
 function openReport(key) {
+  if (inSnapshot()) closeSnapshot(true);
   let entry = null;
   try { entry = parseReport(localStorage.getItem(key)); } catch (e) { entry = null; }
   if (!entry) { renderSavedReports(); return; }
@@ -704,6 +936,46 @@ function sendToPerformance() {
   window.activateTab('performance');
 }
 
+/* ---------- export reminder ---------- */
+
+/* When to export the log again, and a calendar file for it while there is still time.
+   Not shown on the sample; recomputed on every compare. */
+function reminderHtml(meta) {
+  if (!meta.reminder) return '';
+  const { plan, nowSec } = meta.reminder;
+  const copy = reminderCopy(plan, meta.windowEnd, nowSec);
+  return '<div class="gap-reminder st-note" id="gapReminder"><p>' + esc(copy.text) + '</p>'
+    + (copy.button
+      ? '<button class="btn ghost small" id="gapIcsBtn" type="button">Add reminder to calendar (.ics)</button>'
+        + '<span class="gap-note gap-ics-sub">' + esc(copy.sub) + '</span>'
+      : '')
+    + '<span id="gapIcsNote" class="gap-note" role="status"></span></div>';
+}
+
+/* The file is built here and saved by the user's own click; nothing leaves the browser. */
+function downloadReminder() {
+  const note = $('gapIcsNote');
+  if (!lastMeta || !lastMeta.reminder) return;
+  try {
+    const { plan } = lastMeta.reminder;
+    const uid = (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID()
+      : Array.from({ length: 4 }, () => Math.floor(Math.random() * 0x100000000).toString(16)).join('')) + '@pinecheck';
+    const text = buildIcs({ uid, nowSec: Math.floor(Date.now() / 1000), date: plan.remindOn, summary: ICS_SUMMARY, description: icsDescription(plan) });
+    const file = 'pinecheck-export-reminder-' + plan.remindOn + '.ics';
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    note.textContent = 'Calendar file ready: ' + file + '. Open it to add the event.';
+  } catch (e) {
+    note.textContent = 'This browser could not make the file.';
+  }
+}
+
 /* The report is redrawn, which destroys the focused button: put focus back on the mapper so a
    keyboard user stays in place. The result line is a status region and is announced. */
 function rerunDirection() {
@@ -717,6 +989,17 @@ function onOutClick(e) {
   if (saveBtn) { saveReport(saveBtn); return; }
 
   if (e.target.closest('#gapPerfBtn')) { sendToPerformance(); return; }
+
+  if (e.target.closest('#gapIcsBtn')) { downloadReminder(); return; }
+
+  const shareBtn = e.target.closest('#gapShareBtn');
+  if (shareBtn) {
+    const panel = $('gapSharePanel');
+    panel.hidden = !panel.hidden;
+    shareBtn.setAttribute('aria-expanded', String(!panel.hidden));
+    return;
+  }
+  if (e.target.closest('#gapShareCopy')) { copySnapshot(); return; }
 
   if (e.target.closest('#gapDirBtn')) {
     const d = { key: $('gapDirKey').value, buy: $('gapDirBuy').value.trim(), sell: $('gapDirSell').value.trim() };
@@ -848,13 +1131,21 @@ function init() {
   /* The sample report is the first thing a new visitor sees, and what a #sample link opens. */
   window.gapLoadSamples = loadSamples;
   const wantsSample = () => location.hash === '#sample';
+  /* A #snap= link opens a read-only snapshot: never the sample, and pc.seenSample is left alone. */
+  const wantsSnap = () => location.hash.startsWith('#snap=');
+  $('gapSnap').addEventListener('click', onSnapClick);
   window.addEventListener('hashchange', () => {
+    if (wantsSnap()) { openSnapshotFromHash(); return; }
+    if (inSnapshot()) closeSnapshot(false);
     if (!wantsSample()) return;
     loadSamples();
     window.activateTab('reality');
   });
-  const first = firstVisit();
-  if (wantsSample() || first) loadSamples();
+  if (wantsSnap()) openSnapshotFromHash();
+  else {
+    const first = firstVisit();
+    if (wantsSample() || first) loadSamples();
+  }
 }
 
 init();

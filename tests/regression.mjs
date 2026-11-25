@@ -5,9 +5,9 @@
  * Run:  node tests/regression.mjs
  *
  * Guards the invariants documented in CHECKPOINT.md:
- *   1. Engine defines exactly 44 unique rule IDs (S, R, A, T families).
+ *   1. Engine defines exactly 45 unique rule IDs (S, R, A, T families).
  *   2. Buggy example produces exactly 14 findings (7 errors / 3 warnings / 4 info).
- *   3. No stale rule counts (29/36/38/41 "checks") anywhere on the site.
+ *   3. No stale rule counts (29/36/38/41/44 "checks"/"rules") anywhere on the site.
  *   4. Every HTML page starts with <!DOCTYPE html> (corruption guard).
  *   5. No leftover bilingual marketing claims (product is English-only).
  *   6. docs.html category cards (S/R/A/T) show the engine's real per-family counts.
@@ -38,8 +38,8 @@ const engineRegion = indexHtml.slice(Math.max(engineStart, 0), engineEnd > 0 ? e
 const ruleIds = new Set(
   [...engineRegion.matchAll(/,\s*'([SRAT]\d+)'\s*,/g)].map((m) => m[1])
 );
-if (ruleIds.size === 44) ok(`44 unique rule IDs (${[...ruleIds].sort().join(', ')})`);
-else fail(`expected 44 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].sort().join(', ')}`);
+if (ruleIds.size === 45) ok(`45 unique rule IDs (${[...ruleIds].sort().join(', ')})`);
+else fail(`expected 45 unique rule IDs, found ${ruleIds.size}: ${[...ruleIds].sort().join(', ')}`);
 
 /* ---------- 2. Engine execution: buggy example => 14 findings ---------- */
 console.log('[2] Buggy-example anchor (engine executed in sandbox)');
@@ -132,6 +132,9 @@ for (const f of htmlFiles) {
   const text = readFileSync(join(SITE, f), 'utf8');
   const stale = text.match(/\b(29|36|38|41)\s+(static\s+)?checks\b/gi);
   if (stale) fail(`${f}: stale rule count: ${stale.join(', ')}`);
+  /* 44 was the count until R9 (stage 7): any form of it left on a page is stale. */
+  const stale44 = text.match(/\b44(?:\s+|-)(?:static\s+(?:code\s+)?|deterministic\s+(?:static\s+)?|known\s+)?(?:rules?|checks?)\b|\/44\b|>44<|\b44\s+(?:הבדיקות|הכללים|בדיקות|בעיות)/gi);
+  if (stale44) fail(`${f}: stale count 44: ${[...new Set(stale44)].join(', ')}`);
 
   /* ---------- 4. DOCTYPE / corruption guard ---------- */
   if (!/^\s*<!doctype html/i.test(text)) fail(`${f}: missing <!DOCTYPE html> at top (corruption?)`);
@@ -160,6 +163,9 @@ for (const family of ['S', 'R', 'A', 'T']) {
   else if (Number(card[1]) === engineCount) ok(`docs card ${family}: ${card[1]}`);
   else fail(`docs.html: card ${family} shows ${card[1]}, engine defines ${engineCount}`);
 }
+const docRules = (docsHtml.match(/<div class="rule">/g) || []).length;
+if (docRules === ruleIds.size) ok(`docs list one row per rule (${docRules})`);
+else fail(`docs.html lists ${docRules} rule rows, the engine defines ${ruleIds.size}`);
 
 /* ---------- 8. Reality Gap tab is wired ---------- */
 console.log('[5] Reality Gap tab');
@@ -496,7 +502,7 @@ console.log('[10] Stage 6: Reality next');
     else fail('scriptModel: ' + bad.join('; '));
   }
   const causes = (gapUi.match(/function causesHtml\([\s\S]*?\n\}/) || [''])[0];
-  if (/window\.scriptModel\(code\)/.test(causes) && /selectCauses\(report, [^)]*model\)/.test(causes)) ok('the report passes the script model to cause selection');
+  if (/window\.scriptModel\(code\)/.test(causes) && /selectCauses\(report, [^)]*model(?:, state\.barSec)?\)/.test(causes)) ok('the report passes the script model (and the bar size) to cause selection');
   else fail('causesHtml does not pass scriptModel(code) to selectCauses');
   if (/Can explain your /.test(causes) && /BAR_CLOSE_NOTE/.test(causes) && /EXIT_HINT/.test(causes)) ok('causes are grouped by what the report saw, with the bar-close note and the exit hint');
   else fail('causesHtml lacks the "Can explain your" groups, the bar-close note or the exit hint');
@@ -650,6 +656,195 @@ console.log('[10] Stage 6: Reality next');
   const gutter = (indexHtml.match(/function renderGutter\(\)\{[\s\S]*?\n\}/) || [''])[0];
   if (gutter && !/'<\/span>\\n'/.test(gutter) && /\.code-gutter \.gl\{display:block;/.test(indexHtml)) ok('each gutter number sits on its own code line (no newline after a block span)');
   else fail('renderGutter puts a newline after each block span, so line numbers drift from the code');
+}
+
+/* ---------- [11] Stage 7: Reality depth ---------- */
+console.log('[11] Stage 7: Reality depth');
+{
+  const gapUi = readFileSync(join(SITE, 'gap', 'ui.js'), 'utf8');
+
+  /* Task 1: delay distribution */
+  if (/card\('Median delay', fmtDelay\(report\.delay \? report\.delay\.p50 : null\), (?:esc\()?delaySub\(report\.delay\)\)?\)/.test(gapUi)
+    && /delayNotes\(report\.delay\)/.test(gapUi) && /fmtDelay\(r\.delaySec\)/.test(gapUi) && !/\bsecs\(/.test(gapUi)) ok('the median-delay card shows the spread, the notes explain it, and the table uses the same format');
+  else fail('the delay card, notes or table do not use delayStats/fmtDelay');
+  if (!/latency/i.test(gapUi)) ok('the Reality tab never calls a delay "latency"');
+  else fail('gap/ui.js says "latency"');
+
+  /* Task 2: TradingView's limits, the live window, the export reminder */
+  const limits = await import(new URL('../site/gap/limits.js', import.meta.url));
+  const limitLine = 'Only the last ' + limits.LOG_RETENTION_DAYS + ' days and the last ' + limits.TRIGGERS_PER_ALERT + ' triggers per alert are available.';
+  if (indexHtml.includes(limitLine) && docsHtml.includes(limitLine)) ok('the app and the docs state the log limits from the same constants');
+  else fail('index.html or docs.html no longer says "' + limitLine + '"');
+  const getInputs = (gapUi.match(/function getMatchInputs\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  const cmp = (gapUi.match(/function compare\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/liveWindow\(/.test(getInputs) && /matchSlots\(inp\.slots, inp\.compared/.test(cmp) && /buildReport\(inp\.slots, inp\.trades, inp\.compared/.test(cmp)
+    && /auditPayloads\(inp\.alerts\)/.test(cmp)) ok('matching uses the live window; the message audit still reads every selected alert');
+  else fail('getMatchInputs/compare do not use liveWindow and inp.compared, or the audit lost inp.alerts');
+  if (/truncationNotes\(/.test(gapUi) && /before the live window/.test(gapUi)) ok('the report names alerts probably cut by the 100-trigger limit');
+  else fail('no truncation note or before-window note in the report');
+  if (/'text\/calendar;charset=utf-8'/.test(gapUi) && /id="gapIcsBtn"/.test(gapUi) && /id="gapIcsNote"[^>]*role="status"|role="status"[^>]*id="gapIcsNote"/.test(gapUi)
+    && !/\bfetch\(|XMLHttpRequest|sendBeacon/.test(gapUi)) ok('the reminder is a calendar file made in the browser; nothing is sent');
+  else fail('the reminder button, its status line or its Blob type is missing, or ui.js makes a network call');
+  if (/lastMeta\.reminder = lastMeta\.sample \? null/.test(cmp)) ok('the sample report shows no export reminder');
+  else fail('the sample report would show an export reminder');
+  if (/TradingView deletes alert triggers older than ' \+ LOG_RETENTION_DAYS \+ ' days\. Want PineCheck to keep them\?/.test(gapUi) && !/deletes this log after 30 days/.test(gapUi)) ok('the waitlist line says what TradingView deletes');
+  else fail('the waitlist line still says TradingView deletes the whole log');
+  if (/\.gap-reminder/.test((indexHtml.match(/@media print[\s\S]*?\n  \}/) || [''])[0]) || /:is\([^)]*\.gap-reminder[^)]*\)\{display:none !important;\}/.test(indexHtml)) ok('the reminder is not printed');
+  else fail('the print rules do not hide .gap-reminder');
+
+  /* Task 3: R9, request.security on another timeframe without [1] */
+  if (!engine) fail('engine sandbox not available for R9');
+  else {
+    const head = '//@version=6\nindicator("t")\n';
+    const r9 = (src) => engine.runAllChecks(head + src).filter((i) => i.ruleId === 'R9');
+    const S = 'syminfo.tickerid';
+    const positives = [
+      ['a literal "D"', `x = request.security(${S}, "D", close)`, 3],
+      ['lookahead_off', `x = request.security(${S}, "60", close, lookahead = barmerge.lookahead_off)`, 3],
+      ['positional gaps_off', `x = request.security(${S}, "D", close, barmerge.gaps_off)`, 3],
+      ['a partly offset expression', `x = request.security(${S}, "D", close[1] + close)`, 3],
+      ['a half-offset tuple', `[h, l] = request.security(${S}, "D", [high[1], low])`, 3],
+      ['named arguments', `x = request.security(symbol = ${S}, timeframe = "D", expression = close)`, 3],
+      ['a multiline call', `x = request.security(${S},\n     "D",\n     close)`, 3],
+      ['an inline input', `x = request.security(${S}, input.timeframe("240", "HTF"), close)`, 3],
+      ['an input variable', `tf = input.timeframe("240", "HTF")\nx = request.security(${S}, tf, close)`, 4],
+      ['an input defaulting to the chart', `tf = input.timeframe("", "HTF")\nx = request.security(${S}, tf, close)`, 4],
+      ['a ternary timeframe', `x = request.security(${S}, timeframe.isintraday ? "D" : "W", close)`, 3],
+      ['a string variable', `string tf = "W"\nx = request.security(${S}, tf, close)`, 4],
+    ];
+    const badPos = positives.filter(([, src, line]) => { const f = r9(src); return f.length !== 1 || f[0].line !== line; }).map(([n, src]) => n + ' -> ' + JSON.stringify(r9(src).map((f) => f.line)));
+    if (!badPos.length) ok('R9 fires once, on the call line, in ' + positives.length + ' cases');
+    else fail('R9 positives: ' + badPos.join('; '));
+    const negatives = [
+      ['close[1]', `x = request.security(${S}, "D", close[1])`],
+      ['an offset call', `x = request.security(${S}, "D", ta.sma(close, 5)[1])`],
+      ['an offset inside a call', `x = request.security(${S}, "D", ta.sma(close[1], 5))`],
+      ['close[1] * 2', `x = request.security(${S}, "D", close[1] * 2)`],
+      ['close[1] - close[2]', `x = request.security(${S}, "D", close[1] - close[2])`],
+      ['an offset tuple', `[h, l] = request.security(${S}, "D", [high[1], low[1]])`],
+      ['lookahead_on (R1)', `x = request.security(${S}, "D", close, lookahead = barmerge.lookahead_on)`],
+      ['positional lookahead_on', `x = request.security(${S}, "D", close, barmerge.gaps_off, barmerge.lookahead_on)`],
+      ['a variable lookahead', `x = request.security(${S}, "D", close, lookahead = la)`],
+      ['gaps_on', `x = request.security(${S}, "D", close, gaps = barmerge.gaps_on)`],
+      ['the chart timeframe ""', `x = request.security(${S}, "", close)`],
+      ['timeframe.period', `x = request.security(${S}, timeframe.period, close)`],
+      ['timeframe.main_period', `x = request.security(${S}, timeframe.main_period, close)`],
+      ['a variable holding timeframe.period', `tf = timeframe.period\nx = request.security(${S}, tf, close)`],
+      ['a reassigned variable', `var tf = "D"\nif bar_index > 5\n    tf := "W"\nx = request.security(${S}, tf, close)`],
+      ['a function parameter', `f(tf) => request.security(${S}, tf, close)\nx = f("D")`],
+      ['request.security_lower_tf', `x = request.security_lower_tf(${S}, "1", close)`],
+      ['a comment', `// x = request.security(${S}, "D", close)\nplot(close)`],
+    ];
+    const badNeg = negatives.filter(([, src]) => r9(src).length).map(([n]) => n);
+    if (!badNeg.length) ok('R9 stays silent in ' + negatives.length + ' safe or unknowable cases');
+    else fail('R9 fires on: ' + badNeg.join(', '));
+    const r1 = engine.runAllChecks(head + `x = request.security(${S}, "D", close, lookahead = barmerge.lookahead_on)`);
+    if (r1.filter((i) => i.ruleId === 'R1').length === 1 && !r1.some((i) => i.ruleId === 'R9')) ok('lookahead_on is R1\'s case alone');
+    else fail('lookahead_on does not give exactly one R1 and no R9');
+    const one = r9(`x = request.security(${S}, "D", close)`)[0] || {};
+    const varF = r9(`string tf = "W"\nx = request.security(${S}, tf, close)`)[0] || {};
+    if (one.severity === 'warning' && one.category === 'repaint'
+      && one.title === 'request.security without [1]: repaints if this timeframe is higher than the chart'
+      && /This call reads timeframe "D" with lookahead off/.test(one.detail) && /If this timeframe is higher than the chart/.test(one.detail)
+      && !/\bcaused\b/i.test(one.detail) && /close\[1\], lookahead = barmerge\.lookahead_on/.test(one.fix)
+      && one.tfSec === 86400 && /timeframe "W"/.test(varF.detail) && varF.tfSec === 604800) ok('R9 is a conditional warning with the safe pattern as its fix, and knows its timeframe');
+    else fail('R9 title, detail, fix, severity or tfSec is wrong: ' + JSON.stringify({ s: one.severity, t: one.title, tf: one.tfSec, w: varF.tfSec }));
+    const inEmpty = r9(`tf = input.timeframe("", "HTF")\nx = request.security(${S}, tf, close)`)[0] || {};
+    if (/its default is the chart's own/.test(inEmpty.detail || '') && inEmpty.tfSec === null) ok('an input defaulting to the chart says so and has no known timeframe');
+    else fail('the input("") R9 detail or tfSec is wrong');
+    /* Review fixes: an un-offset series anywhere fires; an offset call wrapped in arithmetic does not */
+    const morePos = [`x = request.security(${S}, "D", close > close[1])`, `x = request.security(${S}, "D", close + close[1])`,
+      `x = request.security(${S}, "D", ta.rsi(close, 14) - ta.rsi(close, 14)[1])`];
+    const moreNeg = [`x = request.security(${S}, "D", ta.sma(close, 5)[1] * 2)`, `x = request.security(${S}, "D", math.round(ta.sma(close, 5)[1]))`,
+      `x = request.security(${S}, "D", ta.rsi(close, 14)[1] / 100)`, `x = request.security(${S}, "D", ta.ema(close, 20)[1] > ta.ema(close, 50)[1] ? 1 : 0)`,
+      `x = request.security(${S}, "D", close[barstate.isrealtime ? 1 : 0])`,
+      `tf = "D"\nf(tf) => request.security(${S}, tf, close)\nv = f("5")`];
+    const posBad = morePos.filter((src) => r9(src).length !== 1);
+    const negBad = moreNeg.filter((src) => r9(src).length);
+    if (!posBad.length && !negBad.length) ok('R9 judges every built-in series, sees offsets inside calls, and skips a shadowed parameter');
+    else fail('R9 offset/parameter cases wrong: misses ' + posBad.length + ', false ' + negBad.map((x) => x.split('", ')[1] || x).join(' ; '));
+    const commented = r9(`tf = "1" // one minute\nx = request.security(${S}, tf, close)`)[0] || {};
+    const namedDef = r9(`tf = input.timeframe(title = "HTF", defval = "D")\nx = request.security(${S}, tf, close)`)[0] || {};
+    const inp240 = r9(`x = request.security(${S}, input.timeframe("240", "HTF"), close)`)[0] || {};
+    if (/timeframe "1"/.test(commented.detail || '') && commented.tfSec === 60 && /default "D"/.test(namedDef.detail || '') && inp240.tfSec === null) ok('R9 reads a commented literal and a named defval; an input keeps no fixed timeframe');
+    else fail('R9 comment/defval/input tfSec wrong: ' + JSON.stringify([commented.tfSec, (namedDef.detail || '').slice(0, 60), inp240.tfSec]));
+    const cm = indexHtml.match(/const CLEAN_EXAMPLE\s*=([\s\S]*?';)(?=\s*\r?\n)/);
+    const cleanSrc = cm ? vm.runInContext('(' + cm[1].replace(/;$/, '') + ')', engine, { timeout: 5000 }) : '';
+    const cleanR9 = !cleanSrc || engine.runAllChecks(cleanSrc).some((i) => i.ruleId === 'R9');
+    if (!cleanR9) ok('the clean example has no R9');
+    else fail('the clean example fires R9');
+  }
+  /* Task 4a: every value from a row is escaped or a number before it reaches markup */
+  const tableFn = (gapUi.match(/function tableHtml\(report[\s\S]*?\n\}/) || [''])[0];
+  const tlFn = (gapUi.match(/function timelineHtml\(report[\s\S]*?\n\}/) || [''])[0];
+  if (/esc\(r\.kind\)/.test(tableFn) && (tableFn.match(/esc\(r\.status\)/g) || []).length >= 3 && /r\.tradeNos\.map\(Number\)/.test(tableFn)
+    && /Number\(r\.alerts\)/.test(tableFn) && /esc\(k\.status\)/.test(tlFn) && /r\.tradeNos\.map\(Number\)/.test(tlFn)
+    && !/r\.tradeNos\.join/.test(tableFn + tlFn)) ok('the event table and timeline escape every row value');
+  else fail('tableHtml/timelineHtml put a row value into markup without esc() or Number()');
+  if (/function verdictHtml\(report\)/.test(gapUi) && /function cardsHtml\(report, meta\)/.test(gapUi) && /function notesHtml\(report, meta\)/.test(gapUi)
+    && /function tableHtml\(report, fmtCell = fmtUtc, timeHead = 'Time \(UTC\)'\)/.test(gapUi) && /function timelineHtml\(report, fmtMark = utcMark\)/.test(gapUi)) ok('the report is built from parts a snapshot can reuse');
+  else fail('reportHtml is not split into verdict, cards, notes, table and timeline parts');
+
+  /* Task 4: shared snapshot links */
+  const shareJs = readFileSync(join(SITE, 'gap', 'share.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  if (!/\bfetch\(|XMLHttpRequest|sendBeacon|\bdocument\.|\bwindow\.|localStorage|\bBuffer\b/.test(shareJs)) ok('share.js is pure: no DOM, no network, no storage');
+  else fail('share.js reaches the DOM, the network, storage or Buffer');
+  if (/const DEEP_LINK = \/\^#\(\?:code=\.\+\|snap=\.\+\|sample\|gap\)\$\//.test(indexHtml) && /<div id="gapOut" hidden><\/div>\s*<div id="gapSnap" hidden><\/div>/.test(indexHtml)) ok('a #snap= link skips the splash and has its own container');
+  else fail('DEEP_LINK does not include snap=, or #gapSnap is missing after #gapOut');
+  const sender = [
+    'Share this report as a link', 'Hide alert names', 'Hide P&amp;L amounts', 'Hide dates and times (show time since the first event)',
+    'The link carries the counts, the event table and the report settings. It never carries your files, alert messages, the Ticker column or your script. Alert names, if you show them, go in exactly as you wrote them, and a name can contain a ticker.',
+    'With dates hidden, the link still holds the time between events and the trade numbers.',
+    "Anyone who has the link can read what is in it, and so can your clipboard history, your browser's synced history and any app you paste it into. Browsers do not send the part of a link after # to a web server, so PineCheck's server never receives the report.",
+  ];
+  const missingSender = sender.filter((s) => !gapUi.includes(s));
+  if (!missingSender.length && /id="gapShareBtn"[^>]*aria-expanded="false"[^>]*aria-controls="gapSharePanel"/.test(gapUi) && /id="gapShareNote"[^>]*role="status"/.test(gapUi)
+    && /encodeSnapshot\(lastReport, lastMeta, \{ redact, baseUrl: location\.origin \+ location\.pathname \}\)/.test(gapUi)) ok('the share panel says what a link carries and who can read it');
+  else fail('share panel copy or wiring missing: ' + missingSender.join(' | ').slice(0, 200));
+  const recipient = [
+    "This report was computed in the sender's browser and was not verified by PineCheck. Anyone can edit a link, so treat these numbers as the sender's claim.",
+    'It cannot be compared again, cannot look for causes in a script, cannot check alert messages or direction, cannot be saved to your Library, and cannot be sent to Performance with Check this edge.',
+    'This snapshot link is longer than 8,000 characters, so it was not opened.',
+    'This snapshot link holds more data than a snapshot can, so it was not opened.',
+    'This snapshot link is damaged or incomplete, so it could not be opened. Ask for the link again.',
+    'This browser cannot open compressed snapshot links. Open it in a current version of Chrome, Edge, Firefox or Safari.',
+    'This snapshot was made by a newer version of PineCheck. Reload the page and open the link again.',
+    'Close snapshot and use your own files',
+  ];
+  const missingRecipient = recipient.filter((s) => !gapUi.includes(s));
+  if (!missingRecipient.length) ok('a snapshot says it is the sender\'s claim, what it cannot do, and why it did not open');
+  else fail('snapshot view copy missing: ' + missingRecipient.join(' | ').slice(0, 200));
+  const initFn = (gapUi.match(/function init\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/wantsSnap\(\)/.test(initFn) && /if \(wantsSnap\(\)\) openSnapshotFromHash\(\);\s*else \{/.test(initFn) && /AbortController/.test(gapUi) && /snapToken/.test(gapUi)
+    && !/location\.hash\s*=\s*['"]#snap/.test(gapUi) && !/replaceState\([^)]*snap/.test(gapUi)) ok('a snapshot never loads the sample, cancels a stale decode, and never writes a #snap= URL');
+  else fail('init/openSnapshotFromHash do not guard the sample, the token or the sender URL');
+  if (/:is\(#gapOut, ?#gapSnap\)|#gapSnap/.test((indexHtml.match(/@media print[\s\S]*?\n  \}/) || [''])[0]) && /#panel-reality\.is-snapshot/.test(indexHtml)) ok('a snapshot prints like a report and hides the file inputs');
+  else fail('no print or is-snapshot CSS for #gapSnap');
+  if (/id="privacy-snapshots"/.test(docsHtml) && /not verified by PineCheck/.test(docsHtml) && /8,000 characters/.test(docsHtml) && /after the #/.test(docsHtml)
+    && /(?:<b>)?Share snapshot(?:<\/b>)? copies a read-only link to this report; see <a href="#privacy">Privacy<\/a>\./.test(docsHtml)) ok('the privacy docs describe snapshot links');
+  else fail('docs.html lacks the snapshot privacy paragraph or the #reality line');
+
+  /* Review fixes in the snapshot view */
+  const snapFn = (gapUi.match(/function snapshotHtml\(report, meta\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (/class="gap-snap-names"/.test(snapFn) && !/\\u201c|“/.test(snapFn)) ok('names from a link render as separate chips, so they cannot fake PineCheck text');
+  else fail('snapshot names are still joined inside curly quotes');
+  if (/The sender chose to show ' \+ andList\(shown\)/.test(snapFn) && /no P&amp;L amounts/.test(snapFn)) ok('the snapshot says what was shown and when a report has no P&L');
+  else fail('the snapshot P&L sentence can claim P&L amounts were shown');
+  if (/const inSnapshot = \(\) => !!snapAbort \|\| !\$\('gapSnap'\)\.hidden/.test(gapUi)) ok('a failed snapshot link is closed by a file drop, the sample or another hash');
+  else fail('inSnapshot ignores a visible snapshot error');
+
+  /* Task 5: docs describe the delay figures, the 100-trigger note and the reminder */
+  const realityDoc = (docsHtml.match(/<section class="sec" id="reality">[\s\S]*?<\/section>/) || [''])[0];
+  const s7docs = [
+    ["TradingView's fire time", 'the delay definition'], ['9 in 10', 'the delay spread'], ['not always lag', 'the bar-open caveat'],
+    ['oldest kept trigger', 'the truncation note'], ['calendar file (.ics)', 'the export reminder'], ['21:00 UTC', 'the cleanup time'],
+  ].filter(([s]) => !realityDoc.includes(s)).map(([, what]) => what);
+  if (!s7docs.length && !/between a signal's bar and its alert/.test(realityDoc)) ok('the Reality docs describe the delay figures, the 100-trigger note and the reminder');
+  else fail('docs #reality does not describe: ' + s7docs.join(', ') + (/between a signal's bar and its alert/.test(realityDoc) ? ' (old median-delay line still there)' : ''));
+
+  const edge = (indexHtml.match(/function renderEdgeFlags\(input\)\{[\s\S]*?\n\}/) || [''])[0];
+  if (/can differ from live/.test(edge) && !/looks better than live/.test(edge) && /if a request\.security timeframe is higher than the chart/.test(edge)) ok('the Edge repaint flag says a backtest can differ from live, and conditions R9');
+  else fail('the Edge repaint flag still says "looks better than live", or does not condition R9');
 }
 
 /* ---------- summary ---------- */

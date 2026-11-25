@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PineCheck — Docs</title>
-<meta name="description" content="PineCheck — full guide: quick start, the 44-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
+<meta name="description" content="PineCheck — full guide: quick start, the 45-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PineCheck">
 <meta property="og:title" content="PineCheck — Docs">
-<meta property="og:description" content="Full guide: quick start, the 44-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
+<meta property="og:description" content="Full guide: quick start, the 45-check catalog, edge assessment, backtest semantics, the pattern scanner, CSV format, limits and privacy.">
 <meta property="og:image" content="https://preflight-pine-production.up.railway.app/og/pinecheck-og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -224,7 +224,7 @@
     <a href="#demo" data-en="Video walkthrough">סרטון הדגמה</a>
     <span class="cap" data-en="Reference">רפרנס</span>
     <a href="#reality" data-en="Reality Gap">פער המציאות</a>
-    <a href="#checks" data-en="The 44 checks">44 הבדיקות</a>
+    <a href="#checks" data-en="The 45 checks">45 הבדיקות</a>
     <a href="#edge" data-en="Edge assessment">הערכת יתרון</a>
     <a href="#tester" data-en="Strategy Tester">Strategy Tester</a>
     <a href="#patterns" data-en="Pattern scanner">סורק הדפוסים</a>
@@ -240,14 +240,14 @@
 
   <div class="doc">
     <h1>PineCheck documentation</h1>
-    <p class="lede">How the Reality Gap report and the 44 checks work, how to export from TradingView, and exactly where the limits are. PineCheck runs entirely in your browser and never uploads your files or your code.</p>
+    <p class="lede">How the Reality Gap report and the 45 checks work, how to export from TradingView, and exactly where the limits are. PineCheck runs entirely in your browser and never uploads your files or your code.</p>
 
     <section class="sec" id="overview">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M7 10.2l2.2 2.2 4-4.4" stroke="#2FBF71" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="Overview">סקירה כללית</span></h2>
       <p>PineCheck's main tool is the Reality Gap report. Four more tools sit around it:</p>
       <ul>
         <li><b>Reality Gap report</b>: compares TradingView's alert log with the Strategy Tester's list of trades and shows which signals never fired live. See <a href="#reality">Reality Gap</a>.</li>
-        <li data-en="<b>Validator</b> — 44 deterministic static checks for v6 syntax, repainting, alerts and strategy realism, each linked to the exact line.">‏<b>ולידטור</b> — 44 בדיקות סטטיות דטרמיניסטיות לתחביר v6, ריפיינטינג, התראות ומציאותיות אסטרטגיה, כל אחת מקושרת לשורה המדויקת.</li>
+        <li data-en="<b>Validator</b> — 45 deterministic static checks for v6 syntax, repainting, alerts and strategy realism, each linked to the exact line.">‏<b>ולידטור</b> — 45 בדיקות סטטיות דטרמיניסטיות לתחביר v6, ריפיינטינג, התראות ומציאותיות אסטרטגיה, כל אחת מקושרת לשורה המדויקת.</li>
         <li data-en="<b>Strategy Tester</b> — a cost-aware backtest simulator with synced price & equity charts and TradingView-style fills.">‏<b>Strategy Tester</b> — סימולטור בקטסט מודע-עלויות עם גרפי מחיר ו-Equity מסונכרנים ומילויים בסגנון TradingView.</li>
         <li data-en="<b>Edge assessment</b> — a full strategy-backtest-review pass: breakeven math, sample size, look-ahead/repaint contamination cross-checked against the Validator, cost realism, and a Monte Carlo trade-order robustness check.">‏<b>הערכת יתרון</b> — מעבר מלא בסגנון strategy-backtest-review: מתמטיקת נקודת איזון, גודל מדגם, בדיקת זיהום מול הולידטור לזיהומי עתיד/ריפיינטינג, מציאותיות עלויות, ובדיקת עמידות Monte Carlo על סדר העסקאות.</li>
         <li data-en="<b>Pattern scanner</b> — detects recurring candlestick patterns and measures their forward edge, descriptively.">‏<b>סורק דפוסים</b> — מזהה דפוסי נרות חוזרים ומודד את היתרון שלהם קדימה, באופן תיאורי.</li>
@@ -260,7 +260,7 @@
       <ol>
         <li>Open the app. It opens on the <b>Reality</b> tab. Drop the alert log and the list of trades exported from TradingView anywhere on the tab, or press <b>Try with sample files</b>. See <a href="#reality">Reality Gap</a> for the export steps.</li>
         <li>Tick the alerts that belong to the strategy and press <b>Compare</b>. The report shows the verdict, the timeline and every row.</li>
-        <li>Paste the script into the <b>Check</b> tab, or into the report's <b>Paste your script</b> box, and press <b>Run check</b>. The 44 rules produce a readiness score and line-linked findings.</li>
+        <li>Paste the script into the <b>Check</b> tab, or into the report's <b>Paste your script</b> box, and press <b>Run check</b>. The 45 rules produce a readiness score and line-linked findings.</li>
         <li>For a rough backtest, the <b>Tester</b>, <b>Chart</b> and <b>Patterns</b> tabs sit under <b>Labs</b>. They approximate TradingView and say so on every run.</li>
       </ol>
       <p data-en="Tip: <span class='kbd ltr-inline'>⌘⏎</span> (or <span class='kbd ltr-inline'>Ctrl+↵</span>) runs the check straight from the editor."><b>טיפ:</b> <span class="kbd ltr-inline">⌘⏎</span> (או <span class="kbd ltr-inline">Ctrl+↵</span>) מריץ בדיקה ישירות מהעורך.</p>
@@ -291,7 +291,7 @@
         <li data-en="<b>Duplicate.</b> More than one alert fired for the same backtest signal.">‏<b>כפילות.</b> יותר מהתראה אחת נורתה עבור אותו איתות בקטסט.</li>
         <li data-en="<b>Match rate.</b> Matched signals divided by matched, ghost and phantom together.">‏<b>שיעור התאמה.</b> איתותים תואמים חלקי סך התואמים, הרפאים והפנטומים.</li>
         <li data-en="<b>Ghost P&amp;L.</b> The backtest profit of trades whose entry or exit never fired, and its share of net profit. Shown when the trades file has a profit column.">‏<b>Ghost P&amp;L.</b> רווח הבקטסט של עסקאות שהכניסה או היציאה שלהן לא נורתה, וחלקו ברווח הנקי. מוצג כשבקובץ העסקאות יש עמודת רווח.</li>
-        <li data-en="<b>Median delay.</b> The typical number of seconds between a signal's bar and its alert.">‏<b>השהיה חציונית.</b> מספר השניות האופייני בין הבר של האיתות לבין ההתראה שלו.</li>
+        <li><b>Median delay.</b> For matched signals, the time from the trade's time in the List of trades to TradingView's fire time for its first alert in the Alerts log. The card also shows the delay 9 in 10 signals came within (from 10 matched signals), 99 in 100 (from 100) and the slowest one. A delay of a minute or more is not always lag: for a backtest trade TradingView lists the open time of the bar it filled on, so a stop or limit fill later in that bar adds that time. A signal that fired before its listed trade time is counted and named, not hidden.</li>
         <li><b>Wrong side.</b> Shown once you check direction (see below): the alert fired on time, but its message sent the other side of the trade. It still counts as matched in the match rate and the verdict, and the verdict sentence names how many there are.</li>
       </ul>
       <h3 data-en="The verdict">ההכרעה</h3>
@@ -319,13 +319,16 @@
       <h3 data-en="Keep and print a report">שמירה והדפסה של דוח</h3>
       <ul>
         <li><b>Timeline.</b> Backtest signals on the top lane, live alerts below. Red marks never fired or are missing from the backtest; amber marks are duplicates; violet marks sent the wrong side. Click a mark to find its row in the table.</li>
+        <li><b>Export reminder.</b> The report says when to export the Alerts log again before TradingView deletes triggers: 30 days after they were logged, in a cleanup that runs daily at 21:00 UTC, or sooner for an alert that fires often, because only its last 100 triggers are kept. While there is time, it offers a calendar file (.ics) made in the browser, with dates and generic text only. The sample report has no reminder.</li>
         <li data-en="<b>Save report</b> keeps the report in this browser. It appears under Saved reports in the Library tab, and <b>Open</b> shows it again without uploading the files.">‏<b>Save report</b> שומר את הדוח בדפדפן הזה. הוא מופיע תחת Saved reports בטאב הספרייה, ו-<b>Open</b> מציג אותו שוב בלי להעלות את הקבצים.</li>
         <li data-en="<b>Print report</b> prints the verdict, the figures, the timeline and every row on a light page. Your browser's print dialog can also save it as a PDF file.">‏<b>Print report</b> מדפיס את ההכרעה, המספרים, ציר הזמן וכל השורות על דף בהיר. חלון ההדפסה של הדפדפן יכול גם לשמור אותו כקובץ PDF.</li>
+        <li><b>Share snapshot</b> copies a read-only link to this report; see <a href="#privacy">Privacy</a>.</li>
       </ul>
       <h3 data-en="Limits">מגבלות</h3>
       <ul>
         <li data-en="A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.">איתות רפאים פירושו שלא נרשמה התראה עבור אותו איתות בקטסט. הלוג לא יכול להראות אם ההתראה הייתה פעילה באותו רגע.</li>
         <li data-en="Only the last 30 days and the last 100 triggers per alert are available.">זמינים רק 30 הימים האחרונים ו-100 ההפעלות האחרונות לכל התראה.</li>
+        <li>When an alert has 100 or more triggers in the file, TradingView has probably deleted older ones. The report says so and starts the live window at that alert's oldest kept trigger, so the cut part is not counted as ghosts; other selected alerts from before that point are not compared.</li>
         <li data-en="Works for strategies only; indicators have no trade list.">עובד לאסטרטגיות בלבד; לאינדיקטורים אין רשימת עסקאות.</li>
         <li data-en="Descriptive, not advice.">תיאורי, לא ייעוץ.</li>
       </ul>
@@ -333,7 +336,7 @@
     </section>
 
     <section class="sec" id="checks">
-      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M4 10.5l3.5 3.5 8.5-9" stroke="#2FBF71" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="The 44 checks">44 הבדיקות</span></h2>
+      <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M4 10.5l3.5 3.5 8.5-9" stroke="#2FBF71" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="The 45 checks">45 הבדיקות</span></h2>
       <p class="lede" data-en="Every rule is deterministic and grounded in the official v6 migration guide and the repaint / alerts skills — never generic folklore. Findings carry a severity (error / warning / info) and, where possible, a line number and a suggested fix.">כל כלל דטרמיניסטי ומבוסס על מדריך המעבר הרשמי ל-v6 וה-skills של ריפיינטינג/התראות — לא פולקלור כללי. לכל ממצא יש חומרה (שגיאה / אזהרה / מידע), ובמידת האפשר מספר שורה והצעת תיקון.</p>
       <div class="bento">
         <div class="bcell feat tall">
@@ -349,8 +352,8 @@
         <div class="bcell half">
           <div class="bic" style="background:var(--error-dim);border-color:rgba(229,97,90,0.4);"><svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M10 3.5L17.5 16h-15z" stroke="#E5615A" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8v4M10 14.2v.1" stroke="#E5615A" stroke-width="1.6" stroke-linecap="round"/></svg></div>
           <h4>R — Repainting &amp; future-data leaks</h4>
-          <div class="big">8</div>
-          <p>R1–R8 — the top reason a backtest looks great and live trading doesn't: lookahead, missing isconfirmed, pivot lag, synthetic data, varip state.</p>
+          <div class="big">9</div>
+          <p>R1–R9: why a backtest can differ from live: lookahead, missing isconfirmed, pivot lag, synthetic bars, varip state, higher-timeframe values.</p>
         </div>
         <div class="bcell half">
           <div class="bic" style="background:var(--warn-dim);border-color:rgba(232,179,60,0.4);"><svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M10 3.5c-2.2 0-3.8 1.8-3.8 4v2.3c0 .9-.4 1.7-1 2.4l-.7.8h11l-.7-.8c-.6-.7-1-1.5-1-2.4V7.5c0-2.2-1.6-4-3.8-4z" stroke="#E8B33C" stroke-width="1.4" stroke-linejoin="round"/><path d="M8.3 15.5a1.9 1.9 0 003.4 0" stroke="#E8B33C" stroke-width="1.4" stroke-linecap="round"/></svg></div>
@@ -366,7 +369,7 @@
         </div>
         <div class="bcell third">
           <div class="bic"><svg width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#2FBF71" stroke-width="1.5"/><path d="M7 10.2l2.2 2.2 4-4.4" stroke="#2FBF71" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <h4>44 checks, one pass</h4>
+          <h4>45 checks, one pass</h4>
           <div class="big">&lt;1<span style="font-size:16px;">s</span></div>
           <p>Every rule above runs together, entirely in your browser, before you ever open the Tester tab (under Labs).</p>
         </div>
@@ -409,7 +412,7 @@
       </div>
 
       <div class="rgroup">
-        <h3 data-en="Repainting &amp; future-data leaks — R1–R8">ריפיינטינג ודליפות מידע עתידי — R1–R8</h3>
+        <h3 data-en="Repainting &amp; future-data leaks — R1–R9">ריפיינטינג ודליפות מידע עתידי — R1–R9</h3>
         <div class="rule"><span class="rid r">R1</span><span class="rtext" data-en="lookahead_on without a closed-bar reference — an explicit read of the future.">‏lookahead_on ללא הפניה לבר סגור — קריאה מפורשת של העתיד.</span></div>
         <div class="rule"><span class="rid r">R2</span><span class="rtext" data-en="No barstate.isconfirmed anywhere — the top reason a signal differs live vs backtest.">אין barstate.isconfirmed בשום מקום — הסיבה השכיחה שסיגנל שונה בלייב מול בקטסט.</span></div>
         <div class="rule"><span class="rid r">R3</span><span class="rtext" data-en="ta.pivothigh / ta.pivotlow are inherently delayed — do not treat the latest pivot as tradable.">‏ta.pivothigh / ta.pivotlow מתעכבים מטבעם — אל תתייחס לפיבוט האחרון כניתן למסחר.</span></div>
@@ -418,6 +421,7 @@
         <div class="rule"><span class="rid r">R6</span><span class="rtext" data-en="varip intrabar state — behaves differently on history vs live and can repaint.">מצב varip תוך-ברי — מתנהג שונה בהיסטוריה מול לייב ועלול לרפיינט.</span></div>
         <div class="rule"><span class="rid r">R7</span><span class="rtext" data-en="process_orders_on_close = true — fills at the signal bar close and flatters the backtest.">‏process_orders_on_close = true — מילוי בסגירת בר הסיגנל שמייפה את הבקטסט.</span></div>
         <div class="rule"><span class="rid r">R8</span><span class="rtext" data-en="Drawings deleted and redrawn without a barstate gate — historical markers shift (cosmetic repaint).">ציורים נמחקים ומצוירים מחדש בלי שער barstate — סמנים היסטוריים זזים (ריפיינט קוסמטי).</span></div>
+        <div class="rule"><span class="rid r">R9</span><span class="rtext">request.security on another timeframe with lookahead off and no [1]. If that timeframe is higher than the chart, live bars see the developing higher-timeframe bar and history does not.</span></div>
       </div>
 
       <div class="rgroup">
@@ -473,7 +477,7 @@
         <li data-en="<b>Entry vs. money management.</b> A strong exit/risk framework can carry a mediocre entry in-sample. Test a flat &quot;enter on signal, exit after N bars&quot; version to isolate whether the entry itself has an edge.">‏<b>כניסה מול ניהול כסף.</b> מסגרת יציאה/סיכון חזקה יכולה לגרור כניסה בינונית בתוך-מדגם. בדקו גרסה שטוחה של &quot;כניסה על הסיגנל, יציאה אחרי N ברים&quot; כדי לבודד אם לכניסה עצמה יש יתרון.</li>
         <li data-en="<b>Breakeven math.</b> For reward:risk R, breakeven win rate = 1 / (1 + R). The calculator compares your actual win rate to that line, with margin.">‏<b>מתמטיקת נקודת איזון.</b> עבור יחס סיכוי:סיכון R, אחוז ההצלחה בנקודת האיזון הוא 1/(1+R). המחשבון משווה את אחוז ההצלחה בפועל מול הקו הזה, עם מרווח.</li>
         <li data-en="<b>Sample size.</b> Under ~30 trades is anecdote; 100+ is a starting point — ideally spread across a few market regimes, not one trending year.">‏<b>גודל מדגם.</b> פחות מ-30 עסקאות זו אנקדוטה; 100+ זו נקודת התחלה — רצוי פרוסה על כמה משטרי שוק, לא שנה מגמתית אחת.</li>
-        <li data-en="<b>Contamination.</b> The Red flags panel re-runs the Validator on your Check-tab script and surfaces any repaint/look-ahead findings (R1–R8) directly here — the most common way a great backtest is fiction.">‏<b>זיהום.</b> פאנל הדגלים האדומים מריץ מחדש את הולידטור על הסקריפט בטאב הבדיקה וחושף כאן ישירות כל ממצא ריפיינטינג/מידע עתידי (R1–R8) — הדרך הנפוצה ביותר שבה בקטסט מעולה הוא בדיון.</li>
+        <li data-en="<b>Contamination.</b> The Red flags panel re-runs the Validator on your Check-tab script and surfaces any repaint/look-ahead findings (R1–R9) directly here — the most common way a backtest differs from live.">‏<b>זיהום.</b> פאנל הדגלים האדומים מריץ מחדש את הולידטור על הסקריפט בטאב הבדיקה וחושף כאן ישירות כל ממצא ריפיינטינג/מידע עתידי (R1–R9) — הדרך הנפוצה ביותר שבה בקטסט שונה מהלייב.</li>
         <li data-en="<b>Cost & fill realism.</b> The commission/slippage checkbox feeds straight into the verdict — a strategy profitable at zero cost and underwater at realistic cost has no edge.">‏<b>מציאותיות עלויות ומילויים.</b> תיבת הסימון עמלה/slippage מוזנת ישירות להכרעה — אסטרטגיה רווחית בעלות אפס ומפסידה בעלות ריאלית — אין לה יתרון.</li>
         <li><b>Robustness.</b> With 10 or more trades from a List of trades or a Strategy Tester run, a 300-run Monte Carlo reshuffles the trade order and reports the resulting max-drawdown range. A tight range means the edge doesn't live on lucky sequencing. For a List of trades the range is shown in the file's P&amp;L units, or as a share of the optional <b>Starting capital</b> you enter.</li>
       </ol>
@@ -525,7 +529,7 @@
       <table class="cmp">
         <thead><tr><th data-en="Capability">יכולת</th><th>Free</th><th class="pro">Pro</th></tr></thead>
         <tbody>
-          <tr><td data-en="Static checks">בדיקות סטטיות</td><td class="c yes">44</td><td class="c yes">44</td></tr>
+          <tr><td data-en="Static checks">בדיקות סטטיות</td><td class="c yes">45</td><td class="c yes">45</td></tr>
           <tr><td data-en="Backtest bars per run">ברי בקטסט להרצה</td><td class="c">1,000</td><td class="c yes">20,000</td></tr>
           <tr><td data-en="Data source">מקור נתונים</td><td class="c" data-en="Demo regimes">משטרי דמו</td><td class="c yes" data-en="+ real CSV">+ CSV אמיתי</td></tr>
           <tr><td data-en="Saved scripts">סקריפטים שמורים</td><td class="c">3</td><td class="c yes" data-en="Unlimited">ללא הגבלה</td></tr>
@@ -540,7 +544,7 @@
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="#E8B33C" stroke-width="1.5"/><path d="M10 6v5M10 13.5v.2" stroke="#E8B33C" stroke-width="1.7" stroke-linecap="round"/></svg></span><span data-en="Limitations — read this">מגבלות — חשוב לקרוא</span></h2>
       <p data-en="PineCheck is deliberately honest about what it cannot do:">PineCheck כן אומר בבירור מה הוא לא יכול לעשות:</p>
       <ul>
-        <li data-en="It is <b>not a compiler</b>. General syntax errors outside the 44 rules can slip through — always compile in the Pine Editor too.">הוא <b>לא קומפיילר</b>. שגיאות תחביר כלליות שמחוץ ל-44 הכללים עלולות לחמוק — תמיד קמפל גם ב-Pine Editor.</li>
+        <li data-en="It is <b>not a compiler</b>. General syntax errors outside the 45 rules can slip through — always compile in the Pine Editor too.">הוא <b>לא קומפיילר</b>. שגיאות תחביר כלליות שמחוץ ל-45 הכללים עלולות לחמוק — תמיד קמפל גם ב-Pine Editor.</li>
         <li data-en="The backtest is a documented <b>approximation</b>: real fills, gaps, spreads and liquidity differ from any simulation.">הבקטסט הוא <b>קירוב</b> מתועד: מילויים אמיתיים, פערים, מרווחים ונזילות שונים מכל סימולציה.</li>
         <li data-en="It <b>cannot judge whether your idea has an edge</b> — only whether the numbers you have clear break-even, in-sample.">הוא <b>לא שופט אם לרעיון שלך יש יתרון</b> — רק אם המספרים שיש לך עוברים את נקודת האיזון, בתוך-מדגם.</li>
         <li data-en="Nothing here is financial, investment or trading advice.">שום דבר כאן אינו ייעוץ פיננסי, השקעות או מסחר.</li>
@@ -550,6 +554,7 @@
     <section class="sec" id="privacy">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M10 2.5l6 2.5v4.5c0 4-2.7 6.7-6 8-3.3-1.3-6-4-6-8V5z" stroke="#2FBF71" stroke-width="1.4" stroke-linejoin="round" fill="none"/><path d="M7.5 10l1.8 1.8 3.4-3.8" stroke="#2FBF71" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-en="Privacy">פרטיות</span></h2>
       <p data-en="Your code never leaves the browser. Every check, backtest, pattern scan and saved script runs and persists locally on your machine — there is no server upload and no tracking or advertising cookies. The profile on the welcome screen is a local identity, not a cloud account, and clearing your browser storage removes it. The waitlist is a separate Google Form: if you join it, the email and answers you type there are stored by Google Forms for PineCheck, used only to tell you when Pro opens, and never shared or sold. Nothing from the app, your scripts or your reports is attached to it.">הקוד שלך לעולם לא עוזב את הדפדפן. כל בדיקה, בקטסט, סריקת דפוסים וסקריפט שמור רצים ונשמרים מקומית אצלך — אין העלאה לשרת ואין עוגיות מעקב או פרסום. הפרופיל במסך הכניסה הוא זיהוי מקומי, לא חשבון ענן, וניקוי אחסון הדפדפן מסיר אותו. רשימת ההמתנה היא טופס Google נפרד: אם מצטרפים, האימייל והתשובות נשמרים ב-Google Forms עבור PineCheck, משמשים רק כדי לעדכן כש-Pro נפתח, ולא משותפים או נמכרים. שום דבר מהאפליקציה, מהסקריפטים או מהדוחות לא מצורף אליהם.</p>
+      <p id="privacy-snapshots"><b>Shared snapshots.</b> In the Reality tab, Share snapshot turns the report on screen into a link. The report is written into the link itself, after the #. Browsers do not send that part of a link to a web server, so PineCheck's server never receives it. Anyone who has the link can read it, and so can your clipboard history, your browser's synced history and any app or chat you paste it into, and it stays in the browser history of everyone who opens it. A snapshot holds the counts, the event table and the report settings. It never holds your files, alert messages, the Ticker column or your script. Alert names, P&amp;L amounts, and dates and times are hidden by default; shown names go in exactly as written. Hiding dates keeps the time between events and the trade numbers, which someone with the script and the chart can often line up with the real dates. A snapshot is computed in the sender's browser and is not verified by PineCheck, and anyone can edit a link, so treat its numbers as the sender's claim. Links are limited to 8,000 characters.</p>
     </section>
 
     <section class="sec faq" id="faq">
@@ -574,14 +579,14 @@
         <div class="cap">Product</div>
         <a href="index.html">The app</a>
         <a href="home.html#reality">Reality Gap report</a>
-        <a href="home.html#checks">44 static checks</a>
+        <a href="home.html#checks">45 static checks</a>
         <a href="pricing.html">Pricing</a>
       </div>
       <div class="foot-col">
         <div class="cap">Resources</div>
         <a href="#start">Quick start</a>
         <a href="#reality">Exporting from TradingView</a>
-        <a href="#checks">The 44 checks</a>
+        <a href="#checks">The 45 checks</a>
       </div>
       <div class="foot-col">
         <div class="cap">Company</div>

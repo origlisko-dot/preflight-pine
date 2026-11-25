@@ -814,6 +814,20 @@
   .perf-capital{max-width:320px;}
   /* The chip names the file's P&L column, so it wraps instead of being cut off on a phone. */
   #perfAutoChip{white-space:normal;max-width:100%;height:auto;line-height:1.45;overflow-wrap:anywhere;}
+  .gap-delay-note{margin-top:8px;}
+  /* A shared snapshot replaces the inputs and the live report until it is closed. */
+  #panel-reality.is-snapshot :is(.gap-intro-row, .gap-export, .gap-grid, .gap-route-note, .gap-map, .gap-picker, .gap-settings, #gapOut, #gapLimits){display:none !important;}
+  .gap-snap-head{margin:0 0 14px;padding:12px 14px;border:1px solid var(--glass-border-bright);border-radius:var(--r-sm);background:var(--gold-dim);}
+  .gap-snap-head p{margin:6px 0;font-size:13px;color:var(--text-dim);overflow-wrap:anywhere;}
+  .gap-snap-head .gap-h{margin:0 0 6px;}
+  .gap-snap-names code{display:inline-block;margin:2px 4px 2px 0;padding:1px 6px;border:1px solid var(--glass-border-bright);border-radius:4px;font-family:var(--font-mono);font-size:12px;color:var(--text);overflow-wrap:anywhere;max-width:100%;}
+  .gap-share{margin:8px 0 12px;padding:12px;border:1px solid var(--glass-border);border-radius:var(--r-sm);}
+  .gap-share label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-dim);margin:4px 0;}
+  .gap-share .st-note{margin:6px 0;}
+  #gapShareLink{width:100%;margin-top:6px;font-family:var(--font-mono);font-size:12px;}
+  .gap-reminder{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0;padding:10px 12px;border:1px solid var(--glass-border);border-radius:var(--r-sm);}
+  .gap-reminder p{flex-basis:100%;margin:0;}
+  .gap-reminder .gap-note{overflow-wrap:anywhere;}
   .gap-sample-banner{padding:8px 12px;margin-bottom:12px;border:1px solid var(--glass-border-bright);border-radius:var(--r-sm);background:var(--gold-dim);color:var(--text);font-size:13px;}
   .gap-group-h{font-size:12px;font-weight:600;color:var(--text-dim);margin:14px 0 6px;}
   .gap-cause-why{flex-basis:100%;color:var(--text-dim);font-size:12.5px;line-height:1.5;}
@@ -826,10 +840,10 @@
   .gap-status-ghost, .gap-status-phantom{color:var(--error);}
   .gap-pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;border:1px solid currentColor;line-height:1.5;}
   .gap-status-matched.gap-pill{border-color:transparent;padding-inline:0;}
-  #gapOut tr[data-status="ghost"] td, #gapOut tr[data-status="phantom"] td{background:color-mix(in srgb, var(--error) 8%, transparent);}
-  #gapOut tr[data-status="duplicate"] td{background:color-mix(in srgb, var(--warn) 8%, transparent);}
+  :is(#gapOut, #gapSnap) tr[data-status="ghost"] td, :is(#gapOut, #gapSnap) tr[data-status="phantom"] td{background:color-mix(in srgb, var(--error) 8%, transparent);}
+  :is(#gapOut, #gapSnap) tr[data-status="duplicate"] td{background:color-mix(in srgb, var(--warn) 8%, transparent);}
   .gap-status-wrong-side{color:var(--wrong);}
-  #gapOut tr[data-status="wrong-side"] td{background:color-mix(in srgb, var(--wrong) 10%, transparent);}
+  :is(#gapOut, #gapSnap) tr[data-status="wrong-side"] td{background:color-mix(in srgb, var(--wrong) 10%, transparent);}
   .gap-payload .st-note{margin:4px 0;}
   .gap-warn{color:var(--warn) !important;}
   .gap-keys{overflow-wrap:anywhere;}
@@ -886,16 +900,16 @@
     html:has(#panel-reality:not([hidden])) body::before, html:has(#panel-reality:not([hidden])) body::after{display:none !important;}
     html:has(#panel-reality:not([hidden])) :is(.topbar, .topnav, #splash, #pcUpgrade, #tweaksRoot, .sym-dd, .wrap > *:not(#panel-reality)){display:none !important;}
     html:has(#panel-reality:not([hidden])) #panel-reality .glass{background:none !important;border:none !important;box-shadow:none !important;backdrop-filter:none !important;}
-    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-export, .gap-route-note, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist, .gap-dir, #gapDirErr){display:none !important;}
+    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-export, .gap-route-note, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist, .gap-dir, #gapDirErr, .gap-reminder, .gap-share, #gapSnapClose){display:none !important;}
     html:has(#panel-reality:not([hidden])) .gap-print-head{display:block;margin:0 0 12px;font-size:12px;color:#333;line-height:1.6;}
     html:has(#panel-reality:not([hidden])) .gap-print-head b{display:block;font-size:16px;color:#111;}
-    html:has(#panel-reality:not([hidden])) #gapOut .st-table-wrap{overflow:visible !important;max-height:none !important;background:#fff !important;border-color:#ccc !important;}
-    html:has(#panel-reality:not([hidden])) #gapOut .st-table th{position:static;background:#f2f2f2 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;color:#333 !important;}
-    html:has(#panel-reality:not([hidden])) #gapOut .st-table td{border-bottom-color:#e2e2e2;}
+    html:has(#panel-reality:not([hidden])) :is(#gapOut, #gapSnap) .st-table-wrap{overflow:visible !important;max-height:none !important;background:#fff !important;border-color:#ccc !important;}
+    html:has(#panel-reality:not([hidden])) :is(#gapOut, #gapSnap) .st-table th{position:static;background:#f2f2f2 !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;color:#333 !important;}
+    html:has(#panel-reality:not([hidden])) :is(#gapOut, #gapSnap) .st-table td{border-bottom-color:#e2e2e2;}
     /* No script pasted: the causes block holds only the (hidden) paste box, so drop its heading too. */
     html:has(#panel-reality:not([hidden])) #gapCauses:has(.gap-paste){display:none !important;}
-    html:has(#panel-reality:not([hidden])) #gapOut tbody tr[hidden]{display:table-row !important;}
-    html:has(#panel-reality:not([hidden])) #gapOut thead{display:table-header-group;}
+    html:has(#panel-reality:not([hidden])) :is(#gapOut, #gapSnap) tbody tr[hidden]{display:table-row !important;}
+    html:has(#panel-reality:not([hidden])) :is(#gapOut, #gapSnap) thead{display:table-header-group;}
     html:has(#panel-reality:not([hidden])) :is(#gapOut tr, .gap-cards, .gap-tl, #gapOut .verdict-box){break-inside:avoid;}
   }
 </style>
@@ -1020,7 +1034,7 @@
       <rect class="spv-cursor" x="90" y="45" width="7" height="10" rx="1.5" fill="#2FBF71"></rect>
       <g class="spv-badge">
         <rect x="168" y="18" width="96" height="32" rx="16" fill="rgba(47,191,113,0.14)" stroke="rgba(47,191,113,0.5)" stroke-width="1.2"></rect>
-        <text x="203" y="39" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="600" fill="#9BE8C0">33/44</text>
+        <text x="203" y="39" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="600" fill="#9BE8C0">33/45</text>
         <path class="spv-check" d="M240 34 l5 5 l10 -11" fill="none" stroke="#9BE8C0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
       </g>
       <g class="spv-candle" style="animation-delay:.1s;"><line x1="28" y1="120" x2="28" y2="204" stroke="#3FB97A" stroke-width="1.6"></line><rect x="21" y="138" width="14" height="48" rx="2" fill="#3FB97A"></rect></g>
@@ -1160,7 +1174,7 @@
       </div>
 
       <div class="glass">
-        <div class="panel-head"><span class="panel-title">תוצאות</span><div style="display:flex;align-items:center;gap:8px;"><a class="btn small ghost" href="docs.html#checks" target="_blank" rel="noopener" style="text-decoration:none;">כל 44 הכללים ↗</a><button class="btn small ghost" id="copyReportBtn" style="display:none;">העתק דוח</button></div></div>
+        <div class="panel-head"><span class="panel-title">תוצאות</span><div style="display:flex;align-items:center;gap:8px;"><a class="btn small ghost" href="docs.html#checks" target="_blank" rel="noopener" style="text-decoration:none;">כל 45 הכללים ↗</a><button class="btn small ghost" id="copyReportBtn" style="display:none;">העתק דוח</button></div></div>
         <div id="statusBanner" class="status-banner idle" style="margin-top:14px;">
           <span class="dot"></span>
           <div><div class="headline">מחכה להרצה</div><div class="sub">הדבק קוד ולחץ "הרץ בדיקה"</div></div>
@@ -1277,6 +1291,7 @@
           <button class="btn primary" id="gapCompareBtn" disabled>Compare</button>
         </div>
         <div id="gapOut" hidden></div>
+        <div id="gapSnap" hidden></div>
         <div class="st-note" id="gapLimits">
           A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.<br>
           Only the last 30 days and the last 100 triggers per alert are available.<br>
@@ -1706,6 +1721,176 @@ function findCalls(maskedFull, origFull, namePattern){
   return calls;
 }
 
+/* ---------- R9: request.security on another timeframe without [1] ---------- */
+function findMatchingBracket(text, openIdx){
+  let d = 0;
+  for (let i = openIdx; i < text.length; i++){
+    if (text[i] === '[') d++;
+    else if (text[i] === ']'){ d--; if (!d) return i; }
+  }
+  return -1;
+}
+/* Arguments at top-level commas. Masked strings keep their length, so the same slice of the
+   original text says whether an argument is empty (a masked string literal is all spaces). */
+function splitCallArgs(call){
+  const out = [];
+  const a = call.args;
+  let depth = 0, start = 0;
+  const push = (s, e) => {
+    const masked = a.slice(s, e), original = call.argsOriginal.slice(s, e);
+    if (original.trim() === '') return;
+    const m = /^\s*([A-Za-z_]\w*)\s*=(?!=)/.exec(masked);
+    const off = m ? m[0].length : 0;
+    out.push({ name: m ? m[1] : null, value: masked.slice(off).trim(), original: original.slice(off).trim() });
+  };
+  for (let i = 0; i < a.length; i++){
+    const ch = a[i];
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (ch === ',' && depth === 0){ push(start, i); start = i + 1; }
+  }
+  push(start, a.length);
+  return out;
+}
+/* Built-in series that hold the developing bar's value unless they are read through an offset. */
+const R9_SERIES = /(?<![.\w])(?:open|high|low|close|volume|hl2|hlc3|ohlc4|hlcc4|time)\b/g;
+/* An index that reads a closed bar: a literal >= 1, or PineCoders' barstate.isrealtime idiom. */
+const R9_OFFSET_INDEX = /^\[\s*(?:[1-9]\d*|[^\]]*\bbarstate\.isrealtime\b[^\]]*)\s*\]$/;
+function matchBack(text, closeIdx, open, close){
+  let d = 0;
+  for (let i = closeIdx; i >= 0; i--){
+    if (text[i] === close) d++;
+    else if (text[i] === open){ d--; if (!d) return i; }
+  }
+  return -1;
+}
+/* True when the expression reads only closed bars: it has at least one offset, and every built-in
+   series in it sits under one, either directly (close[1]) or inside an offset call or group
+   (ta.sma(close, 5)[1] * 2). A tuple is offset when each element is. close[len] is not. */
+function isOffsetExpr(maskedExpr){
+  const e = maskedExpr.trim();
+  if (e[0] === '[' && findMatchingBracket(e, 0) === e.length - 1){
+    const inner = e.slice(1, -1);
+    const parts = splitCallArgs({ args: inner, argsOriginal: inner });
+    return parts.length > 0 && parts.every(p => isOffsetExpr(p.value));
+  }
+  const covered = [];
+  for (let i = 0; i < e.length; i++){
+    if (e[i] !== '[') continue;
+    const end = findMatchingBracket(e, i);
+    if (end < 0) break;
+    if (!R9_OFFSET_INDEX.test(e.slice(i, end + 1))) continue;
+    let j = i - 1;
+    while (j >= 0 && /\s/.test(e[j])) j--;
+    if (j < 0) continue;
+    let start = j;
+    if (e[j] === ')' || e[j] === ']'){
+      start = matchBack(e, j, e[j] === ')' ? '(' : '[', e[j]);
+      if (start < 0) continue;
+      start--;
+    }
+    while (start >= 0 && /[\w.]/.test(e[start])) start--;
+    covered.push([start + 1, end + 1]);
+  }
+  if (!covered.length) return false;
+  for (const m of e.matchAll(R9_SERIES)){
+    if (!covered.some(([a, b]) => m.index >= a && m.index < b)) return false;
+  }
+  return true;
+}
+/* The original text of a line up to a // comment that is not inside a string. */
+function stripComment(raw){
+  let q = '';
+  for (let i = 0; i < raw.length; i++){
+    const ch = raw[i];
+    if (q){ if (ch === '\\') i++; else if (ch === q) q = ''; continue; }
+    if (ch === '"' || ch === "'"){ q = ch; continue; }
+    if (ch === '/' && raw[i + 1] === '/') return raw.slice(0, i);
+  }
+  return raw;
+}
+/* Every parameter name of a user function: inside the function, that name is whatever the caller passes. */
+function functionParams(maskedLines){
+  const out = new Set();
+  for (const ml of maskedLines){
+    const m = /^\s*[A-Za-z_]\w*\s*\(([^()]*)\)\s*=>/.exec(ml);
+    if (!m) continue;
+    m[1].split(',').forEach(p => {
+      const name = /([A-Za-z_]\w*)\s*(?:=.*)?$/.exec(p.trim());
+      if (name) out.add(name[1]);
+    });
+  }
+  return out;
+}
+/* Variables declared once at column 0 and never reassigned: their value can stand in for the name. */
+function topLevelOnceAssigned(maskedLines, rawLines){
+  const seen = new Map(), dropped = new Set();
+  maskedLines.forEach((ml, i) => {
+    let r;
+    const reRe = /\b([A-Za-z_]\w*)\s*:=/g;
+    while ((r = reRe.exec(ml))) dropped.add(r[1]);
+    if (/^\s/.test(rawLines[i])) return;
+    const m = /^((?:(?:var|varip|const|simple|series)\s+)*(?:string\s+)?)([A-Za-z_]\w*)(\s*=(?!=))(.*?)\s*$/.exec(ml);
+    if (!m) return;
+    const off = m[1].length + m[2].length + m[3].length;
+    const entry = { value: m[4].trim(), original: stripComment(rawLines[i]).slice(off).trim() };
+    if (seen.has(m[2])) dropped.add(m[2]); else seen.set(m[2], entry);
+  });
+  dropped.forEach(n => seen.delete(n));
+  return seen;
+}
+/* Pine timeframe strings: "30S", "1"/"60" minutes, "D"/"3D", "W", "M" (a month counts as 28 days). */
+function tfSeconds(tf){
+  const m = /^\s*(\d*)\s*([SDWM]?)\s*$/i.exec(String(tf || ''));
+  if (!m || (!m[1] && !m[2])) return null;
+  const n = m[1] ? Number(m[1]) : 1;
+  const unit = { '': 60, S: 1, D: 86400, W: 604800, M: 28 * 86400 }[m[2].toUpperCase()];
+  return n > 0 ? n * unit : null;
+}
+const R9_CHART_TF = /\btimeframe\.(?:period|main_period)\b/;
+/* null, or what the call reads: { kind: 'literal'|'input'|'variable', tf, tfSec }. Arguments by name
+   or by position (symbol, timeframe, expression, gaps, lookahead). Anything that may be the chart's
+   own timeframe, or that cannot be known (a parameter, a reassigned variable), is skipped. */
+function securityTimeframeRisk(call, declared, params = new Set()){
+  const args = splitCallArgs(call);
+  const pos = args.filter(x => !x.name), named = {};
+  args.forEach(x => { if (x.name) named[x.name] = x; });
+  const tf = named.timeframe || pos[1], expr = named.expression || pos[2];
+  const gaps = named.gaps || pos[3], look = named.lookahead || pos[4];
+  if (!tf || !expr) return null;
+  if (/\bbarmerge\.lookahead_on\b/.test(call.args)) return null;
+  if (look && look.value !== 'barmerge.lookahead_off') return null;
+  if (gaps && gaps.value !== 'barmerge.gaps_off') return null;
+  if (isOffsetExpr(expr.value)) return null;
+  let t = tf.value, o = tf.original;
+  if (/^[A-Za-z_]\w*$/.test(t)){
+    if (params.has(t) || !declared.has(t)) return null;
+    const d = declared.get(t);
+    t = d.value; o = d.original;
+  }
+  if (R9_CHART_TF.test(t)) return null;
+  const lit = t.trim() === '' ? /^(["'])(.*?)\1$/.exec(o) : null;
+  if (lit) return lit[2].trim() === '' ? null : { kind: 'literal', tf: lit[2], tfSec: tfSeconds(lit[2]) };
+  /* An input's default says nothing about the value set on the chart, so it has no fixed tfSec. */
+  if (/^input\.timeframe\s*\(/.test(o)){
+    const def = /\bdefval\s*=\s*(["'])(.*?)\1/.exec(o) || /^input\.timeframe\s*\(\s*(["'])(.*?)\1/.exec(o);
+    if (def) return { kind: 'input', tf: def[2], tfSec: null };
+  }
+  /* Any other expression: skip it if one of its branches can be the chart's own timeframe. */
+  if (/(["'])\s*\1/.test(o)) return null;
+  return { kind: 'variable', tf: null, tfSec: null };
+}
+function r9Detail(risk){
+  const which = risk.kind === 'literal' ? 'timeframe "' + risk.tf + '"'
+    : risk.kind === 'input' ? (risk.tf.trim() === '' ? "the timeframe from an input (its default is the chart's own)" : 'the timeframe from an input (default "' + risk.tf + '")')
+    : 'a timeframe set in the code';
+  return 'This call reads ' + which + ' with lookahead off, and its expression is not offset by [1]. If this timeframe is higher than the chart, '
+    + 'then on live bars the call returns the developing value of the current higher-timeframe bar, which can change on every tick, '
+    + 'while on historical bars it takes a new value only when a higher-timeframe bar closes. Live signals can then differ from the backtest, '
+    + 'and the values change again when the script reloads. To read only closed higher-timeframe bars, offset the expression by [1] and set '
+    + 'lookahead = barmerge.lookahead_on; the value is then up to one higher-timeframe bar late and does not change.';
+}
+
 /* How the script runs live, read from its strategy() call. The Reality tab uses it to set
    aside rules that cannot apply to a strategy calculating once per bar close.
    null = could not tell (no entry point, or a strategy( that never closes). A field is null
@@ -1928,7 +2113,18 @@ function runAllChecks(code){
   });
 
   const secCalls = findCalls(maskedFull, origFull, /\brequest\.security\s*\(/g);
+  const onceDeclared = topLevelOnceAssigned(maskedLines, rawLines);
+  const fnParams = functionParams(maskedLines);
   secCalls.forEach(c => {
+    const risk = securityTimeframeRisk(c, onceDeclared, fnParams);
+    if (risk){
+      add(indexToLine(offsets, c.matchIndex), 'warning', 'repaint', 'R9',
+        L('request.security בלי [1]: מרפיינט אם הטיים־פריים הזה גבוה מהגרף', 'request.security without [1]: repaints if this timeframe is higher than the chart'),
+        r9Detail(risk),
+        'request.security(syminfo.tickerid, "1D", close[1], lookahead = barmerge.lookahead_on)');
+      /* Reality knows the bar size and leaves out a call that is not on a higher timeframe. */
+      issues[issues.length - 1].tfSec = risk.tfSec;
+    }
     const hasLookaheadOn = /lookahead\s*=\s*barmerge\.lookahead_on/.test(c.args);
     const hasHistoryOffset = /\[\s*[1-9]\d*\s*\]/.test(c.args);
     if (hasLookaheadOn && !hasHistoryOffset){
@@ -2297,7 +2493,7 @@ function enterApp(profile){
   showProfileChip(profile);
 }
 /* Links that carry their own destination: a shared script, the sample report, the Reality tab. */
-const DEEP_LINK = /^#(?:code=.+|sample|gap)$/.test(location.hash || '');
+const DEEP_LINK = /^#(?:code=.+|snap=.+|sample|gap)$/.test(location.hash || '');
 (function initSplash(){
   const existing = loadProfile();
   if (existing){
@@ -2857,13 +3053,13 @@ function renderResults(issues){
 
   gaugeArea.style.display = 'flex';
   gaugeArea.innerHTML = '<div id="gaugeSvgHolder"></div><div id="distHolder" style="flex:1;min-width:160px;"></div>';
-  renderRadialGauge(document.getElementById('gaugeSvgHolder'), score, L('ציון מוכנות', 'Readiness score'), L('מבוסס על 44 כללים בלבד — לא קומפילציה אמיתית', 'Based on 44 rules only — not a real compile'));
+  renderRadialGauge(document.getElementById('gaugeSvgHolder'), score, L('ציון מוכנות', 'Readiness score'), L('מבוסס על 45 כללים בלבד — לא קומפילציה אמיתית', 'Based on 45 rules only — not a real compile'));
   renderDistBar(document.getElementById('distHolder'), summary.counts);
 
   copyReportBtn.style.display = issues.length ? 'inline-flex' : 'none';
 
   if (!issues.length){
-    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 44 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה <a href="docs.html#limits">במסמכים</a> מה לא נבדק.', 'Nothing found from the 44-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See <a href="docs.html#limits">the docs</a> for what is not checked.') + '</div>';
+    resultsContainer.innerHTML = '<div class="empty-state">' + L('לא נמצאו ממצאים מרשימת 45 הכללים. זה לא אומר שלאסטרטגיה יש יתרון — רק שלא נתפסו בעיות מבנה/ריפיינטינג ידועות. ראה <a href="docs.html#limits">במסמכים</a> מה לא נבדק.', 'Nothing found from the 45-rule checklist. That does not mean the strategy has an edge — only that no known structural/repainting issues were caught. See <a href="docs.html#limits">the docs</a> for what is not checked.') + '</div>';
     return;
   }
 
@@ -3000,7 +3196,12 @@ function renderEdgeFlags(input){
   } else {
     const repaintIssues = runAllChecks(code).filter(it => it.category === 'repaint');
     if (repaintIssues.length){
-      flags.push(edgeFlagHtml('err', L('דליפת מידע עתידי / ריפיינטינג', 'Look-ahead / repaint'), L('נמצאו ' + repaintIssues.length + ' ממצאים בטאב הבדיקה (' + repaintIssues.map(i => i.ruleId).join(', ') + ') — בקטסט עם ריפיינט נראה טוב יותר ממה שיקרה בלייב. תקן קודם, אחר כך תאמין למספרים.', 'Found ' + repaintIssues.length + ' finding(s) in the Check tab (' + repaintIssues.map(i => i.ruleId).join(', ') + ') — a repainting backtest looks better than live reality will. Fix these before trusting the numbers.')));
+      /* R9 depends on the chart timeframe; a backtest that repaints can differ from live either way. */
+      const onlyR9 = repaintIssues.every(i => i.ruleId === 'R9');
+      const ids = repaintIssues.map(i => i.ruleId).join(', ');
+      flags.push(edgeFlagHtml(onlyR9 ? 'warn' : 'err', L('דליפת מידע עתידי / ריפיינטינג', 'Look-ahead / repaint'),
+        L('נמצאו ' + repaintIssues.length + ' ממצאים בטאב הבדיקה (' + ids + ') — בקטסט עם ריפיינט יכול להיות שונה מהלייב' + (onlyR9 ? ', אם הטיים־פריים של request.security גבוה מהגרף' : '') + '. תקן קודם, אחר כך תאמין למספרים.',
+          'Found ' + repaintIssues.length + ' finding(s) in the Check tab (' + ids + ') — a backtest that repaints can differ from live' + (onlyR9 ? ', if a request.security timeframe is higher than the chart' : '') + '. Fix these before trusting the numbers.')));
     } else {
       flags.push(edgeFlagHtml('ok', L('דליפת מידע עתידי / ריפיינטינג', 'Look-ahead / repaint'), L('לא נמצאו ממצאי ריפיינטינג בסקריפט הנוכחי בטאב הבדיקה.', 'No repaint findings in the current Check-tab script.')));
     }
@@ -7227,7 +7428,7 @@ function stComputeMetrics(broker, data, props, runCfg){
     'עוד': 'More',
     'סמל': 'Symbol',
     'נשמר מקומית בדפדפן הזה בלבד — לא חשבון בענן.': 'Saved locally in this browser only — not a cloud account.',
-    'כל 44 הכללים ↗': 'All 44 rules ↗',
+    'כל 45 הכללים ↗': 'All 45 rules ↗',
     'כיסוי': 'Coverage',
     'התנתק': 'Sign out',
     'תמחור': 'Pricing',
