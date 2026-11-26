@@ -909,6 +909,33 @@ console.log('[12] Stage 8: installable app');
   else fail('package.json "test" does not run tests/sw.test.mjs');
 }
 
+/* ---------- [13] Stage 8: capture server ---------- */
+console.log('[13] Stage 8: capture server');
+{
+  /* Behaviour is tested in tests/server.test.mjs. These anchors pin what a test cannot see. */
+  const SERVER = join(SITE, '..', 'server');
+  let files = [];
+  try { files = readdirSync(SERVER).filter((f) => f.endsWith('.mjs')); } catch { files = []; }
+  const foreign = [];
+  for (const f of files) {
+    const text = readFileSync(join(SERVER, f), 'utf8');
+    for (const m of text.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)) if (!/^(node:|\.\/)/.test(m[1])) foreign.push(f + ' imports ' + m[1]);
+    if (/\brequire\(|\bimport\(/.test(text)) foreign.push(f + ' loads a module at run time');
+  }
+  let rootPkg = {};
+  try { rootPkg = JSON.parse(readFileSync(join(SITE, '..', 'package.json'), 'utf8')); } catch { rootPkg = {}; }
+  if (files.length >= 5 && !foreign.length && !rootPkg.dependencies) ok('the capture server has no dependencies: every import is a Node built-in or its own file');
+  else fail('the capture server is missing or has a dependency: ' + (foreign.join(', ') || (rootPkg.dependencies ? 'package.json lists dependencies' : 'server/ has fewer than 5 modules')));
+
+  if (/tests\/server\.test\.mjs/.test((rootPkg.scripts || {}).test || '')) ok('npm test runs the capture server tests');
+  else fail('package.json "test" does not run tests/server.test.mjs');
+
+  /* The server reads nothing from site/, and the site's start command does not start it. */
+  const serverText = files.map((f) => readFileSync(join(SERVER, f), 'utf8')).join('\n');
+  if (files.length && !/['"`][^'"`]*\bsite\//.test(serverText) && !/server\/server\.mjs/.test((rootPkg.scripts || {}).start || '')) ok('the capture server serves no site file, and the site\'s start command is unchanged');
+  else fail('the capture server touches site/, or package.json "start" now starts it');
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {
