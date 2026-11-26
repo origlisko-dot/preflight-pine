@@ -252,7 +252,7 @@ inbox per browser; the code and the label are kept in this browser's storage.
 | Opened, no code | The consent text, "Start capturing", and "I have a code". |
 | Just created | The code, "Save this code. It is the only way back to your captured alerts, and anyone who has it can read and delete them.", and a "Copy code" button; the rest appears after "I saved it". |
 | Active | The beta line (R8-13); the webhook address with a copy button; the three steps; the message with a copy button; "N alerts captured since <date>"; "Load captured alerts"; "New address"; "Delete everything"; "Show my code". |
-| Key unknown (404) | The stored code is cleared. "This inbox no longer exists. It was deleted, it expired, or the code is wrong." |
+| Key unknown (404) | The code is **kept**, in storage and on screen: a 404 can be the server's own fault (an inbox it skipped at start, storage that is missing). "PineCheck's server has no inbox for this code right now. ..." with **Try again**, **Copy code** and **Forget this code**; only the last removes it. "Deleted" is said only after a 204. |
 | Server off or unreachable | "PineCheck's capture server cannot be reached right now. Your code is kept." |
 | No room (429 or 503 on create) | "No new inboxes can be opened right now. Try again later." |
 
@@ -306,6 +306,32 @@ Acceptance:
   `application/json`, text as `text/plain`), load, report; new address kills the old one; delete;
   paste the code in a fresh profile; the 404 state; no page error.
 - B16 With `captureUrl` empty: no block, no new host contacted, all suites as before.
+
+Changed after the independent review of the client (14 findings, none critical):
+
+- A report from captured alerts never says a signal "never fired". PineCheck knows only that no
+  alert arrived, so the verdict says "brought no alert to PineCheck", the cards "no alert
+  received", and the notes say what else can be behind it (an old or mistyped address, a failed
+  delivery) and point to TradingView's Webhook status column.
+- "New address" changes the code, because the code holds the address: the block shows the new
+  code and says to save it. After a request for a new address that got no answer it says the
+  address may have changed. After a pasted code it says the address shown is the one saved in
+  the code.
+- Every alert copied from the block had the same default name, so two alerts on one address
+  were compared as one: the name field now says to give each alert its own name.
+- The status line of the block is one element that stays in the page (a live region), and
+  focus is put back after the block is rebuilt. Closing the block empties it.
+- A request has a 15 s limit. An answer that comes back after the Alerts slot was filled by
+  something else is not loaded over it. Times in a server answer that no date can be made of
+  are refused.
+- A captured report is not offered as a snapshot link: the link cannot carry its notes yet.
+- A report with more than 500 gaps could be saved and then not read back: at most 500 are kept,
+  and a report that would not be read back is not written.
+- Considered and not adopted yet: letting the server return the current webhook address to the
+  holder of the read key, so that the code is the read key alone and can never go stale. It
+  means storing the hook id in clear on the server's disk, which R8-5 chose not to do.
+- Both browser checks are in the repo: `tests/browser/app-check.mjs` and
+  `tests/browser/capture-check.mjs`. They need Chrome and are not part of `npm test`.
 
 ### B-5. Privacy copy (gate P-3)
 

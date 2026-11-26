@@ -8,8 +8,9 @@
       again right after this file removed it.
    3. Push.
 
-   What happens next: a browser checks sw.js against the server after every page load in the
-   site, even a load the broken worker answered. It finds this file, which takes over at once,
+   What happens next: a browser checks sw.js against the server after a page load in the site,
+   even a load the broken worker answered. Chrome waits until the old worker has been idle, so
+   the check can come half a minute or more after the load. It finds this file, which takes over at once,
    deletes PineCheck's caches, removes itself and reloads the open pages, which then come from
    the server with no worker in between. So a visitor is repaired on the visit AFTER the push
    reaches them, and that one page load is still answered by the broken worker. A visitor who

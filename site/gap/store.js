@@ -39,10 +39,12 @@ function isEntry(e) {
     && isCapture(i.capture);
 }
 
-/** entry → { ok: true, key, json } | { ok: false, reason: 'too-large' } */
+/** entry → { ok: true, key, json } | { ok: false, reason: 'too-large' | 'invalid' }
+ *  'invalid': the entry would not be read back, so it is not written and "Saved" is not said. */
 export function serializeReport(entry) {
   const json = JSON.stringify(entry);
   if (json.length > MAX_REPORT_CHARS) return { ok: false, reason: 'too-large' };
+  if (!parseReport(json)) return { ok: false, reason: 'invalid' };
   return { ok: true, key: REPORT_PREFIX + entry.savedAt, json };
 }
 

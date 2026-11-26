@@ -3,8 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { eventsToCsv, eventTime, hookTemplate, hookUrl, captureGaps, markUnrecorded, makeCode, parseCode,
-  gapNotes, captureLimitLine, arrivalNote, CAPTURE_DELAY_DEF, CONSENT_TEXT } from '../site/gap/capture.js';
-import { parseReport } from '../site/gap/store.js';
+  gapNotes, captureLimitLine, arrivalNote, CAPTURE_DELAY_DEF, CONSENT_TEXT,
+  CAPTURE_BETA_LINE, CAPTURE_STEPS, CAPTURE_STEPS_NOTE, SAVE_CODE_TEXT, NAME_HINT, GONE_TEXT, CODE_CHANGED_TEXT, ROTATE_UNSURE_TEXT,
+  CONNECT_ADDRESS_NOTE, STORAGE_FAILED_TEXT, EMPTY_INBOX_NOTE, NO_ALERTS_TEXT, REFUSAL_LIST_FULL_NOTE, CAPTURE_GHOST_NOTE, CAPTURE_NON_CODE_CAUSE,
+  GHOST_WORDS, inboxLine, isSaneMs } from '../site/gap/capture.js';
+import { parseReport, serializeReport } from '../site/gap/store.js';
+import { liveWindow } from '../site/gap/limits.js';
+import { summaryText } from '../site/gap/report.js';
 import { CONFIG } from '../server/config.mjs';
 import { parseCsv } from '../site/gap/csv.js';
 import { parseTrades } from '../site/gap/parse-trades.js';
@@ -135,21 +140,21 @@ test('the notes for captured data say what happened, with the server\'s own numb
   const down = { from: 600, to: 900, reason: 'down', n: 0 };
   assert.deepEqual(gapNotes([down], [2], fmt), ["PineCheck's server was down or not answering from T600 to T900 UTC. 2 backtest signals with no alert, within one bar of that time, are left out and not counted as never fired."]);
   assert.deepEqual(gapNotes([down], [1], fmt), ["PineCheck's server was down or not answering from T600 to T900 UTC. 1 backtest signal with no alert, within one bar of that time, is left out and not counted as never fired."]);
-  assert.deepEqual(gapNotes([down], [0], fmt), ["PineCheck's server was down or not answering from T600 to T900 UTC. No backtest signal is left out because of it."]);
+  assert.deepEqual(gapNotes([down], [0], fmt), ["PineCheck's server was down or not answering from T600 to T900 UTC. No further backtest signal is left out because of it."]);
   assert.deepEqual(gapNotes([{ from: 5000, to: 6000, reason: 'full', n: 7 }], [1], fmt),
-    ['PineCheck turned away 7 alerts from T5000 to T6000 UTC: the inbox was full. 1 backtest signal with no alert, within one bar of that time, is left out and not counted as never fired.']);
+    ['PineCheck turned away 7 deliveries from T5000 to T6000 UTC: the inbox was full. 1 backtest signal with no alert, within one bar of that time, is left out and not counted as never fired.']);
   assert.deepEqual(gapNotes([{ from: 1000, to: 1000, reason: 'rate', n: 1 }], [0], fmt),
-    ['PineCheck turned away 1 alert at T1000 UTC: more than ' + CONFIG.alertsPerMinute + ' arrived in a minute. No backtest signal is left out because of it.']);
+    ['PineCheck turned away 1 delivery at T1000 UTC: more than ' + CONFIG.alertsPerMinute + ' arrived in a minute. No further backtest signal is left out because of it.']);
   assert.ok(gapNotes([{ from: 1, to: 2, reason: 'size', n: 2 }], [0], fmt)[0].includes(': over the ' + CONFIG.maxBodyBytes / 1024 + ' KB limit for one message.'));
-  assert.ok(gapNotes([{ from: 1, to: 2, reason: 'error', n: 2 }], [0], fmt)[0].includes(': the server could not write to its disk.'));
+  assert.ok(gapNotes([{ from: 1, to: 2, reason: 'error', n: 2 }], [0], fmt)[0].includes(': the server could not store what arrived.'));
   const many = Array.from({ length: 8 }, (_, i) => ({ from: i * 100, to: i * 100 + 5, reason: 'down', n: 0 }));
   const notes = gapNotes(many, many.map(() => 0), fmt);
   assert.equal(notes.length, 6);
   assert.equal(notes[5], 'And 3 more times with no record.');
   assert.deepEqual(gapNotes([], [], fmt), []);
 
-  assert.equal(captureLimitLine(100, fmt), 'Captured by PineCheck since T100 UTC. Kept for ' + CONFIG.retentionDays + ' days, up to ' + CONFIG.maxEvents.toLocaleString('en-US') + ' alerts.');
-  assert.equal(captureLimitLine(100, fmt), 'Captured by PineCheck since T100 UTC. Kept for 90 days, up to 5,000 alerts.');
+  assert.equal(captureLimitLine(100, fmt), 'Captured by PineCheck since T100 UTC. Kept for up to ' + CONFIG.retentionDays + ' days, up to ' + CONFIG.maxEvents.toLocaleString('en-US') + ' alerts.');
+  assert.equal(captureLimitLine(100, fmt), 'Captured by PineCheck since T100 UTC. Kept for up to 90 days, up to 5,000 alerts.');
   assert.equal(arrivalNote(0), '');
   assert.equal(arrivalNote(1), "1 captured alert carries no fire time, so its time is the moment PineCheck's server received it.");
   assert.equal(arrivalNote(3), "3 captured alerts carry no fire time, so their time is the moment PineCheck's server received them.");
@@ -160,6 +165,9 @@ test('the notes for captured data say what happened, with the server\'s own numb
   assert.ok(CONSENT_TEXT.includes('Your files and scripts are still never uploaded.'));
   assert.ok(CONSENT_TEXT.includes('Do not send a message that contains a password, a token or a bot secret.'));
   assert.ok(CONSENT_TEXT.includes('it has nothing from before you set it up'));
+  assert.ok(CONSENT_TEXT.includes('Capture starts with the first alert that arrives') && !CONSENT_TEXT.includes('Capture starts now'), 'nothing is captured at the moment of consent');
+  assert.ok(CONSENT_TEXT.includes('does not save your address or your browser to disk') && CONSENT_TEXT.includes('held in memory'), 'the address is in memory for the limit on new inboxes');
+  assert.ok(CONSENT_TEXT.includes(EMPTY_INBOX_NOTE));
   assert.ok(!/TradingView (is|are) (a )?partner|official/i.test(CONSENT_TEXT));
 });
 
@@ -173,6 +181,9 @@ test('a saved report keeps how its alerts were captured, and a damaged record is
   for (const bad of [{}, 'yes', { ...good, since: 'x' }, { ...good, gaps: 'none' }, { ...good, gaps: [{ from: 1, to: 2, reason: 5, n: 0 }] }, { ...good, arrivalTimed: -1 }, { ...good, gaps: Array.from({ length: 501 }, () => good.gaps[0]) }]) {
     assert.equal(parseReport(JSON.stringify(entry(bad))), null, JSON.stringify(bad).slice(0, 60));
   }
+  /* What could not be read back is not written, so "Saved" is never said for a report that will not reappear. */
+  assert.deepEqual(serializeReport(entry({ ...good, gaps: Array.from({ length: 501 }, () => good.gaps[0]) })), { ok: false, reason: 'invalid' });
+  assert.equal(serializeReport(entry(good)).ok, true);
 });
 
 test('markUnrecorded: a ghost inside a gap is not called a ghost; everything else is untouched', () => {
@@ -200,4 +211,56 @@ test('B14 a signal that falls in a time with no record is left out, not counted 
   assert.equal(marked.total, 1);
   const report = buildReport(slots, trades, alerts, { ...match, status: marked.status }, 10800);
   assert.deepEqual([report.matched, report.ghost, report.outsideWindow], [10, 1, 1]);
+});
+
+test('copy of the block: each state says only what is known', () => {
+  const fmt = (x) => 'T' + x;
+  assert.equal(CAPTURE_BETA_LINE, "Beta. Built to TradingView's published webhook format and not yet tested against a live TradingView alert.");
+  assert.equal(CAPTURE_STEPS.length, 3);
+  assert.ok(CAPTURE_STEPS_NOTE.includes('Webhook status column'));
+  assert.ok(SAVE_CODE_TEXT.includes('the only way back'));
+  assert.ok(NAME_HINT.includes('its own name') && NAME_HINT.includes('compared as one'));
+  /* A 404 can be the server's own fault (a folder it skipped, a volume not mounted). */
+  assert.ok(GONE_TEXT.startsWith("PineCheck's server has no inbox for this code right now."));
+  assert.ok(!/no longer exists|It was deleted/.test(GONE_TEXT));
+  assert.ok(GONE_TEXT.includes('keep the code'));
+  assert.ok(CODE_CHANGED_TEXT.includes('The old one no longer works') && CODE_CHANGED_TEXT.includes('Your code changed with the address'));
+  assert.ok(ROTATE_UNSURE_TEXT.includes('may have changed'));
+  assert.ok(CONNECT_ADDRESS_NOTE.includes('the address saved in your code'));
+  assert.ok(STORAGE_FAILED_TEXT.includes('could not store your code'));
+  assert.equal(EMPTY_INBOX_NOTE, 'An inbox that has received no alert is deleted after ' + CONFIG.emptyInboxDays + ' days in which it was not opened or read.');
+  assert.equal(inboxLine(1, 100, fmt), '1 alert held. Inbox opened T100 UTC.');
+  assert.equal(inboxLine(14, 100, fmt), '14 alerts held. Inbox opened T100 UTC.');
+  assert.ok(NO_ALERTS_TEXT.startsWith('This inbox holds no alerts.'));
+  assert.ok(REFUSAL_LIST_FULL_NOTE.includes(String(CONFIG.maxRejectWindows)));
+  /* "Never fired" would claim more than PineCheck knows about a captured alert. */
+  assert.equal(GHOST_WORDS.file.verdict, 'never fired');
+  assert.ok(!/never fired/.test(JSON.stringify(GHOST_WORDS.capture)));
+  assert.deepEqual(Object.keys(GHOST_WORDS.capture), Object.keys(GHOST_WORDS.file));
+  assert.ok(CAPTURE_GHOST_NOTE.includes('Webhook status column') && CAPTURE_GHOST_NOTE.includes('still not arrive'));
+  assert.ok(CAPTURE_NON_CODE_CAUSE.includes('did not reach PineCheck'));
+  assert.deepEqual([isSaneMs(Date.now()), isSaneMs(0), isSaneMs(9e15), isSaneMs(-1), isSaneMs(NaN), isSaneMs('5')], [true, true, false, false, false, false]);
+});
+
+test('B13 captured alerts are not cut at 100 triggers', () => {
+  const mk = (name, n, t0) => Array.from({ length: n }, (_, i) => ({ t: t0 + i * 60, name, ticker: 'X', message: '' }));
+  const all = [...mk('Other', 5, 0), ...mk('Trend Rider', 150, 1000)];
+  const sel = all.filter((a) => a.name === 'Trend Rider');
+  assert.equal(liveWindow(sel, all).capped.length, 1, 'a file with 150 triggers of one alert is taken as cut by TradingView');
+  const w = liveWindow(sel, all, Infinity);
+  assert.deepEqual([w.capped, w.alertsBeforeWindow, w.compared.length, w.windowStart], [[], 0, 150, 1000]);
+});
+
+test('the copied summary of a captured report does not name a fire time it does not have', () => {
+  const alerts = parseAlerts(parseCsv(SAMPLE_ALERTS_CSV)).alerts.filter((a) => a.name === 'Trend Rider');
+  const { slots, trades } = parseTrades(parseCsv(SAMPLE_TRADES_CSV));
+  const o = { offsetSec: 10800, tolSec: 3600, windowStart: alerts[0].t, windowEnd: alerts.at(-1).t, entriesOnly: false };
+  const report = buildReport(slots, trades, alerts, matchSlots(slots, alerts, o), 10800);
+  const meta = { alertNames: ['Trend Rider'], barSec: 3600, offsetSec: 10800, windowStart: o.windowStart, windowEnd: o.windowEnd };
+  assert.ok(summaryText(report, meta).includes('Delay to TradingView fire time: median'));
+  const fired = summaryText(report, { ...meta, capture: { arrivalTimed: 0 } });
+  assert.ok(fired.includes('Delay to TradingView fire time: median') && fired.includes("Alerts: captured by PineCheck's server"));
+  const arrived = summaryText(report, { ...meta, capture: { arrivalTimed: 2 } });
+  assert.ok(arrived.includes("Delay to the alert's time: median") && !arrived.includes('TradingView fire time'));
+  assert.ok(!summaryText(report, meta).includes('captured by PineCheck'));
 });

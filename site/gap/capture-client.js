@@ -3,6 +3,8 @@
    PC_CONFIG.captureUrl. It sends no file, no script and no report: only the inbox's read key
    in a header. Nothing here runs until the user opens the Live capture block. */
 
+import { isSaneMs } from './capture.js';
+
 /** The capture server's address, without a trailing slash. Empty when capture is switched off. */
 export const captureBase = () => String((globalThis.PC_CONFIG && globalThis.PC_CONFIG.captureUrl) || '').replace(/\/+$/, '');
 
@@ -13,7 +15,8 @@ async function call(path, { method = 'GET', key = null, json = false } = {}) {
   if (json) headers['Content-Type'] = 'application/json';
   let res;
   try {
-    res = await fetch(captureBase() + path, { method, headers, body: json ? '{}' : undefined, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    /* 15 s: a request that hangs must not leave the block waiting for ever. */
+    res = await fetch(captureBase() + path, { method, headers, body: json ? '{}' : undefined, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) });
   } catch (e) {
     return { ok: false, status: 0, data: null, retryAfter: 0 };
   }
@@ -29,7 +32,9 @@ export const removeInbox = (readKey) => call('/api/capture/inbox', { method: 'DE
 /** How many alerts an inbox holds and when it was opened, without downloading them. */
 export async function inboxInfo(readKey) {
   const r = await call('/api/capture/events?after=' + Number.MAX_SAFE_INTEGER, { key: readKey });
-  if (!r.ok || !r.data || !Number.isFinite(r.data.count) || !Number.isFinite(r.data.createdAt)) return { ok: false, status: r.status, retryAfter: r.retryAfter };
+  if (!r.ok) return { ok: false, status: r.status, retryAfter: r.retryAfter };
+  /* An answer that is not what the server sends is treated as a server fault (status 500). */
+  if (!r.data || !Number.isInteger(r.data.count) || r.data.count < 0 || !isSaneMs(r.data.createdAt)) return { ok: false, status: 500, retryAfter: 0 };
   return { ok: true, status: 200, count: r.data.count, createdAt: r.data.createdAt };
 }
 
@@ -40,10 +45,12 @@ export async function listEvents(readKey) {
   let last = null;
   for (let page = 0; page < 12; page++) {
     const r = await call('/api/capture/events?after=' + after, { key: readKey });
-    if (!r.ok || !r.data || !Array.isArray(r.data.events) || !Number.isFinite(r.data.createdAt)) return { ok: false, status: r.status, retryAfter: r.retryAfter };
+    if (!r.ok) return { ok: false, status: r.status, retryAfter: r.retryAfter };
+    if (!r.data || !Array.isArray(r.data.events) || !isSaneMs(r.data.createdAt)) return { ok: false, status: 500, retryAfter: 0 };
     last = r.data;
     for (const e of r.data.events) {
-      if (e && Number.isFinite(e.t) && Number.isFinite(e.seq) && typeof e.body === 'string') events.push({ seq: e.seq, t: e.t, ct: typeof e.ct === 'string' ? e.ct : '', body: e.body });
+      /* A time no date can be made of would throw when it is shown; such an event is dropped. */
+      if (e && isSaneMs(e.t) && Number.isFinite(e.seq) && typeof e.body === 'string') events.push({ seq: e.seq, t: e.t, ct: typeof e.ct === 'string' ? e.ct : '', body: e.body });
     }
     if (!r.data.more) break;
     after = r.data.next;

@@ -623,7 +623,7 @@ console.log('[10] Stage 6: Reality next');
   else fail('openReport leaves an older routing note on screen');
   if (/add them one at a time/.test(gapUi)) ok('two unrecognised files picked on a slot get a note that fits (review C19)');
   else fail('two unrecognised files on a slot are told to drop on their own slot');
-  if (/report\.invalidJson/.test((gapUi.match(/function causesHtml\(report\) \{[\s\S]*?\n\}/) || [''])[0])) ok('the causes block shows for broken JSON even with no ghost or phantom');
+  if (/report\.invalidJson/.test((gapUi.match(/function causesHtml\(report, captured = false\) \{[\s\S]*?\n\}/) || [''])[0])) ok('the causes block shows for broken JSON even with no ghost or phantom');
   else fail('causesHtml hides the A3/A6 group when nothing else is wrong');
 
   /* The docs describe what stage 6 added, in the app's own words */
@@ -782,8 +782,9 @@ console.log('[11] Stage 7: Reality depth');
     && /Number\(r\.alerts\)/.test(tableFn) && /esc\(k\.status\)/.test(tlFn) && /r\.tradeNos\.map\(Number\)/.test(tlFn)
     && !/r\.tradeNos\.join/.test(tableFn + tlFn)) ok('the event table and timeline escape every row value');
   else fail('tableHtml/timelineHtml put a row value into markup without esc() or Number()');
-  if (/function verdictHtml\(report\)/.test(gapUi) && /function cardsHtml\(report, meta\)/.test(gapUi) && /function notesHtml\(report, meta\)/.test(gapUi)
-    && /function tableHtml\(report, fmtCell = fmtUtc, timeHead = 'Time \(UTC\)'\)/.test(gapUi) && /function timelineHtml\(report, fmtMark = utcMark\)/.test(gapUi)) ok('the report is built from parts a snapshot can reuse');
+  /* Stage 8 added `captured` to two of them: a report from captured alerts words a ghost differently. A snapshot never passes it. */
+  if (/function verdictHtml\(report, captured = false\)/.test(gapUi) && /function cardsHtml\(report, meta\)/.test(gapUi) && /function notesHtml\(report, meta\)/.test(gapUi)
+    && /function tableHtml\(report, fmtCell = fmtUtc, timeHead = 'Time \(UTC\)'\)/.test(gapUi) && /function timelineHtml\(report, fmtMark = utcMark, captured = false\)/.test(gapUi)) ok('the report is built from parts a snapshot can reuse');
   else fail('reportHtml is not split into verdict, cards, notes, table and timeline parts');
 
   /* Task 4: shared snapshot links */
@@ -963,13 +964,49 @@ console.log('[14] Stage 8: live capture in the app');
      and the user opens the block. */
   const gapUi = code['ui.js'] || '';
   const initCap = (gapUi.match(/function initCapture\(\) \{[\s\S]*?\n\}/) || [''])[0];
-  const outside = gapUi.replace(initCap, '');
+  /* Every call that reaches the server, or reads the stored code, must sit in a place that runs
+     only after the block was opened: inside a cap* function or the click handler, and inside
+     initCapture only after the line that returns when the block is being closed. The function
+     a call sits in is the nearest `function` that starts a line above it. */
+  const lines = gapUi.split(/\r?\n/);
+  const misplaced = [];
+  let owner = '(module top)';
+  let afterOpen = false;
+  for (const line of lines) {
+    const def = line.match(/^(?:async )?function (\w+)\(/);
+    if (def) { owner = def[1]; afterOpen = false; }
+    else if (/^\S/.test(line) && !/^[})]/.test(line)) { owner = '(module top)'; }
+    if (owner === 'initCapture' && /if \(!opening\) \{/.test(line)) afterOpen = 'in-close';
+    if (owner === 'initCapture' && afterOpen === 'in-close' && /^\s+return;/.test(line)) afterOpen = true;
+    const calls = line.match(/\b(inboxInfo|listEvents|createInbox|rotateHook|removeInbox|capRead|capDo)\(/g) || [];
+    for (const c of calls) {
+      const name = c.slice(0, -1);
+      if (def && def[1] === name) continue; /* its own definition */
+      const fine = /^cap[A-Z]/.test(owner) || owner === 'onCaptureClick' || (owner === 'initCapture' && afterOpen === true);
+      if (!fine) misplaced.push(name + ' in ' + owner);
+    }
+  }
   if (/<div class="gap-capture" id="gapCapture" hidden>/.test(indexHtml) && /<div class="gap-capture-panel" id="gapCapturePanel" hidden>/.test(indexHtml)
     && /if \(!captureBase\(\) \|\| !\$\('gapCapture'\)\) return;/.test(initCap)
-    && /openBtn\.addEventListener\('click'[\s\S]*capRead\(\)[\s\S]*capDo\(capRefresh\)/.test(initCap)
-    && !/\bcapRead\(\)/.test(outside.replace(/function capRead\(\)/, ''))
-    && !/localStorage\.getItem\(CAP_STORE/.test(outside.replace(/function capRead\(\) \{[\s\S]*?\n\}/, ''))) ok('the capture block is hidden without a capture address, and reads storage and asks the server only when it is opened');
-  else fail('the capture block can show without a capture address, or reads its code or asks the server before it is opened');
+    && !misplaced.length && /capRead\(\)/.test(initCap) && /capDo\(capRefresh\)/.test(initCap)
+    && (gapUi.match(/localStorage\.getItem\(CAP_STORE/g) || []).length === 1 && /function capRead\(\) \{[\s\S]*?localStorage\.getItem\(CAP_STORE/.test(gapUi)) ok('the capture block is hidden without a capture address, and reads storage and asks the server only when it is opened');
+  else fail('the capture block can show without a capture address, or reads its code or asks the server before it is opened: ' + (misplaced.join(', ') || 'see initCapture'));
+
+  /* The status line is one element that stays in the page; the part that is rebuilt is beside it. */
+  if (/<div id="gapCaptureBody" tabindex="-1"><\/div>\s*<p class="gap-note gap-capture-note" id="gapCapNote" role="status"><\/p>/.test(indexHtml)
+    && /function capSay\(text\) \{[\s\S]*?\$\('gapCapNote'\)\.textContent = text;/.test(gapUi) && !/id="gapCapNote"/.test(gapUi)) ok('the capture status line is a live region that is not rebuilt with the block');
+  else fail('the capture status line is rebuilt with the block, so a screen reader does not hear it');
+
+  /* A 404 is not proof that the inbox is gone: the code is cleared only by the user, or after a 204. */
+  const failFn = (gapUi.match(/function capFail\(r\) \{[\s\S]*?\n\}/) || [''])[0];
+  const delFn = (gapUi.match(/async function capDelete\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (failFn && !/cap\.code = null|capWrite\(\)/.test(failFn) && /if \(r\.status !== 204\) \{ capFail\(r\); return; \}/.test(delFn)
+    && /function capForget\(\) \{[\s\S]*?cap\.code = null/.test(gapUi)) ok('a 404 keeps the stored code, and "Deleted" is said only after the server said so');
+  else fail('a 404 erases the stored code, or "Deleted" is said without a 204');
+
+  /* A captured report cannot be shared as a link: the link could not carry its notes. */
+  if (/\(meta\.capture \? '' : '<button class="btn ghost small" id="gapShareBtn"/.test(gapUi) && /if \(!meta\.capture\) html \+= '<div id="gapSharePanel"/.test(gapUi)) ok('Share snapshot is not offered for a report from captured alerts');
+  else fail('a report from captured alerts can be shared as a snapshot that drops its capture notes');
 
   /* The code never reaches a URL, a saved report or a snapshot link. */
   const shareJs = code['share.js'] || '';
@@ -994,14 +1031,17 @@ console.log('[14] Stage 8: live capture in the app');
   /* B-5: the pages never deny a feature that is on, and never describe one that is off. */
   const pages = ['index.html', 'home.html', 'pricing.html', 'docs.html', 'login.html', 'demo.html'];
   const SENTENCE = 'Live capture is optional.';
-  const BLANKET = [/Everything runs in your browser/i, /Nothing is uploaded\./, /nothing is ever uploaded/i, /no server upload/i, /never uploaded to a server/i, /there is no server component/i, /runs entirely in your browser/i, /No account, no upload/i];
+  const BLANKET = [/Everything runs in your browser/i, /Nothing is uploaded\./, /nothing is ever uploaded/i, /no server upload/i, /never uploaded to a server/i, /there is no server component/i, /runs entirely in your browser/i, /No account, no upload/i,
+    /It all runs in your browser/i, /and it never leaves your browser/i, /Coming next: a live history archive and drift alerts\. Not available yet\./, /"Only the last 30 days and the last 100 triggers per alert are available\."/, /no backend/i];
   const text = Object.fromEntries(pages.map((f) => [f, readFileSync(join(SITE, f), 'utf8')]));
+  /* The README is checked for the phrases too; it does not need the capture sentence. */
+  try { text['README.md'] = readFileSync(join(SITE, 'README.md'), 'utf8'); pages.push('README.md'); } catch { /* no README */ }
   if (captureUrl === '') {
     const early = pages.filter((f) => text[f].includes(SENTENCE));
     if (!early.length) ok('capture is switched off, and no page describes it');
     else fail('a page describes live capture while captureUrl is empty: ' + early.join(', '));
   } else if (typeof captureUrl === 'string' && /^https:\/\/[a-z0-9.-]+$/.test(captureUrl)) {
-    const silent = pages.filter((f) => f !== 'demo.html' && !text[f].includes(SENTENCE));
+    const silent = pages.filter((f) => f !== 'demo.html' && f !== 'README.md' && !text[f].includes(SENTENCE));
     const denying = pages.flatMap((f) => BLANKET.filter((re) => re.test(text[f])).map((re) => f + ' ' + re));
     if (!silent.length && !denying.length) ok('capture is switched on, and every page says so and none denies it');
     else fail('capture is switched on but ' + (silent.length ? 'these pages do not mention it: ' + silent.join(', ') + '. ' : '') + (denying.length ? 'These lines deny it: ' + denying.join('; ') : ''));

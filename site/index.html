@@ -841,7 +841,9 @@
   .gap-capture-code{margin:0 0 8px;}
   .gap-capture-row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;}
   .gap-capture-steps{margin:0 0 4px;padding-inline-start:20px;font-size:13px;color:var(--text-dim);line-height:1.6;}
-  .gap-capture-panel > .gap-note{display:block;margin:0 0 10px;}
+  #gapCaptureBody > .gap-note{display:block;margin:0 0 10px;}
+  #gapCaptureBody:focus{outline:none;}
+  .gap-capture-panel > .gap-capture-note{display:block;margin:0;color:var(--text-dim);font-size:12px;}
   .gap-capture-note:empty{display:none;}
   .gap-capture-warn{color:var(--warn) !important;}
   .gap-reminder{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0;padding:10px 12px;border:1px solid var(--glass-border);border-radius:var(--r-sm);}
@@ -1306,7 +1308,10 @@
         <div class="gap-capture" id="gapCapture" hidden>
           <button class="btn ghost small" id="gapCaptureOpen" type="button" aria-expanded="false" aria-controls="gapCapturePanel">Live capture (beta)</button>
           <span class="gap-note">Optional: let PineCheck keep your alerts as they fire, in place of the Alerts log export.</span>
-          <div class="gap-capture-panel" id="gapCapturePanel" hidden></div>
+          <div class="gap-capture-panel" id="gapCapturePanel" hidden>
+            <div id="gapCaptureBody" tabindex="-1"></div>
+            <p class="gap-note gap-capture-note" id="gapCapNote" role="status"></p>
+          </div>
         </div>
         <p class="gap-route-note" id="gapRouteNote" role="status"></p>
         <div class="gap-map" id="gapAlertsMap" hidden></div>
