@@ -1,0 +1,125 @@
+// Stage 8, Part B: site/gap/capture.js. Pure helpers that turn captured webhook deliveries
+// into the Alerts-log CSV text the Reality tab already reads.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { eventsToCsv, eventTime, hookTemplate, hookUrl, captureGaps, makeCode, parseCode } from '../site/gap/capture.js';
+import { parseCsv } from '../site/gap/csv.js';
+import { parseTrades } from '../site/gap/parse-trades.js';
+import { parseAlerts } from '../site/gap/parse-alerts.js';
+import { matchSlots } from '../site/gap/match.js';
+import { buildReport } from '../site/gap/report.js';
+import { suggestDirection, alertAction } from '../site/gap/payload.js';
+import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV } from '../site/gap/samples.js';
+
+const T = Date.UTC(2026, 10, 1, 12, 0, 5);
+const ev = (seq, body, t = T, ct = 'application/json') => ({ seq, t, ct, body });
+const back = (events, label = 'My inbox') => parseAlerts(parseCsv(eventsToCsv(events, label)));
+
+test('eventsToCsv: the header and one quoted row per event, readable by the alerts parser', () => {
+  const csv = eventsToCsv([ev(1, '{"name":"Trend Rider","ticker":"BTCUSDT","action":"buy","timenow":"2026-11-01T12:00:02Z"}')], 'My inbox');
+  assert.equal(csv.split('\n')[0], 'Time,Name,Ticker,Description');
+  assert.equal(csv.split('\n')[1], '"2026-11-01T12:00:02Z","Trend Rider","BTCUSDT","{""name"":""Trend Rider"",""ticker"":""BTCUSDT"",""action"":""buy"",""timenow"":""2026-11-01T12:00:02Z""}"');
+  const r = back([ev(1, '{"name":"Trend Rider","ticker":"BTCUSDT","action":"buy","timenow":"2026-11-01T12:00:02Z"}')]);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.alerts.map((a) => [a.t, a.name, a.ticker]), [[Date.UTC(2026, 10, 1, 12, 0, 2) / 1000, 'Trend Rider', 'BTCUSDT']]);
+});
+
+test('eventTime: the fire time when the message carries one near the arrival, else the arrival', () => {
+  assert.deepEqual(eventTime(ev(1, '{"timenow":"2026-11-01T12:00:02Z"}')), { sec: Date.UTC(2026, 10, 1, 12, 0, 2) / 1000, by: 'fire' });
+  assert.deepEqual(eventTime(ev(1, '{"timenow":"2026-10-30T12:00:02Z"}')), { sec: Math.floor(T / 1000), by: 'arrival' }, 'more than a day away from the arrival');
+  assert.deepEqual(eventTime(ev(1, '{"timenow":"{{timenow}}"}')), { sec: Math.floor(T / 1000), by: 'arrival' }, 'a placeholder TradingView did not fill');
+  assert.deepEqual(eventTime(ev(1, '{"timenow":1793534402000}')), { sec: Math.floor(T / 1000), by: 'arrival' }, 'not a string');
+  assert.deepEqual(eventTime(ev(1, 'plain text 2026-11-01T12:00:02Z', T, 'text/plain')), { sec: Math.floor(T / 1000), by: 'arrival' });
+  assert.deepEqual(eventTime(ev(1, '[1,2]')), { sec: Math.floor(T / 1000), by: 'arrival' });
+});
+
+test('eventsToCsv: name and ticker fall back; the label never lands in the Ticker column', () => {
+  const r = back([
+    ev(1, 'Order buy filled', T, 'text/plain'),
+    ev(2, '{"name":"","ticker":5,"action":"sell"}', T + 1000),
+    ev(3, '{"name":"' + 'n'.repeat(101) + '"}', T + 2000),
+    ev(4, '{"name":"  Spaced  ","ticker":"ETHUSDT"}', T + 3000),
+  ], 'My inbox');
+  assert.deepEqual(r.alerts.map((a) => [a.name, a.ticker]), [['My inbox', ''], ['My inbox', ''], ['My inbox', ''], ['Spaced', 'ETHUSDT']]);
+  assert.deepEqual(r.alerts.map((a) => a.t), [0, 1, 2, 3].map((i) => Math.floor(T / 1000) + i));
+});
+
+test('eventsToCsv: commas, quotes, line breaks and markup survive the round trip as text', () => {
+  const bodies = ['say "hi, there" ok', 'line one\r\nline two\nline three', '<img src=x onerror=alert(1)>', '{"name":"A, \\"B\\"\\nC","ticker":"X,Y"}', 'ends with a quote"', '=SUM(A1:A9)', ''];
+  const r = back(bodies.map((b, i) => ev(i + 1, b, T + i * 1000, 'text/plain')));
+  assert.equal(r.ok, true);
+  assert.equal(r.skipped, 0);
+  const got = r.alerts.map((a) => a.message);
+  assert.deepEqual([got[0], got[2], got[3], got[4], got[5], got[6]], [bodies[0], bodies[2], bodies[3], bodies[4], bodies[5], '']);
+  assert.match(got[1], /^line one\r?\nline two\nline three$/, 'line breaks stay inside the one field');
+  assert.equal(r.alerts.length, bodies.length, 'no message split a row or was dropped');
+  assert.equal(r.alerts[3].name, 'A, "B"\nC');
+  assert.equal(r.alerts[3].ticker, 'X,Y');
+});
+
+test('eventsToCsv: nothing to show is still a readable file', () => {
+  const r = parseAlerts(parseCsv(eventsToCsv([], 'x')));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.alerts, []);
+});
+
+/* B12: the sample's twelve Trend Rider alerts, delivered as webhooks, give the sample report. */
+test('B12 the sample alerts as captured events give the sample report', () => {
+  const sample = parseAlerts(parseCsv(SAMPLE_ALERTS_CSV)).alerts.filter((a) => a.name === 'Trend Rider');
+  assert.equal(sample.length, 12);
+  const iso = (sec) => new Date(sec * 1000).toISOString().replace('.000Z', 'Z');
+  const events = sample.map((a, i) => ev(i + 1, JSON.stringify({ name: a.name, ticker: a.ticker, ...JSON.parse(a.message), timenow: iso(a.t) }), a.t * 1000 + 800));
+  const captured = back(events, 'unused label').alerts;
+  assert.deepEqual(captured.map((a) => [a.t, a.name, a.ticker]), sample.map((a) => [a.t, a.name, a.ticker]));
+
+  const { slots, trades } = parseTrades(parseCsv(SAMPLE_TRADES_CSV));
+  const o = { offsetSec: 10800, tolSec: 3600, windowStart: captured[0].t, windowEnd: captured.at(-1).t, entriesOnly: false };
+  const report = buildReport(slots, trades, captured, matchSlots(slots, captured, o), 10800);
+  assert.equal(report.verdict, 'severe');
+  assert.deepEqual([report.matched, report.ghost, report.phantom, report.duplicates], [10, 2, 1, 1]);
+  assert.equal((report.matchRate * 100).toFixed(1), '76.9');
+});
+
+test('hookTemplate: valid JSON whatever TradingView fills in, and the audit can read its direction', () => {
+  const t = hookTemplate('Trend "Rider", v2');
+  assert.ok(!t.includes('\n'), 'one line');
+  for (const p of ['{{ticker}}', '{{strategy.order.action}}', '{{strategy.order.id}}', '{{strategy.order.price}}', '{{strategy.order.contracts}}', '{{strategy.market_position}}', '{{time}}', '{{timenow}}']) {
+    assert.ok(t.includes('"' + p + '"'), p + ' sits inside quotes');
+  }
+  const fill = (action) => t.replace('{{ticker}}', 'BTCUSDT').replace('{{strategy.order.action}}', action).replace('{{strategy.order.id}}', 'Long').replace('{{strategy.order.price}}', '67123.5')
+    .replace('{{strategy.order.contracts}}', '0.25').replace('{{strategy.market_position}}', 'long').replace('{{time}}', '2026-11-01T12:00:00Z').replace('{{timenow}}', '2026-11-01T12:00:02Z');
+  const msg = JSON.parse(fill('buy'));
+  assert.equal(msg.name, 'Trend "Rider", v2');
+  assert.equal(msg.timenow, '2026-11-01T12:00:02Z');
+  const alerts = back([ev(1, fill('buy')), ev(2, fill('sell'), T + 1000)]).alerts;
+  assert.deepEqual(alerts.map((a) => a.name), ['Trend "Rider", v2', 'Trend "Rider", v2']);
+  const direction = suggestDirection(alerts);
+  assert.equal(direction.key, 'action');
+  assert.deepEqual(alerts.map((a) => alertAction(a.message, direction)), ['buy', 'sell']);
+});
+
+test('hookUrl, makeCode and parseCode', () => {
+  const hookId = 'a'.repeat(32), readKey = 'b'.repeat(32);
+  assert.equal(hookUrl('https://capture.example/', hookId), 'https://capture.example/hook/' + hookId);
+  assert.equal(hookUrl('https://capture.example', hookId), 'https://capture.example/hook/' + hookId);
+  const code = makeCode(hookId, readKey);
+  assert.equal(code, 'pc1.' + hookId + '.' + readKey);
+  assert.deepEqual(parseCode('  ' + code + '\n'), { hookId, readKey });
+  for (const bad of ['', 'pc1.' + hookId, 'pc2.' + hookId + '.' + readKey, 'pc1.' + hookId.toUpperCase() + '.' + readKey, code + '.x', 'https://x/#' + code, null, undefined]) assert.equal(parseCode(bad), null);
+});
+
+test('captureGaps: outages after the inbox was opened, and refusals, oldest first', () => {
+  const none = { cap: { n: 0, first: null, last: null }, rate: { n: 0, first: null, last: null } };
+  assert.deepEqual(captureGaps([], none, 1000), []);
+  const gaps = captureGaps(
+    [{ from: 500_000, to: 900_000 }, { from: 2_000_000, to: 2_600_000 }, { from: 100, to: 400 }],
+    { cap: { n: 7, first: 5_000_000, last: 6_000_000 }, rate: { n: 2, first: 1_000_000, last: 1_000_000 } },
+    600_000,
+  );
+  assert.deepEqual(gaps, [
+    { from: 600, to: 900, reason: 'down', n: 0 },
+    { from: 1000, to: 1000, reason: 'rate', n: 2 },
+    { from: 2000, to: 2600, reason: 'down', n: 0 },
+    { from: 5000, to: 6000, reason: 'full', n: 7 },
+  ], 'in seconds, like every other time in the Reality tab; an outage is cut to the life of the inbox');
+});

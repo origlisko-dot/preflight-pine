@@ -8,6 +8,6 @@
   },
   "scripts": {
     "start": "npx --yes serve site -l ${PORT:-3000}",
-    "test": "node tests/regression.mjs && node --test tests/gap.test.mjs tests/sw.test.mjs tests/server.test.mjs"
+    "test": "node tests/regression.mjs && node --test tests/gap.test.mjs tests/sw.test.mjs tests/server.test.mjs tests/capture.test.mjs"
   }
 }
