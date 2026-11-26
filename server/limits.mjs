@@ -20,7 +20,8 @@ export function addressKey(address) {
   return a.slice(0, 64);
 }
 
-/* A sliding window per key. The table is bounded: past `maxKeys` the oldest keys are dropped. */
+/* A sliding window per key. The table is bounded: past `maxKeys` the oldest keys are dropped,
+   so a limit that must never be forgotten (a total for everyone) gets a limiter of its own. */
 export function createLimiter(now = Date.now, maxKeys = 10_000) {
   const hits = new Map();
   const live = (key, windowMs) => {
