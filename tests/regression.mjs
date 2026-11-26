@@ -927,6 +927,9 @@ console.log('[13] Stage 8: capture server');
   if (files.length >= 5 && !foreign.length && !rootPkg.dependencies) ok('the capture server has no dependencies: every import is a Node built-in or its own file');
   else fail('the capture server is missing or has a dependency: ' + (foreign.join(', ') || (rootPkg.dependencies ? 'package.json lists dependencies' : 'server/ has fewer than 5 modules')));
 
+  /* The server refuses to start below Node 20.10 (the flush option). The host should not pick one. */
+  if (/^>=\s*20\.10(\.0)?$/.test(String((rootPkg.engines || {}).node || '').trim())) ok('package.json asks the host for Node 20.10 or newer');
+  else fail('package.json has no "engines": {"node": ">=20.10"}, so a host may start the capture server on a Node that ignores flush');
   if (/tests\/server\.test\.mjs/.test((rootPkg.scripts || {}).test || '')) ok('npm test runs the capture server tests');
   else fail('package.json "test" does not run tests/server.test.mjs');
 
