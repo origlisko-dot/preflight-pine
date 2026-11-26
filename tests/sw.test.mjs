@@ -3,7 +3,7 @@
 // spec (network first, what is kept, what answers offline) is exercised without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -59,12 +59,12 @@ const ORIGIN = 'https://app.test';
 const resp = (status, extra = {}) => ({ status, type: 'basic', redirected: false, clone() { return { ...this, copy: true }; }, ...extra });
 const keyOf = (k) => (typeof k === 'string' ? k : k.url);
 
-function loadWorker({ online = true, routes = {}, kept = {}, brokenStorage = false, oldCaches = [] } = {}) {
+function loadWorker({ online = true, routes = {}, kept = {}, brokenStorage = false, oldCaches = [], addAllFails = false } = {}) {
   const w = { listeners: {}, store: new Map(Object.entries(kept)), fetched: [], names: new Set(oldCaches), skipped: false, claimed: false, precacheInit: [] };
   const cache = {
     match: async (k) => w.store.get(keyOf(k)),
     put: async (k, res) => { w.store.set(keyOf(k), res); },
-    addAll: async (list) => { for (const r of list) { w.precacheInit.push(r.cache); w.store.set(keyOf(r), resp(200)); } },
+    addAll: async (list) => { if (addAllFails) throw new TypeError('Request failed'); for (const r of list) { w.precacheInit.push(r.cache); w.store.set(keyOf(r), resp(200)); } },
   };
   const sandbox = {
     URL, Response,
@@ -96,7 +96,7 @@ async function ask(w, path, { mode = 'no-cors', method = 'GET', origin = ORIGIN 
   if (!answer) return { handled: false };
   const res = await answer;
   await Promise.all(waits);
-  return { handled: true, res };
+  return { handled: true, res, waits: waits.length };
 }
 
 async function lifecycle(w, type) {
@@ -108,11 +108,26 @@ async function lifecycle(w, type) {
 test('worker: online, a 200 is returned from the network and kept by path, without the query', async () => {
   const fresh = resp(200);
   const w = loadWorker({ routes: { '/gap/ui.js': fresh }, kept: { '/gap/ui.js': resp(200, { old: true }) } });
-  const { res } = await ask(w, '/gap/ui.js?v=3');
+  const { res, waits } = await ask(w, '/gap/ui.js?v=3');
   assert.equal(res, fresh, 'the network answer is returned, not the kept copy');
+  assert.equal(waits, 1, 'the write is handed to waitUntil, so the browser does not stop the worker before it lands');
   assert.equal(w.fetched[0].init.cache, 'no-cache', 'the browser cache is revalidated');
   assert.equal(w.store.get('/gap/ui.js').copy, true);
   assert.ok(!w.store.has('/gap/ui.js?v=3'));
+});
+
+test('worker: online, a page is answered from the network even when a copy is kept', async () => {
+  const fresh = resp(200);
+  const w = loadWorker({ routes: { '/': fresh, '/docs': fresh }, kept: { '/': resp(200, { old: true }), '/docs': resp(200, { old: true }) } });
+  assert.equal((await ask(w, '/', { mode: 'navigate' })).res, fresh);
+  assert.equal((await ask(w, '/docs', { mode: 'navigate' })).res, fresh);
+});
+
+test('worker: online, a server error is returned as it is even when a copy is kept', async () => {
+  const w = loadWorker({ routes: { '/gap/ui.js': resp(500), '/': resp(503) }, kept: { '/gap/ui.js': resp(200, { old: true }), '/': resp(200, { old: true }) } });
+  assert.equal((await ask(w, '/gap/ui.js')).res.status, 500);
+  assert.equal((await ask(w, '/', { mode: 'navigate' })).res.status, 503);
+  assert.equal(w.store.get('/gap/ui.js').old, true, 'and the error does not replace the kept copy');
 });
 
 test('worker: online, a 404 is returned as it is even when an old copy exists', async () => {
@@ -162,7 +177,9 @@ test('worker: offline, a page that was never kept shows the offline page, not th
   assert.notEqual(res, app);
   assert.equal(res.status, 503);
   assert.match(res.headers.get('content-type'), /^text\/html/);
-  const text = (await res.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const html = await res.text();
+  assert.ok(html.includes('<a href="/" target="_top"'), 'inside a frame the link opens the app in the whole window');
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   assert.ok(text.includes('PineCheck is offline. This page was not saved on this device.'), text);
 });
 
@@ -204,14 +221,53 @@ function importGraph(entry) {
   return [...seen].map((f) => '/gap/' + f);
 }
 
-test('worker: install keeps the app shell, fetched fresh, and takes over at once', async () => {
+test('worker: install keeps the app shell, checked against the server, and takes over at once', async () => {
   const w = loadWorker();
   await lifecycle(w, 'install');
   const expected = ['/', '/config.js', '/manifest.webmanifest', '/vendor/lightweight-charts-5.2.0.js', ...importGraph('ui.js')].sort();
   assert.deepEqual([...w.store.keys()].sort(), expected);
   assert.equal(expected.length, 18, 'four shell files and the 14 modules of the Reality tab');
-  assert.ok(w.precacheInit.every((c) => c === 'reload'), 'the shell bypasses the browser cache');
+  assert.ok(w.precacheInit.every((c) => c === 'no-cache'), 'each shell file is revalidated, not taken blindly from the browser cache');
   assert.equal(w.skipped, true);
+});
+
+test('worker: an install that cannot keep the whole shell fails, and does not take over', async () => {
+  const w = loadWorker({ addAllFails: true });
+  await assert.rejects(lifecycle(w, 'install'), /Request failed/);
+  assert.equal(w.skipped, false);
+});
+
+test('worker: every shell path is a file of the site, and the chart library is the one the app loads', async () => {
+  const w = loadWorker();
+  await lifecycle(w, 'install');
+  for (const path of w.store.keys()) {
+    const file = path === '/' ? 'index.html' : path.slice(1);
+    assert.ok(existsSync(join(SITE, file)), path + ' is in the shell but ' + file + ' is not a file under site/');
+  }
+  const vendor = [...w.store.keys()].filter((p) => p.startsWith('/vendor/'));
+  assert.equal(vendor.length, 1);
+  assert.ok(read('index.html').includes("'" + vendor[0].slice(1) + "'"), 'index.html loads ' + vendor[0]);
+});
+
+/* The recovery worker in docs/recovery replaces a broken sw.js. It must take over at once,
+   delete PineCheck's caches, remove the registration and reload the open pages. */
+test('kill switch: takes over at once, clears the caches, unregisters and reloads open pages', async () => {
+  const listeners = {}; const names = new Set(['pinecheck-shell-v1', 'someone-elses-cache']);
+  const done = { skipped: false, unregistered: false, reloaded: [] };
+  const sandbox = {
+    self: {
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      skipWaiting: async () => { done.skipped = true; },
+      registration: { unregister: async () => { done.unregistered = true; return true; } },
+      clients: { matchAll: async () => [{ url: 'https://app.test/#sample', navigate: async (u) => { done.reloaded.push(u); } }, { url: 'https://app.test/docs', navigate: async () => { throw new Error('gone'); } }] },
+    },
+    caches: { keys: async () => [...names], delete: async (n) => names.delete(n) },
+  };
+  vm.runInNewContext(readFileSync(join(SITE, '..', 'docs', 'recovery', 'sw-kill-switch.js'), 'utf8'), sandbox, { filename: 'sw-kill-switch.js' });
+  assert.equal(listeners.fetch, undefined, 'it handles no request');
+  for (const type of ['install', 'activate']) { const waits = []; listeners[type]({ waitUntil: (p) => waits.push(p) }); await Promise.all(waits); }
+  assert.deepEqual(done, { skipped: true, unregistered: true, reloaded: ['https://app.test/#sample'] });
+  assert.deepEqual([...names], ['someone-elses-cache']);
 });
 
 test('worker: activate removes older PineCheck caches only, and claims open pages', async () => {

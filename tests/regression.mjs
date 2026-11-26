@@ -855,8 +855,17 @@ console.log('[12] Stage 8: installable app');
   const swCode = swJs.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
   /* The worker's behaviour is tested in tests/sw.test.mjs. These anchors pin how it is wired in. */
-  if (/if \('serviceWorker' in navigator && \/\^https\?:\$\/\.test\(location\.protocol\)\)[\s\S]{0,200}navigator\.serviceWorker\.register\('sw\.js'\)/.test(indexHtml)) ok('the app registers sw.js, and only when it is served over http(s)');
-  else fail('index.html does not register sw.js behind an http(s) check');
+  if (/if \(window\.parent === window && 'serviceWorker' in navigator && \/\^https\?:\$\/\.test\(location\.protocol\)\)[\s\S]{0,200}try \{ navigator\.serviceWorker\.register\('sw\.js'\)\.catch\(\(\) => \{\}\); \} catch/.test(indexHtml)) ok('the app registers sw.js only over http(s), never inside a frame, and a refusal cannot throw');
+  else fail('index.html does not register sw.js behind the http(s), frame and try/catch guards');
+
+  if (/<meta name="apple-mobile-web-app-title" content="PineCheck">/.test(indexHtml)) ok('the Home Screen label on iPhone is "PineCheck"');
+  else fail('index.html has no apple-mobile-web-app-title');
+
+  let killSwitch = '';
+  try { killSwitch = readFileSync(join(SITE, '..', 'docs', 'recovery', 'sw-kill-switch.js'), 'utf8'); } catch { killSwitch = ''; }
+  if (/docs\/recovery\/sw-kill-switch\.js/.test(swJs) && /skipWaiting\(\)/.test(killSwitch) && /registration\.unregister\(\)/.test(killSwitch) && /caches\.delete/.test(killSwitch)
+    && /remove the registration/i.test(killSwitch)) ok('sw.js points to a complete recovery worker in docs/recovery');
+  else fail('the recovery worker is missing or incomplete, or sw.js does not point to it');
 
   const others = ['home.html', 'pricing.html', 'docs.html', 'login.html', 'demo.html']
     .filter((f) => /serviceWorker|rel="manifest"/.test(readFileSync(join(SITE, f), 'utf8')));
@@ -875,14 +884,24 @@ console.log('[12] Stage 8: installable app');
     && /\.prompt\(\)/.test(install)) ok('"Install app" is hidden until the browser offers it and after the app is installed');
   else fail('the install entry is missing, starts visible, or does not follow beforeinstallprompt / appinstalled');
 
+  /* A visitor with no profile chip cannot reach our entry, so the browser's own promotion is
+     left alone for them. Focus goes back to the menu button before the entry hides itself. */
+  if (/if \(profileChipWrap\.classList\.contains\('show'\)\) e\.preventDefault\(\);/.test(install) && !/^\s*e\.preventDefault\(\);/m.test(install)
+    && /document\.getElementById\('profileChip'\)\.focus\(\);[\s\S]{0,80}btn\.hidden = true/.test(install)) ok('the browser\'s own install promotion is held back only when ours can be reached, and focus is not dropped');
+  else fail('initInstall cancels the browser\'s promotion for everyone, or drops keyboard focus when the entry hides');
+
   /* Docs: how to install, and what offline does and does not cover. */
   const installDoc = (docsHtml.match(/<section class="sec" id="install">[\s\S]*?<\/section>/) || [''])[0];
   const missing = [
-    ['Add to Home Screen', 'the iPhone steps'], ['Install app', 'the menu entry'], ['after one visit with a network', 'when offline starts to work'],
-    ['always the latest version', 'that online use is never stale'], ['keeps its own storage', 'the iPhone storage note'], ['no app store', 'that no store is involved'],
+    ['Add to Home Screen', 'the iPhone steps'], ['Install app', 'the menu entry'], ['<b>Add to home screen</b>, then <b>Install</b>', 'both Android steps'],
+    ['Open the app first', 'that the steps work from the app, not from the guide'], ['Chrome, Edge or Safari', 'which browsers can install'],
+    ['for as long as the browser keeps it', 'that the offline copy is not forever'], ['after seven days', 'when Safari deletes the copy'],
+    ['every file is checked against it', 'that online use is never stale'], ['only when the server cannot be reached', 'when the saved copy is used'],
+    ['keeps its own storage', 'the iPhone storage note'], ['no app store', 'that no store is involved'],
   ].filter(([s]) => !installDoc.includes(s)).map(([, what]) => what);
-  if (!missing.length && /<a href="#install"/.test(docsHtml)) ok('the docs explain installing and offline use');
-  else fail('docs #install is missing or does not cover: ' + (missing.join(', ') || 'a link in the contents'));
+  const untrue = ['always the latest version', 'every file comes from the server', 'only when there is no network', 'opens without a network after one visit'].filter((s) => installDoc.includes(s));
+  if (!missing.length && !untrue.length && /<a href="#install"/.test(docsHtml)) ok('the docs explain installing and offline use, without the sentences that were not literally true');
+  else fail('docs #install is missing, does not cover: ' + (missing.join(', ') || 'nothing') + ', or still says: ' + (untrue.join(' | ') || 'nothing'));
 
   let rootPkg = {};
   try { rootPkg = JSON.parse(readFileSync(join(SITE, '..', 'package.json'), 'utf8')); } catch { rootPkg = {}; }

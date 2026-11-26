@@ -16,6 +16,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#070C0A">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="PineCheck">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=GFS+Didot&family=Frank+Ruhl+Libre:wght@400;500;700&family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -2537,14 +2538,15 @@ document.getElementById('signOutBtn').addEventListener('click', () => {
 
 /* ---------- install as an app ----------
    The entry shows only when the browser says the app can be installed, and goes away once it
-   is. preventDefault stops Chrome's own small banner on phones; the browser's menu entry and
-   address-bar button are not affected. */
+   is. preventDefault holds back the browser's own install promotion, so it is called only
+   when the profile menu, and with it our entry, can be reached. A visitor with no profile chip
+   (the welcome screen, a deep link) keeps whatever the browser itself offers. */
 (function initInstall(){
   const btn = document.getElementById('installBtn');
   if (!btn) return;
   let offer = null;
   window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
+    if (profileChipWrap.classList.contains('show')) e.preventDefault();
     offer = e;
     btn.hidden = false;
   });
@@ -2556,6 +2558,7 @@ document.getElementById('signOutBtn').addEventListener('click', () => {
     if (!offer) return;
     const e = offer;
     offer = null; /* one offer shows one prompt */
+    document.getElementById('profileChip').focus(); /* the entry is about to hide; do not drop keyboard focus */
     btn.hidden = true;
     Promise.resolve().then(() => e.prompt()).catch(() => {});
   });
@@ -7700,10 +7703,13 @@ window.TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
 </script>
 <script type="module" src="gap/ui.js"></script>
 <script>
-/* Offline support. sw.js keeps a copy of the app for when there is no network. Online, every
-   file still comes from the server. */
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+/* Offline support. sw.js keeps a copy of the app for when the server cannot be reached. While
+   it can, every file is still checked against it. Not inside a frame: a design host embeds
+   this page, and a sandboxed frame throws on navigator.serviceWorker. */
+if (window.parent === window && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  window.addEventListener('load', () => {
+    try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* refused by the browser */ }
+  });
 }
 </script>
 <script>

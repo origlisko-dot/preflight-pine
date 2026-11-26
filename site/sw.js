@@ -1,11 +1,11 @@
 /* PineCheck service worker.
-   Network first: while there is a network every file comes from the server, so a deploy is
-   live at once. The cache is only a fallback for when there is no network.
+   Network first: while the server can be reached every file is checked against it, so a
+   deploy is live at once. The kept copy is only a fallback for when the server cannot be
+   reached (no network, or the server is down).
    It handles same-origin GET requests and nothing else.
 
-   If a broken worker ever ships: deploy an sw.js that unregisters itself and deletes its
-   caches (self.registration.unregister() in activate). Browsers fetch this file fresh, so one
-   visit replaces the bad one. */
+   If a broken worker ever ships, the recovery worker and its steps are in
+   docs/recovery/sw-kill-switch.js. Deleting this file does not remove an installed worker. */
 const CACHE = 'pinecheck-shell-v1';
 
 /* The app shell, kept at install so the app opens offline after one online visit.
@@ -36,12 +36,15 @@ const OFFLINE_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"
   + '<body style="margin:0;padding:48px 24px;background:#070C0A;color:#F2F7F3;font:16px/1.5 system-ui,sans-serif">'
   + '<h1 style="font-size:20px;margin:0 0 8px">PineCheck is offline.</h1>'
   + '<p style="margin:0 0 20px;color:#C7D2CB">This page was not saved on this device.</p>'
-  + '<p style="margin:0"><a href="/" style="color:#2FBF71">Open the app</a></p></body></html>';
+  + '<p style="margin:0"><a href="/" target="_top" style="color:#2FBF71">Open the app</a></p></body></html>';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL.map((path) => new Request(path, { cache: 'reload' })));
+    /* 'no-cache' asks the server about each file and reuses the browser's copy when it has
+       not changed, so a first visit does not download the app twice. If one file fails the
+       install fails as a whole, and the browser tries again on a later visit. */
+    await cache.addAll(SHELL.map((path) => new Request(path, { cache: 'no-cache' })));
     await self.skipWaiting();
   })());
 });
@@ -62,8 +65,8 @@ function cleanPath(path) {
   return p === '/index' || p === '' ? '/' : p;
 }
 
-/* No network: the kept copy, or for a page that was never kept, a short notice. Only the
-   app's own address is answered with the app. */
+/* The server could not be reached: the kept copy, or for a page that was never kept, a short
+   notice. Only the app's own address is answered with the app. */
 async function fromCache(request, url) {
   const cache = await caches.open(CACHE);
   const hit = (await cache.match(url.pathname)) || (await cache.match(cleanPath(url.pathname)));
