@@ -188,7 +188,9 @@ export function createStore({ dir, now = Date.now, config = CONFIG, statfs = fsS
       const size = Buffer.byteLength(line);
       if (b.count >= config.maxEvents || b.bytes + size > config.maxInboxBytes) { noteRejected(b, 'cap', t); return { ok: false, reason: 'cap' }; }
       try {
-        await appendFile(join(b.dir, 'events.jsonl'), line);
+        /* flush: the line is on the disk, not only in the system's write cache, before the
+           sender is told 200. */
+        await appendFile(join(b.dir, 'events.jsonl'), line, { flush: true });
       } catch (err) {
         log('store: append failed (' + codeOf(err) + ')');
         return { ok: false, reason: 'io' };
