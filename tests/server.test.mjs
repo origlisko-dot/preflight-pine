@@ -533,7 +533,7 @@ test('B6 the sweep removes events past 90 days, empty week-old inboxes and idle 
     assert.equal((await hook(s, a.hookId, 'a-new', 'text/plain')).status, 200);
     assert.equal((await (await events(s, a.readKey)).json()).events[1].seq, 3, 'seq is never reused after a sweep');
 
-    s.clock.t = T0 + 91 * DAY + 121 * DAY;
+    s.clock.t = T0 + 91 * DAY + 121 * DAY + 1000;
     assert.deepEqual(await s.store.sweep(), { events: 0, inboxes: 2 }, 'both are idle for more than 120 days now; a removed inbox is counted once, not per event');
     assert.deepEqual(await inboxFolders(s), []);
   } finally { await s.close(); }
@@ -565,13 +565,16 @@ test('an inbox with no alert yet is kept for 30 days, and a read starts the coun
     assert.equal(s.store.inboxes, 2, 'a strategy that has not traded for four weeks keeps its inbox');
     s.clock.t = T0 + 31 * DAY;
     await s.store.sweep();
-    assert.equal(s.store.inboxes, 1, 'never read and no alert for 30 days: removed');
-    s.clock.t = T0 + 54 * DAY;
+    assert.equal(s.store.inboxes, 2, 'day 31 is still inside the day of grace: never earlier than the 30 days the copy states');
+    s.clock.t = T0 + 31 * DAY + 1000;
     await s.store.sweep();
-    assert.equal(s.store.inboxes, 1, 'read 29 days ago: kept');
-    s.clock.t = T0 + 56 * DAY;
+    assert.equal(s.store.inboxes, 1, 'never read, no alert for 30 days and the grace day: removed');
+    s.clock.t = T0 + 55 * DAY;
     await s.store.sweep();
-    assert.equal(s.store.inboxes, 0, 'read 31 days ago and still no alert: removed');
+    assert.equal(s.store.inboxes, 1, 'read 30 days ago: kept');
+    s.clock.t = T0 + 56 * DAY + 1000;
+    await s.store.sweep();
+    assert.equal(s.store.inboxes, 0, 'read more than 31 days ago and still no alert: removed');
   } finally { await s.close(); }
 });
 

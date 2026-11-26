@@ -356,8 +356,11 @@ export function createStore({ dir, now = Date.now, config = CONFIG, statfs, log 
       await enqueue(b, async () => {
         /* A strategy can go weeks without a trade. Its owner looking at the inbox counts as use,
            so a watched inbox is not deleted under the first alert it is waiting for. */
-        const neverUsed = b.count === 0 && b.lastEventAt === null && t - Math.max(b.createdAt, b.lastReadAt ?? 0) > config.emptyInboxDays * DAY;
-        const idle = t - Math.max(b.lastEventAt ?? b.createdAt, b.lastReadAt ?? b.createdAt) > config.idleInboxDays * DAY;
+        const neverUsed = b.count === 0 && b.lastEventAt === null && t - Math.max(b.createdAt, b.lastReadAt ?? 0) > config.emptyInboxDays * DAY + DAY;
+        /* One day of grace on both rules: a read is written to disk at most once a day, so the
+           stored time can be up to a day older than the last real read. With the grace an inbox
+           is never deleted before the days the copy promises have passed. */
+        const idle = t - Math.max(b.lastEventAt ?? b.createdAt, b.lastReadAt ?? b.createdAt) > config.idleInboxDays * DAY + DAY;
         if (neverUsed || idle) {
           try { await drop(b); counts.inboxes += 1; } catch (err) { log('store: sweep could not delete an inbox (' + codeOf(err) + ')'); }
           return { ok: true };
