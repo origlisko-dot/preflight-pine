@@ -14,7 +14,7 @@ export const CONFIG = Object.freeze({
   maxInboxes: 300,                  // lowered at start so that all inboxes fit in half the volume
   limiterKeys: 10_000,              // addresses remembered by the rate limiter
   retentionDays: 90,                // an event older than this is never served, and is deleted by the sweep
-  emptyInboxDays: 7,                // an inbox that never got an alert
+  emptyInboxDays: 30,               // an inbox that never got an alert, counted from when it was opened or last read
   idleInboxDays: 120,               // no alert and no read
   sweepEveryMs: DAY,
   heartbeatMs: 10_000,

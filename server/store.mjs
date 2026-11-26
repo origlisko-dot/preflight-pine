@@ -354,7 +354,9 @@ export function createStore({ dir, now = Date.now, config = CONFIG, statfs, log 
     for (const b of [...byRead.values()]) {
       if (!b.ready) continue;
       await enqueue(b, async () => {
-        const neverUsed = b.count === 0 && b.lastEventAt === null && t - b.createdAt > config.emptyInboxDays * DAY;
+        /* A strategy can go weeks without a trade. Its owner looking at the inbox counts as use,
+           so a watched inbox is not deleted under the first alert it is waiting for. */
+        const neverUsed = b.count === 0 && b.lastEventAt === null && t - Math.max(b.createdAt, b.lastReadAt ?? 0) > config.emptyInboxDays * DAY;
         const idle = t - Math.max(b.lastEventAt ?? b.createdAt, b.lastReadAt ?? b.createdAt) > config.idleInboxDays * DAY;
         if (neverUsed || idle) {
           try { await drop(b); counts.inboxes += 1; } catch (err) { log('store: sweep could not delete an inbox (' + codeOf(err) + ')'); }

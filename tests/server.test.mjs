@@ -553,6 +553,28 @@ test('B6 a read keeps an idle inbox alive, and never shows an event past 90 days
   } finally { await s.close(); }
 });
 
+test('an inbox with no alert yet is kept for 30 days, and a read starts the count again', async () => {
+  const s = await boot();
+  try {
+    const read = await newInbox(s, { 'X-Real-IP': '203.0.113.1' });
+    await newInbox(s, { 'X-Real-IP': '203.0.113.2' });
+    s.clock.t = T0 + 25 * DAY;
+    await events(s, read.readKey);
+    s.clock.t = T0 + 29 * DAY;
+    await s.store.sweep();
+    assert.equal(s.store.inboxes, 2, 'a strategy that has not traded for four weeks keeps its inbox');
+    s.clock.t = T0 + 31 * DAY;
+    await s.store.sweep();
+    assert.equal(s.store.inboxes, 1, 'never read and no alert for 30 days: removed');
+    s.clock.t = T0 + 54 * DAY;
+    await s.store.sweep();
+    assert.equal(s.store.inboxes, 1, 'read 29 days ago: kept');
+    s.clock.t = T0 + 56 * DAY;
+    await s.store.sweep();
+    assert.equal(s.store.inboxes, 0, 'read 31 days ago and still no alert: removed');
+  } finally { await s.close(); }
+});
+
 test('start() keeps the heartbeat and the sweep running', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pc-cap-'));
   const logs = [];
