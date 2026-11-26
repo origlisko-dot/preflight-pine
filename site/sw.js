@@ -15,6 +15,8 @@ const SHELL = [
   '/config.js',
   '/manifest.webmanifest',
   '/gap/ui.js',
+  '/gap/capture.js',
+  '/gap/capture-client.js',
   '/gap/classify.js',
   '/gap/csv.js',
   '/gap/limits.js',

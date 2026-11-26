@@ -685,8 +685,9 @@ console.log('[11] Stage 7: Reality depth');
   if (/'text\/calendar;charset=utf-8'/.test(gapUi) && /id="gapIcsBtn"/.test(gapUi) && /id="gapIcsNote"[^>]*role="status"|role="status"[^>]*id="gapIcsNote"/.test(gapUi)
     && !/\bfetch\(|XMLHttpRequest|sendBeacon/.test(gapUi)) ok('the reminder is a calendar file made in the browser; nothing is sent');
   else fail('the reminder button, its status line or its Blob type is missing, or ui.js makes a network call');
-  if (/lastMeta\.reminder = lastMeta\.sample \? null/.test(cmp)) ok('the sample report shows no export reminder');
-  else fail('the sample report would show an export reminder');
+  /* Stage 8: captured alerts were never in TradingView's log, so they get no reminder either. */
+  if (/lastMeta\.reminder = lastMeta\.sample \|\| captureMeta \? null/.test(cmp)) ok('the sample report, and a report from captured alerts, show no export reminder');
+  else fail('the sample report or a report from captured alerts would show an export reminder');
   if (/TradingView deletes alert triggers older than ' \+ LOG_RETENTION_DAYS \+ ' days\. Want PineCheck to keep them\?/.test(gapUi) && !/deletes this log after 30 days/.test(gapUi)) ok('the waitlist line says what TradingView deletes');
   else fail('the waitlist line still says TradingView deletes the whole log');
   if (/\.gap-reminder/.test((indexHtml.match(/@media print[\s\S]*?\n  \}/) || [''])[0]) || /:is\([^)]*\.gap-reminder[^)]*\)\{display:none !important;\}/.test(indexHtml)) ok('the reminder is not printed');
@@ -937,6 +938,76 @@ console.log('[13] Stage 8: capture server');
   const serverText = files.map((f) => readFileSync(join(SERVER, f), 'utf8')).join('\n');
   if (files.length && !/['"`][^'"`]*\bsite\//.test(serverText) && !/server\/server\.mjs/.test((rootPkg.scripts || {}).start || '')) ok('the capture server serves no site file, and the site\'s start command is unchanged');
   else fail('the capture server touches site/, or package.json "start" now starts it');
+}
+
+/* ---------- [14] Stage 8: live capture in the app ---------- */
+console.log('[14] Stage 8: live capture in the app');
+{
+  const GAP = join(SITE, 'gap');
+  const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const mods = readdirSync(GAP).filter((f) => f.endsWith('.js'));
+  const code = Object.fromEntries(mods.map((f) => [f, strip(readFileSync(join(GAP, f), 'utf8'))]));
+  let configJs = '';
+  try { configJs = readFileSync(join(SITE, 'config.js'), 'utf8'); } catch { configJs = ''; }
+  const captureUrl = (configJs.match(/captureUrl:\s*'([^']*)'/) || [null, null])[1];
+
+  /* R8-14: one module sends requests, to one address, and never a file. */
+  const senders = mods.filter((f) => /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/.test(code[f]));
+  const client = code['capture-client.js'] || '';
+  if (senders.join() === 'capture-client.js' && /fetch\(captureBase\(\) \+ path,/.test(client) && (client.match(/\bfetch\(/g) || []).length === 1
+    && !/https?:\/\//.test(client) && !/FormData|\.text\(\)|File\b|Blob\b|alertsText|tradesText/.test(client)
+    && /credentials: 'omit'/.test(client) && /referrerPolicy: 'no-referrer'/.test(client)) ok('only capture-client.js sends requests: one fetch, to the capture address, with no cookie, no referrer and no file');
+  else fail('a gap module other than capture-client.js sends a request, or capture-client.js can reach another address or carry a file: ' + (senders.join(', ') || 'no sender found'));
+
+  /* The block does not exist, and nothing is asked, unless the site names a capture server
+     and the user opens the block. */
+  const gapUi = code['ui.js'] || '';
+  const initCap = (gapUi.match(/function initCapture\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  const outside = gapUi.replace(initCap, '');
+  if (/<div class="gap-capture" id="gapCapture" hidden>/.test(indexHtml) && /<div class="gap-capture-panel" id="gapCapturePanel" hidden>/.test(indexHtml)
+    && /if \(!captureBase\(\) \|\| !\$\('gapCapture'\)\) return;/.test(initCap)
+    && /openBtn\.addEventListener\('click'[\s\S]*capRead\(\)[\s\S]*capDo\(capRefresh\)/.test(initCap)
+    && !/\bcapRead\(\)/.test(outside.replace(/function capRead\(\)/, ''))
+    && !/localStorage\.getItem\(CAP_STORE/.test(outside.replace(/function capRead\(\) \{[\s\S]*?\n\}/, ''))) ok('the capture block is hidden without a capture address, and reads storage and asks the server only when it is opened');
+  else fail('the capture block can show without a capture address, or reads its code or asks the server before it is opened');
+
+  /* The code never reaches a URL, a saved report or a snapshot link. */
+  const shareJs = code['share.js'] || '';
+  const saveFn = (gapUi.match(/function saveReport\(btn\) \{[\s\S]*?\n\}/) || [''])[0];
+  if (!/cap\.code|readKey|hookId|capIds/.test(shareJs + saveFn) && !/location\.(hash|href|search)[^;\n]*cap\.code|history\.[a-zA-Z]+\([^)]*cap\.code/.test(gapUi)) ok('the connection code is not written into a saved report, a snapshot link or the address bar');
+  else fail('the connection code can reach a saved report, a snapshot link or a URL');
+
+  /* What changes for captured alerts (spec B-4). */
+  const b4 = [
+    [/cap \? liveWindow\(alerts, state\.alertsAll, Infinity\)/, 'no 100-trigger rule'],
+    [/windowEnd: cap \? Math\.max\(w\.windowEnd, cap\.loadedAt\)/, 'the window runs to the load'],
+    [/markUnrecorded\(inp\.slots, match\.status, gaps, inp\.offsetSec, tol\)/, 'signals in a gap are left out'],
+    [/if \(GAP_WAITLIST_URL && !meta\.capture\)/, 'no waitlist line'],
+    [/n === DELAY_DEF \? CAPTURE_DELAY_DEF : n/, 'the delay definition'],
+    [/c \? captureLimitLine\(c\.since, fmtUtc\) : LOG_LIMIT_LINE/, 'the limits line'],
+    [/c \? CAPTURE_GHOST_LINE : LOG_GHOST_LINE/, 'the ghost line'],
+  ].filter(([re]) => !re.test(gapUi)).map(([, what]) => what);
+  if (!b4.length && /<span id="gapLimitLog">Only the last 30 days and the last 100 triggers per alert are available\.<\/span>/.test(indexHtml)
+    && /const LOG_LIMIT_LINE = 'Only the last 30 days and the last 100 triggers per alert are available\.';/.test(gapUi)) ok('captured alerts get their own rules and wording, and a dropped file keeps the old ones');
+  else fail('the Reality tab treats captured alerts like an exported log: ' + (b4.join(', ') || 'the limits line in the page and in ui.js differ'));
+
+  /* B-5: the pages never deny a feature that is on, and never describe one that is off. */
+  const pages = ['index.html', 'home.html', 'pricing.html', 'docs.html', 'login.html', 'demo.html'];
+  const SENTENCE = 'Live capture is optional.';
+  const BLANKET = [/Everything runs in your browser/i, /Nothing is uploaded\./, /nothing is ever uploaded/i, /no server upload/i, /never uploaded to a server/i, /there is no server component/i, /runs entirely in your browser/i, /No account, no upload/i];
+  const text = Object.fromEntries(pages.map((f) => [f, readFileSync(join(SITE, f), 'utf8')]));
+  if (captureUrl === '') {
+    const early = pages.filter((f) => text[f].includes(SENTENCE));
+    if (!early.length) ok('capture is switched off, and no page describes it');
+    else fail('a page describes live capture while captureUrl is empty: ' + early.join(', '));
+  } else if (typeof captureUrl === 'string' && /^https:\/\/[a-z0-9.-]+$/.test(captureUrl)) {
+    const silent = pages.filter((f) => f !== 'demo.html' && !text[f].includes(SENTENCE));
+    const denying = pages.flatMap((f) => BLANKET.filter((re) => re.test(text[f])).map((re) => f + ' ' + re));
+    if (!silent.length && !denying.length) ok('capture is switched on, and every page says so and none denies it');
+    else fail('capture is switched on but ' + (silent.length ? 'these pages do not mention it: ' + silent.join(', ') + '. ' : '') + (denying.length ? 'These lines deny it: ' + denying.join('; ') : ''));
+  } else {
+    fail('config.js has no captureUrl, or it is not a bare https address: ' + captureUrl);
+  }
 }
 
 /* ---------- summary ---------- */

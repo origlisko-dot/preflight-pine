@@ -2,7 +2,10 @@
 // into the Alerts-log CSV text the Reality tab already reads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventsToCsv, eventTime, hookTemplate, hookUrl, captureGaps, markUnrecorded, makeCode, parseCode } from '../site/gap/capture.js';
+import { eventsToCsv, eventTime, hookTemplate, hookUrl, captureGaps, markUnrecorded, makeCode, parseCode,
+  gapNotes, captureLimitLine, arrivalNote, CAPTURE_DELAY_DEF, CONSENT_TEXT } from '../site/gap/capture.js';
+import { parseReport } from '../site/gap/store.js';
+import { CONFIG } from '../server/config.mjs';
 import { parseCsv } from '../site/gap/csv.js';
 import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts } from '../site/gap/parse-alerts.js';
@@ -125,6 +128,51 @@ test('captureGaps: outages after the inbox was opened, and refusal windows, olde
     { from: 7000, to: 7001, reason: 'size', n: 1 },
     { from: 8000, to: 8000, reason: 'error', n: 3 },
   ], 'in seconds, like every other time in the Reality tab; an outage is cut to the life of the inbox');
+});
+
+test('the notes for captured data say what happened, with the server\'s own numbers', () => {
+  const fmt = (s) => 'T' + s;
+  const down = { from: 600, to: 900, reason: 'down', n: 0 };
+  assert.deepEqual(gapNotes([down], [2], fmt), ["PineCheck's server was down or not answering from T600 to T900 UTC. 2 backtest signals with no alert, within one bar of that time, are left out and not counted as never fired."]);
+  assert.deepEqual(gapNotes([down], [1], fmt), ["PineCheck's server was down or not answering from T600 to T900 UTC. 1 backtest signal with no alert, within one bar of that time, is left out and not counted as never fired."]);
+  assert.deepEqual(gapNotes([down], [0], fmt), ["PineCheck's server was down or not answering from T600 to T900 UTC. No backtest signal is left out because of it."]);
+  assert.deepEqual(gapNotes([{ from: 5000, to: 6000, reason: 'full', n: 7 }], [1], fmt),
+    ['PineCheck turned away 7 alerts from T5000 to T6000 UTC: the inbox was full. 1 backtest signal with no alert, within one bar of that time, is left out and not counted as never fired.']);
+  assert.deepEqual(gapNotes([{ from: 1000, to: 1000, reason: 'rate', n: 1 }], [0], fmt),
+    ['PineCheck turned away 1 alert at T1000 UTC: more than ' + CONFIG.alertsPerMinute + ' arrived in a minute. No backtest signal is left out because of it.']);
+  assert.ok(gapNotes([{ from: 1, to: 2, reason: 'size', n: 2 }], [0], fmt)[0].includes(': over the ' + CONFIG.maxBodyBytes / 1024 + ' KB limit for one message.'));
+  assert.ok(gapNotes([{ from: 1, to: 2, reason: 'error', n: 2 }], [0], fmt)[0].includes(': the server could not write to its disk.'));
+  const many = Array.from({ length: 8 }, (_, i) => ({ from: i * 100, to: i * 100 + 5, reason: 'down', n: 0 }));
+  const notes = gapNotes(many, many.map(() => 0), fmt);
+  assert.equal(notes.length, 6);
+  assert.equal(notes[5], 'And 3 more times with no record.');
+  assert.deepEqual(gapNotes([], [], fmt), []);
+
+  assert.equal(captureLimitLine(100, fmt), 'Captured by PineCheck since T100 UTC. Kept for ' + CONFIG.retentionDays + ' days, up to ' + CONFIG.maxEvents.toLocaleString('en-US') + ' alerts.');
+  assert.equal(captureLimitLine(100, fmt), 'Captured by PineCheck since T100 UTC. Kept for 90 days, up to 5,000 alerts.');
+  assert.equal(arrivalNote(0), '');
+  assert.equal(arrivalNote(1), "1 captured alert carries no fire time, so its time is the moment PineCheck's server received it.");
+  assert.equal(arrivalNote(3), "3 captured alerts carry no fire time, so their time is the moment PineCheck's server received them.");
+  assert.ok(CAPTURE_DELAY_DEF.startsWith("Delay runs from each matched signal's time in the List of trades to the fire time"));
+  assert.ok(!/Alerts log|neither file/.test(CAPTURE_DELAY_DEF), 'no sentence about a file that was not used');
+  /* The consent text quotes the same numbers. */
+  assert.ok(CONSENT_TEXT.includes('for up to ' + CONFIG.retentionDays + ' days and up to ' + CONFIG.maxEvents.toLocaleString('en-US') + ' alerts'));
+  assert.ok(CONSENT_TEXT.includes('Your files and scripts are still never uploaded.'));
+  assert.ok(CONSENT_TEXT.includes('Do not send a message that contains a password, a token or a bot secret.'));
+  assert.ok(CONSENT_TEXT.includes('it has nothing from before you set it up'));
+  assert.ok(!/TradingView (is|are) (a )?partner|official/i.test(CONSENT_TEXT));
+});
+
+test('a saved report keeps how its alerts were captured, and a damaged record is refused', () => {
+  const entry = (capture) => ({ name: 'n', savedAt: '2026-11-26T10:00:00.000Z', verdict: 'severe', matchRate: 0.5, sample: false,
+    inputs: { tradesText: 't', alertsText: 'a', tradesOverrides: {}, alertsOverrides: {}, selectedNames: ['x'], barSec: 3600, offsetSec: 0, offsetManual: false, entriesOnly: false, direction: null, ...(capture === undefined ? {} : { capture }) } });
+  const good = { since: 1000, loadedAt: 2000, arrivalTimed: 1, gaps: [{ from: 1, to: 2, reason: 'down', n: 0 }] };
+  assert.deepEqual(parseReport(JSON.stringify(entry(good))).inputs.capture, good);
+  assert.ok(parseReport(JSON.stringify(entry(undefined))), 'a report saved before stage 8 still opens');
+  assert.ok(parseReport(JSON.stringify(entry(null))));
+  for (const bad of [{}, 'yes', { ...good, since: 'x' }, { ...good, gaps: 'none' }, { ...good, gaps: [{ from: 1, to: 2, reason: 5, n: 0 }] }, { ...good, arrivalTimed: -1 }, { ...good, gaps: Array.from({ length: 501 }, () => good.gaps[0]) }]) {
+    assert.equal(parseReport(JSON.stringify(entry(bad))), null, JSON.stringify(bad).slice(0, 60));
+  }
 });
 
 test('markUnrecorded: a ghost inside a gap is not called a ghost; everything else is untouched', () => {

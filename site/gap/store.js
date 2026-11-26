@@ -14,6 +14,14 @@ const isOverrides = (v) => isObj(v) && Object.values(v).every((n) => Number.isIn
 const isDirection = (v) => v === undefined || v === null
   || (isObj(v) && ['key', 'buy', 'sell'].every((k) => typeof v[k] === 'string' && v[k] !== ''));
 
+/* Added in stage 8: how the alerts were captured (absent or null for a dropped file). The
+   alerts themselves are in alertsText like any other; this only carries the times with no
+   record, so a reopened report leaves out the same signals. */
+const isGap = (g) => isObj(g) && isNum(g.from) && isNum(g.to) && typeof g.reason === 'string' && g.reason.length <= 20 && Number.isInteger(g.n) && g.n >= 0;
+const isCapture = (v) => v === undefined || v === null
+  || (isObj(v) && isNum(v.since) && isNum(v.loadedAt) && Number.isInteger(v.arrivalTimed) && v.arrivalTimed >= 0
+    && Array.isArray(v.gaps) && v.gaps.length <= 500 && v.gaps.every(isGap));
+
 function isEntry(e) {
   if (!isObj(e) || !isObj(e.inputs)) return false;
   const i = e.inputs;
@@ -27,7 +35,8 @@ function isEntry(e) {
     && Array.isArray(i.selectedNames) && i.selectedNames.every((n) => typeof n === 'string')
     && isNum(i.barSec) && isNum(i.offsetSec)
     && typeof i.offsetManual === 'boolean' && typeof i.entriesOnly === 'boolean'
-    && isDirection(i.direction);
+    && isDirection(i.direction)
+    && isCapture(i.capture);
 }
 
 /** entry → { ok: true, key, json } | { ok: false, reason: 'too-large' } */

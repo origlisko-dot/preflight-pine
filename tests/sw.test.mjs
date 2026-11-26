@@ -226,7 +226,7 @@ test('worker: install keeps the app shell, checked against the server, and takes
   await lifecycle(w, 'install');
   const expected = ['/', '/config.js', '/manifest.webmanifest', '/vendor/lightweight-charts-5.2.0.js', ...importGraph('ui.js')].sort();
   assert.deepEqual([...w.store.keys()].sort(), expected);
-  assert.equal(expected.length, 18, 'four shell files and the 14 modules of the Reality tab');
+  assert.equal(expected.length, 20, 'four shell files and the 16 modules of the Reality tab');
   assert.ok(w.precacheInit.every((c) => c === 'no-cache'), 'each shell file is revalidated, not taken blindly from the browser cache');
   assert.equal(w.skipped, true);
 });

@@ -821,7 +821,7 @@
   #perfAutoChip{white-space:normal;max-width:100%;height:auto;line-height:1.45;overflow-wrap:anywhere;}
   .gap-delay-note{margin-top:8px;}
   /* A shared snapshot replaces the inputs and the live report until it is closed. */
-  #panel-reality.is-snapshot :is(.gap-intro-row, .gap-export, .gap-grid, .gap-route-note, .gap-map, .gap-picker, .gap-settings, #gapOut, #gapLimits){display:none !important;}
+  #panel-reality.is-snapshot :is(.gap-intro-row, .gap-export, .gap-grid, .gap-capture, .gap-route-note, .gap-map, .gap-picker, .gap-settings, #gapOut, #gapLimits){display:none !important;}
   .gap-snap-head{margin:0 0 14px;padding:12px 14px;border:1px solid var(--glass-border-bright);border-radius:var(--r-sm);background:var(--gold-dim);}
   .gap-snap-head p{margin:6px 0;font-size:13px;color:var(--text-dim);overflow-wrap:anywhere;}
   .gap-snap-head .gap-h{margin:0 0 6px;}
@@ -830,6 +830,20 @@
   .gap-share label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text-dim);margin:4px 0;}
   .gap-share .st-note{margin:6px 0;}
   #gapShareLink{width:100%;margin-top:6px;font-family:var(--font-mono);font-size:12px;}
+  /* Live capture (stage 8): shown only when the site names a capture server. */
+  .gap-capture{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 12px;}
+  .gap-capture[hidden], .gap-capture-panel[hidden]{display:none;}
+  .gap-capture-panel{flex-basis:100%;min-width:0;padding:12px;border:1px solid var(--glass-border);border-radius:var(--r-sm);}
+  .gap-capture-panel .st-note{margin:0 0 10px;font-size:12px;color:var(--text-dim);}
+  .gap-capture-panel .st-field{margin:0 0 8px;min-width:0;}
+  .gap-capture-panel input[type=text], .gap-capture-panel textarea{width:100%;box-sizing:border-box;font-family:var(--font-mono);font-size:12px;}
+  .gap-capture-panel textarea{resize:vertical;min-height:84px;padding:8px 10px;color:var(--text);background:rgba(255,255,255,0.04);border:1px solid var(--glass-border);border-radius:var(--r-sm);overflow-wrap:anywhere;}
+  .gap-capture-code{margin:0 0 8px;}
+  .gap-capture-row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;}
+  .gap-capture-steps{margin:0 0 4px;padding-inline-start:20px;font-size:13px;color:var(--text-dim);line-height:1.6;}
+  .gap-capture-panel > .gap-note{display:block;margin:0 0 10px;}
+  .gap-capture-note:empty{display:none;}
+  .gap-capture-warn{color:var(--warn) !important;}
   .gap-reminder{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0;padding:10px 12px;border:1px solid var(--glass-border);border-radius:var(--r-sm);}
   .gap-reminder p{flex-basis:100%;margin:0;}
   .gap-reminder .gap-note{overflow-wrap:anywhere;}
@@ -905,7 +919,7 @@
     html:has(#panel-reality:not([hidden])) body::before, html:has(#panel-reality:not([hidden])) body::after{display:none !important;}
     html:has(#panel-reality:not([hidden])) :is(.topbar, .topnav, #splash, #pcUpgrade, #tweaksRoot, .sym-dd, .wrap > *:not(#panel-reality)){display:none !important;}
     html:has(#panel-reality:not([hidden])) #panel-reality .glass{background:none !important;border:none !important;box-shadow:none !important;backdrop-filter:none !important;}
-    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-export, .gap-route-note, .gap-grid, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist, .gap-dir, #gapDirErr, .gap-reminder, .gap-share, #gapSnapClose){display:none !important;}
+    html:has(#panel-reality:not([hidden])) :is(#panel-reality .panel-head, .gap-intro-row, .gap-export, .gap-route-note, .gap-grid, .gap-capture, .gap-map, .gap-picker, .gap-settings, .gap-filters, .gap-paste, .gap-cause .btn, .gap-waitlist, .gap-dir, #gapDirErr, .gap-reminder, .gap-share, #gapSnapClose){display:none !important;}
     html:has(#panel-reality:not([hidden])) .gap-print-head{display:block;margin:0 0 12px;font-size:12px;color:#333;line-height:1.6;}
     html:has(#panel-reality:not([hidden])) .gap-print-head b{display:block;font-size:16px;color:#111;}
     html:has(#panel-reality:not([hidden])) :is(#gapOut, #gapSnap) .st-table-wrap{overflow:visible !important;max-height:none !important;background:#fff !important;border-color:#ccc !important;}
@@ -1289,6 +1303,11 @@
             <span class="gap-err" id="gapTradesErr" role="alert"></span>
           </div>
         </div>
+        <div class="gap-capture" id="gapCapture" hidden>
+          <button class="btn ghost small" id="gapCaptureOpen" type="button" aria-expanded="false" aria-controls="gapCapturePanel">Live capture (beta)</button>
+          <span class="gap-note">Optional: let PineCheck keep your alerts as they fire, in place of the Alerts log export.</span>
+          <div class="gap-capture-panel" id="gapCapturePanel" hidden></div>
+        </div>
         <p class="gap-route-note" id="gapRouteNote" role="status"></p>
         <div class="gap-map" id="gapAlertsMap" hidden></div>
         <div class="gap-map" id="gapTradesMap" hidden></div>
@@ -1302,8 +1321,8 @@
         <div id="gapOut" hidden></div>
         <div id="gapSnap" hidden></div>
         <div class="st-note" id="gapLimits">
-          A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.<br>
-          Only the last 30 days and the last 100 triggers per alert are available.<br>
+          <span id="gapLimitGhost">A ghost means no alert was logged for that backtest signal. The log cannot show whether the alert was active at that moment.</span><br>
+          <span id="gapLimitLog">Only the last 30 days and the last 100 triggers per alert are available.</span><br>
           Works for strategies only; indicators have no trade list.<br>
           Files are read in the browser and never uploaded.<br>
           Descriptive, not advice.
