@@ -71,17 +71,43 @@ export function parseCode(text) {
   return m ? { hookId: m[1], readKey: m[2] } : null;
 }
 
-/** Times with no record, oldest first: `down` when the server was not running (cut to the
- *  life of the inbox), `rate` and `full` when it turned alerts away (n of them). */
+/* The server's reasons for turning an alert away, in the words the notes use. */
+const REFUSAL = { rate: 'rate', cap: 'full', size: 'size', io: 'error' };
+
+/** Times with no record, oldest first: `down` when the server was not running or not
+ *  answering (cut to the life of the inbox), and one entry per window in which it turned
+ *  alerts away (n of them): `rate`, `full`, `size` or `error`. */
 export function captureGaps(outages, rejected, createdAt) {
   const gaps = [];
   for (const o of outages || []) {
-    if (!(o.to > createdAt)) continue;
+    if (!o || !(o.to > createdAt)) continue;
     gaps.push({ from: Math.floor(Math.max(o.from, createdAt) / 1000), to: Math.ceil(o.to / 1000), reason: 'down', n: 0 });
   }
-  for (const [key, reason] of [['rate', 'rate'], ['cap', 'full']]) {
-    const r = rejected && rejected[key];
-    if (r && r.n > 0 && r.first !== null) gaps.push({ from: Math.floor(r.first / 1000), to: Math.ceil(r.last / 1000), reason, n: r.n });
+  for (const w of rejected || []) {
+    if (!w || !REFUSAL[w.reason] || !(w.n > 0)) continue;
+    gaps.push({ from: Math.floor(w.from / 1000), to: Math.ceil(w.to / 1000), reason: REFUSAL[w.reason], n: w.n });
   }
   return gaps.sort((a, b) => a.from - b.from);
+}
+
+/** A backtest signal with no alert is a ghost only if PineCheck was recording at the time.
+ *  One whose match window (its UTC time, give or take tolSec, the matcher's own tolerance)
+ *  meets a gap gets the status 'outside': it is left out of the comparison, like a signal
+ *  outside the live window. `left` counts them per gap, under the first gap each one meets.
+ *  The status list passed in is not changed. */
+export function markUnrecorded(slots, status, gaps, offsetSec, tolSec) {
+  const out = status.slice();
+  const left = (gaps || []).map(() => 0);
+  let total = 0;
+  if (!left.length) return { status: out, left, total };
+  for (let i = 0; i < slots.length; i++) {
+    if (out[i] !== 'ghost') continue;
+    const utc = slots[i].t - offsetSec;
+    const g = gaps.findIndex((gap) => utc + tolSec >= gap.from && utc - tolSec <= gap.to);
+    if (g < 0) continue;
+    out[i] = 'outside';
+    left[g] += 1;
+    total += 1;
+  }
+  return { status: out, left, total };
 }

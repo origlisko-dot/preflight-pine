@@ -2,7 +2,7 @@
 // into the Alerts-log CSV text the Reality tab already reads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventsToCsv, eventTime, hookTemplate, hookUrl, captureGaps, makeCode, parseCode } from '../site/gap/capture.js';
+import { eventsToCsv, eventTime, hookTemplate, hookUrl, captureGaps, markUnrecorded, makeCode, parseCode } from '../site/gap/capture.js';
 import { parseCsv } from '../site/gap/csv.js';
 import { parseTrades } from '../site/gap/parse-trades.js';
 import { parseAlerts } from '../site/gap/parse-alerts.js';
@@ -108,12 +108,13 @@ test('hookUrl, makeCode and parseCode', () => {
   for (const bad of ['', 'pc1.' + hookId, 'pc2.' + hookId + '.' + readKey, 'pc1.' + hookId.toUpperCase() + '.' + readKey, code + '.x', 'https://x/#' + code, null, undefined]) assert.equal(parseCode(bad), null);
 });
 
-test('captureGaps: outages after the inbox was opened, and refusals, oldest first', () => {
-  const none = { cap: { n: 0, first: null, last: null }, rate: { n: 0, first: null, last: null } };
-  assert.deepEqual(captureGaps([], none, 1000), []);
+test('captureGaps: outages after the inbox was opened, and refusal windows, oldest first', () => {
+  assert.deepEqual(captureGaps([], [], 1000), []);
+  assert.deepEqual(captureGaps(undefined, undefined, 1000), []);
   const gaps = captureGaps(
     [{ from: 500_000, to: 900_000 }, { from: 2_000_000, to: 2_600_000 }, { from: 100, to: 400 }],
-    { cap: { n: 7, first: 5_000_000, last: 6_000_000 }, rate: { n: 2, first: 1_000_000, last: 1_000_000 } },
+    [{ reason: 'cap', from: 5_000_000, to: 6_000_000, n: 7 }, { reason: 'rate', from: 1_000_000, to: 1_000_000, n: 2 }, { reason: 'size', from: 7_000_000, to: 7_000_500, n: 1 },
+      { reason: 'io', from: 8_000_000, to: 8_000_000, n: 3 }, { reason: 'made-up', from: 1, to: 2, n: 1 }, null],
     600_000,
   );
   assert.deepEqual(gaps, [
@@ -121,5 +122,34 @@ test('captureGaps: outages after the inbox was opened, and refusals, oldest firs
     { from: 1000, to: 1000, reason: 'rate', n: 2 },
     { from: 2000, to: 2600, reason: 'down', n: 0 },
     { from: 5000, to: 6000, reason: 'full', n: 7 },
+    { from: 7000, to: 7001, reason: 'size', n: 1 },
+    { from: 8000, to: 8000, reason: 'error', n: 3 },
   ], 'in seconds, like every other time in the Reality tab; an outage is cut to the life of the inbox');
+});
+
+test('markUnrecorded: a ghost inside a gap is not called a ghost; everything else is untouched', () => {
+  const slots = [10_000, 13_600, 17_200, 20_800].map((utc) => ({ t: utc + 10800 }));
+  const status = ['ghost', 'matched', 'ghost', 'ghost'];
+  const gaps = [{ from: 13_000, to: 13_700, reason: 'down', n: 0 }, { from: 17_250, to: 17_260, reason: 'full', n: 4 }];
+  assert.deepEqual(markUnrecorded(slots, status, gaps, 10800, 60), { status: ['ghost', 'matched', 'outside', 'ghost'], left: [0, 1], total: 1 },
+    'the matched signal beside the first gap stays matched');
+  assert.deepEqual(status, ['ghost', 'matched', 'ghost', 'ghost'], 'the list it was given is not changed');
+  assert.deepEqual(markUnrecorded(slots, status, gaps, 10800, 3600), { status: ['outside', 'matched', 'outside', 'outside'], left: [2, 1], total: 3 },
+    'the window around a signal is the matcher\'s own tolerance; a signal is counted under the first gap it meets');
+  assert.deepEqual(markUnrecorded(slots, status, [], 10800, 60), { status, left: [], total: 0 });
+  assert.deepEqual(markUnrecorded(slots, ['outside', 'dropped', 'matched', 'matched'], gaps, 10800, 3600).total, 0, 'only a ghost is looked at');
+});
+
+/* B14: a gap that covers one of the sample's two ghost signals. */
+test('B14 a signal that falls in a time with no record is left out, not counted as never fired', () => {
+  const alerts = parseAlerts(parseCsv(SAMPLE_ALERTS_CSV)).alerts.filter((a) => a.name === 'Trend Rider');
+  const { slots, trades } = parseTrades(parseCsv(SAMPLE_TRADES_CSV));
+  const o = { offsetSec: 10800, tolSec: 3600, windowStart: alerts[0].t, windowEnd: alerts.at(-1).t, entriesOnly: false };
+  const match = matchSlots(slots, alerts, o);
+  const ghostAt = match.status.indexOf('ghost');
+  const utc = slots[ghostAt].t - 10800;
+  const marked = markUnrecorded(slots, match.status, [{ from: utc - 5, to: utc + 20, reason: 'down', n: 0 }], 10800, 60);
+  assert.equal(marked.total, 1);
+  const report = buildReport(slots, trades, alerts, { ...match, status: marked.status }, 10800);
+  assert.deepEqual([report.matched, report.ghost, report.outsideWindow], [10, 1, 1]);
 });
