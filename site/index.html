@@ -13,6 +13,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://preflight-pine-production.up.railway.app/og/pinecheck-og.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='%230C1310'/%3E%3Crect x='1' y='1' width='32' height='32' rx='8' fill='none' stroke='rgba(47,191,113,0.45)' stroke-width='1.5'/%3E%3Cpath d='M17 6 L23.5 14 H10.5 Z' fill='rgba(47,191,113,0.4)'/%3E%3Cpath d='M10 20.5 L15 25.5 L24.5 14.5' stroke='%232FBF71' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#070C0A">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=GFS+Didot&family=Frank+Ruhl+Libre:wght@400;500;700&family=Heebo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -306,6 +309,7 @@
   .flyout-item:hover{background:var(--glass-strong);color:var(--text);}
   .flyout-item.danger:hover{color:var(--error);}
   .flyout-item svg{flex:0 0 auto;opacity:.8;}
+  .flyout-item[hidden]{display:none;}
 
   .profile-chip-wrap{position:relative;display:none;flex:0 0 auto;}
   .profile-chip-wrap.show{display:block;}
@@ -1122,6 +1126,10 @@
             <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><rect x="2.5" y="4" width="15" height="12" rx="2.5" stroke="currentColor" stroke-width="1.4"></rect><path d="M8.5 8v4l3.5-2z" fill="currentColor"></path></svg>
             <span>מדריך</span>
           </a>
+          <button class="flyout-item" id="installBtn" type="button" role="menuitem" hidden>
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M10 3v9M6.5 8.5L10 12l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path><path d="M4 14v1.5A1.5 1.5 0 005.5 17h9a1.5 1.5 0 001.5-1.5V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path></svg>
+            <span>Install app</span>
+          </button>
           <button class="flyout-item danger" id="signOutBtn" type="button" role="menuitem">
             <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M8 4H5.5a1.5 1.5 0 00-1.5 1.5v9A1.5 1.5 0 005.5 16H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path><path d="M12 13l3.5-3.5L12 6M15 9.5H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
             <span>התנתק</span>
@@ -2526,6 +2534,32 @@ document.getElementById('signOutBtn').addEventListener('click', () => {
   profileChipWrap.classList.remove('show');
   window.location.href = 'login.html';
 });
+
+/* ---------- install as an app ----------
+   The entry shows only when the browser says the app can be installed, and goes away once it
+   is. preventDefault stops Chrome's own small banner on phones; the browser's menu entry and
+   address-bar button are not affected. */
+(function initInstall(){
+  const btn = document.getElementById('installBtn');
+  if (!btn) return;
+  let offer = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    offer = e;
+    btn.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    offer = null;
+    btn.hidden = true;
+  });
+  btn.addEventListener('click', () => {
+    if (!offer) return;
+    const e = offer;
+    offer = null; /* one offer shows one prompt */
+    btn.hidden = true;
+    Promise.resolve().then(() => e.prompt()).catch(() => {});
+  });
+})();
 
 /* ---------- overflow menus: profile chip + "more" tabs ---------- */
 (function wireFlyout(triggerId, menuId, wrapSelector){
@@ -7665,6 +7699,13 @@ window.TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
 })();
 </script>
 <script type="module" src="gap/ui.js"></script>
+<script>
+/* Offline support. sw.js keeps a copy of the app for when there is no network. Online, every
+   file still comes from the server. */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+</script>
 <script>
 /* The Tweaks panel is a design-host tool. React and Babel load only when this page is
    embedded in one; a regular visitor makes no CDN request. The two text/babel tags

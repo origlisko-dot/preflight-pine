@@ -847,6 +847,49 @@ console.log('[11] Stage 7: Reality depth');
   else fail('the Edge repaint flag still says "looks better than live", or does not condition R9');
 }
 
+/* ---------- [12] Stage 8: installable app ---------- */
+console.log('[12] Stage 8: installable app');
+{
+  let swJs = '';
+  try { swJs = readFileSync(join(SITE, 'sw.js'), 'utf8'); } catch { swJs = ''; }
+  const swCode = swJs.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  /* The worker's behaviour is tested in tests/sw.test.mjs. These anchors pin how it is wired in. */
+  if (/if \('serviceWorker' in navigator && \/\^https\?:\$\/\.test\(location\.protocol\)\)[\s\S]{0,200}navigator\.serviceWorker\.register\('sw\.js'\)/.test(indexHtml)) ok('the app registers sw.js, and only when it is served over http(s)');
+  else fail('index.html does not register sw.js behind an http(s) check');
+
+  const others = ['home.html', 'pricing.html', 'docs.html', 'login.html', 'demo.html']
+    .filter((f) => /serviceWorker|rel="manifest"/.test(readFileSync(join(SITE, f), 'utf8')));
+  if (!others.length) ok('only the app registers the worker and links the manifest');
+  else fail('a page other than the app registers a worker or links the manifest: ' + others.join(', '));
+
+  if (swJs && !/https?:\/\//.test(swCode) && !/importScripts/.test(swCode)) ok('the service worker names no other host and imports nothing');
+  else fail('sw.js is missing, names another host or imports a script');
+
+  /* Install entry: hidden until the browser offers an install, hidden again once installed. */
+  const install = (indexHtml.match(/\(function initInstall\(\)\{[\s\S]*?\n\}\)\(\);/) || [''])[0];
+  if (/<button class="flyout-item" id="installBtn" type="button" role="menuitem" hidden>/.test(indexHtml)
+    && /\.flyout-item\[hidden\]\{display:none;\}/.test(indexHtml)
+    && /addEventListener\('beforeinstallprompt'[\s\S]*?btn\.hidden = false/.test(install)
+    && /addEventListener\('appinstalled'[\s\S]*?btn\.hidden = true/.test(install)
+    && /\.prompt\(\)/.test(install)) ok('"Install app" is hidden until the browser offers it and after the app is installed');
+  else fail('the install entry is missing, starts visible, or does not follow beforeinstallprompt / appinstalled');
+
+  /* Docs: how to install, and what offline does and does not cover. */
+  const installDoc = (docsHtml.match(/<section class="sec" id="install">[\s\S]*?<\/section>/) || [''])[0];
+  const missing = [
+    ['Add to Home Screen', 'the iPhone steps'], ['Install app', 'the menu entry'], ['after one visit with a network', 'when offline starts to work'],
+    ['always the latest version', 'that online use is never stale'], ['keeps its own storage', 'the iPhone storage note'], ['no app store', 'that no store is involved'],
+  ].filter(([s]) => !installDoc.includes(s)).map(([, what]) => what);
+  if (!missing.length && /<a href="#install"/.test(docsHtml)) ok('the docs explain installing and offline use');
+  else fail('docs #install is missing or does not cover: ' + (missing.join(', ') || 'a link in the contents'));
+
+  let rootPkg = {};
+  try { rootPkg = JSON.parse(readFileSync(join(SITE, '..', 'package.json'), 'utf8')); } catch { rootPkg = {}; }
+  if (/tests\/sw\.test\.mjs/.test((rootPkg.scripts || {}).test || '')) ok('npm test runs the service worker tests');
+  else fail('package.json "test" does not run tests/sw.test.mjs');
+}
+
 /* ---------- summary ---------- */
 console.log('');
 if (failures.length) {
