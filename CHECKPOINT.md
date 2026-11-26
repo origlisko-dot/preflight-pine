@@ -31,7 +31,7 @@
 | `demo.html` | 24KB | 409 | סרטון מוצר מונפש (React + animations.jsx) |
 | `animations.jsx` | 29KB | 856 | מנוע טיימליין לדמו (Stage/Sprite/easing) |
 | `tweaks-panel.jsx` | 25KB | 541 | פאנל כוונון עיצוב צף (React, אופציונלי) |
-| `package.json` / `railway.json` | — | — | קונפיג פריסה (`npx serve`) |
+| `package.json` | — | — | קונפיג פריסה: `scripts.start` מריץ `npx serve` |
 
 **מפת ניווט בין הדפים:** home ↔ docs ↔ login ↔ pricing ↔ index (האפליקציה). כל הקישורים אומתו — אף אחד לא שבור.
 
@@ -124,7 +124,7 @@
 
 - **GitHub:** `origlisko-dot/preflight-pine`
 - **Railway:** פרויקט `0132eb33-6c8c-4963-9069-d7d1cf365ca8`, URL: `https://preflight-pine-production.up.railway.app`
-- **מנגנון:** Railway בונה משורש המאגר. `railway.json` ו-`package.json` שבשורש מריצים `npx serve site -l $PORT`; ‏auto-deploy בכל דחיפה ל-`main` ב-GitHub.
+- **מנגנון:** Railway בונה משורש המאגר. אין קובץ קונפיג של Railway: `railway.json` (וגם `site/railway.json`, שלא היה בשימוש) הוסרו ב-2026-11-26, כי Railway מפסיקה לקרוא קובצי Config as Code ב-2026-12-01 ("hard cutoff"), ובלוח הבקרה השדות נעולים כל עוד הקובץ קיים. פקודת ההפעלה היא `scripts.start` ב-`package.json` שבשורש (`npx --yes serve site -l $PORT`), ש-Railway מזהה לבד; ה-builder ומדיניות ה-restart נמצאים בהגדרות השירות בלוח הבקרה. ‏auto-deploy בכל דחיפה ל-`main` ב-GitHub.
 - **Remote:** `origin` חובר מחדש ב-2026-11-13. ההיסטוריה ב-GitHub (commit יחיד `791f031` מ-2026-07-01, מבנה שטוח) מוזגה לתוך `main` עם `--allow-unrelated-histories`, בלי force push.
 - **מקומית:** `.claude/launch.json` מגדיר שרת "pinecheck" עם `autoPort:true` (הפורט 3457 מועדף, נופל לפורט פנוי).
 - כל דחיפה מעלה את השינויים לאוויר מיד, ולכן דורשת אישור מפורש.

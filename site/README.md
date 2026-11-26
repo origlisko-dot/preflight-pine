@@ -18,10 +18,11 @@ npm start          # serves on http://localhost:3000
 ```
 
 ## Deploy (Railway, static)
-Railway builds from the repository root. The root `railway.json` and `package.json`
-serve this folder with `npx serve site -l $PORT`; a push to `main` on GitHub deploys.
-The `railway.json` and `package.json` in this folder are only for running from here
-(`cd site && npm start`).
+Railway builds from the repository root. The `start` script of the root `package.json`
+serves this folder with `npx serve site -l $PORT`; a push to `main` on GitHub deploys.
+There is no Railway config file: Railway stops reading `railway.json` on 2026-12-01, so
+the builder and the restart policy are set in the service's settings on Railway.
+The `package.json` in this folder is only for running from here (`cd site && npm start`).
 
 ## Notes for maintainers
 - Design system lives in the `:root` CSS custom properties at the top of each

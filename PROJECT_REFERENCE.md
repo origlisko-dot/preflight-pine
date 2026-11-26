@@ -70,7 +70,7 @@ site/                ← ★ המימוש הרץ/נפרס — כאן עובדי�
   docs.html          — מדריך מלא עם קטלוג כל הכללים
   demo.html          — וידאו-מוצר מונפש ~60 שנ' (מוטמע ב-home וב-docs)
   tweaks-panel.jsx   — פאנל Tweaks אופציונלי (CDN React)
-  package.json / railway.json / README.md
+  package.json / README.md
 ```
 
 מבנה `index.html` פנימי: `<style>` ראשי (מערכת העיצוב) → `<style id="tweakSkin">` →
@@ -181,7 +181,7 @@ splash → topbar → 6 פאנלי טאבים → footer → ספריית charts
 
 - **GitHub**: `origlisko-dot/preflight-pine` · **Railway**: פרויקט
   `0132eb33-6c8c-4963-9069-d7d1cf365ca8` · **URL חי**: `https://preflight-pine-production.up.railway.app`
-- Railway בונה משורש המאגר ומריץ `npx serve site -l $PORT` (`railway.json` שבשורש);
+- Railway בונה משורש המאגר ומריץ `npx serve site -l $PORT` (`scripts.start` ב-`package.json` שבשורש; `railway.json` הוסר ב-2026-11-26, כי Railway מפסיקה לקרוא אותו ב-2026-12-01);
   עדכון = דחיפה ל-`main` ב-GitHub (autodeploy) או `railway link … && railway up`.
 - מקומית: `npm start` מהשורש, או `cd site && npm start` → `http://localhost:3000`.
 - המאגר המקומי מחובר ל-`origin` מאז 2026-11-13 והענף הפעיל הוא `main`.
