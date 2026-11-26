@@ -5,6 +5,6 @@
   "description": "PineCheck - Reality Gap report and static checks for Pine Script v6. The site lives in site/.",
   "scripts": {
     "start": "npx --yes serve site -l ${PORT:-3000}",
-    "test": "node tests/regression.mjs && node --test tests/gap.test.mjs"
+    "test": "node tests/regression.mjs && node --test tests/gap.test.mjs tests/sw.test.mjs"
   }
 }
