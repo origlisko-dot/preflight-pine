@@ -63,7 +63,7 @@ uploaded", "no server", "two files" as the only way in.
 > read, and the times and counts of deliveries PineCheck turned away. PineCheck does not save
 > your address or your browser to disk; when you open an inbox your address is held in memory
 > for up to a day, to limit how many one address can open. Railway, the host, keeps its own log
-> of every request for N days: address, browser, time and path, and the path of a webhook
+> of every request for 7 days: address, browser, time and path, and the path of a webhook
 > delivery contains your webhook address.
 >
 > An inbox that has received no alert is deleted after 30 days in which it was not opened or
@@ -91,8 +91,9 @@ uploaded", "no server", "two files" as the only way in.
 > each delivery in its Webhook status column. After a stop one alert can also appear twice,
 > because TradingView sends it again.
 
-N is the log retention of the Railway plan in use, read off at gate P-1 (7 days on Hobby, 30 on
-Pro at the time of writing).
+The 7 days are the log retention of the Railway plan in use. Read off at gate P-1 on 2026-11-29:
+the workspace is on Hobby (Railway CLI, `workspace.plan`), and Railway's logs page lists 7 days
+for Hobby (30 for Pro). If the plan changes, this number changes with it.
 
 ## New: docs, Reality section
 
