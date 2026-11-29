@@ -414,6 +414,7 @@ export function summaryText(report, meta) {
     ...(meta.sample ? ['Sample data, not a real strategy.'] : []),
     'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd),
     'Alerts compared: ' + meta.alertNames.join(', '),
+    ...(meta.capture ? ["Alerts: captured by PineCheck's server, not exported from TradingView's log."] : []),
     ...(meta.capped && meta.capped.length
       ? ["Probably truncated by TradingView's 100-trigger limit: " + meta.capped.map((c) => c.name + (c.ticker ? ' (' + c.ticker + ')' : '')).join(', ')]
       : []),
@@ -424,7 +425,9 @@ export function summaryText(report, meta) {
     'Match rate: ' + (report.matchRate === null ? '—' : (report.matchRate * 100).toFixed(1) + '%'),
   ];
   if (report.delay) {
-    lines.push('Delay to TradingView fire time: median ' + fmtDelay(report.delay.p50)
+    /* Captured alerts with no fire time in their message are timed by their arrival. */
+    const arrivals = meta.capture && Number(meta.capture.arrivalTimed) > 0;
+    lines.push((arrivals ? "Delay to the alert's time" : 'Delay to TradingView fire time') + ': median ' + fmtDelay(report.delay.p50)
       + delayParts(report.delay).map((p) => ', ' + p).join('')
       + (report.delay.early ? ', ' + report.delay.early + ' before the listed trade time' : ''));
   }
