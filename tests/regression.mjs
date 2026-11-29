@@ -673,8 +673,10 @@ console.log('[11] Stage 7: Reality depth');
   /* Task 2: TradingView's limits, the live window, the export reminder */
   const limits = await import(new URL('../site/gap/limits.js', import.meta.url));
   const limitLine = 'Only the last ' + limits.LOG_RETENTION_DAYS + ' days and the last ' + limits.TRIGGERS_PER_ALERT + ' triggers per alert are available.';
-  if (indexHtml.includes(limitLine) && docsHtml.includes(limitLine)) ok('the app and the docs state the log limits from the same constants');
-  else fail('index.html or docs.html no longer says "' + limitLine + '"');
+  /* With live capture the docs name the exported log, since captured alerts have other limits. */
+  const docsLimitLine = 'In an exported Alerts log only the last ' + limits.LOG_RETENTION_DAYS + ' days and the last ' + limits.TRIGGERS_PER_ALERT + ' triggers per alert are available.';
+  if (indexHtml.includes(limitLine) && docsHtml.includes(docsLimitLine)) ok('the app and the docs state the log limits from the same constants');
+  else fail('index.html no longer says "' + limitLine + '", or docs.html no longer says "' + docsLimitLine + '"');
   const getInputs = (gapUi.match(/function getMatchInputs\(\) \{[\s\S]*?\n\}/) || [''])[0];
   const cmp = (gapUi.match(/function compare\(\) \{[\s\S]*?\n\}/) || [''])[0];
   if (/liveWindow\(/.test(getInputs) && /matchSlots\(inp\.slots, inp\.compared/.test(cmp) && /buildReport\(inp\.slots, inp\.trades, inp\.compared/.test(cmp)

@@ -18,6 +18,7 @@ import { matchSlots } from '../site/gap/match.js';
 import { buildReport } from '../site/gap/report.js';
 import { suggestDirection, alertAction } from '../site/gap/payload.js';
 import { SAMPLE_TRADES_CSV, SAMPLE_ALERTS_CSV } from '../site/gap/samples.js';
+import { readFileSync } from 'node:fs';
 
 const T = Date.UTC(2026, 10, 1, 12, 0, 5);
 const ev = (seq, body, t = T, ct = 'application/json') => ({ seq, t, ct, body });
@@ -263,4 +264,32 @@ test('the copied summary of a captured report does not name a fire time it does 
   const arrived = summaryText(report, { ...meta, capture: { arrivalTimed: 2 } });
   assert.ok(arrived.includes("Delay to the alert's time: median") && !arrived.includes('TradingView fire time'));
   assert.ok(!summaryText(report, meta).includes('captured by PineCheck'));
+});
+
+/* The pages quote the server's limits as plain text. Each number below is built from
+   server/config.mjs, so a changed limit fails here until the pages say the new one. */
+const pageText = (f) => readFileSync(new URL('../site/' + f, import.meta.url), 'utf8')
+  .replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+const thousands = (x) => x.toLocaleString('en-US');
+const CAPTURE_SENTENCE = "Live capture is optional. If you turn it on, TradingView sends your alerts to PineCheck's server at Railway. PineCheck keeps up to "
+  + thousands(CONFIG.maxEvents) + ' of them per inbox for up to ' + CONFIG.retentionDays + ' days, or until you delete them.';
+
+test('every page that mentions live capture gives its limits as the server has them', () => {
+  for (const f of ['index.html', 'home.html', 'pricing.html', 'docs.html', 'login.html']) {
+    assert.ok(pageText(f).includes(CAPTURE_SENTENCE), f + ' does not carry the live capture sentence with the server limits');
+  }
+});
+
+test('every number in the docs text about live capture is the server limit it names', () => {
+  const docs = pageText('docs.html');
+  const phrases = [
+    'deleted after ' + CONFIG.emptyInboxDays + ' days in which it was not opened or read',
+    'no alert and no read for ' + CONFIG.idleInboxDays + ' days',
+    CONFIG.retentionDays + ' days, ' + thousands(CONFIG.maxEvents) + ' alerts and ' + CONFIG.maxInboxBytes / 1e6 + ' MB per inbox, '
+      + CONFIG.maxBodyBytes / 1024 + ' KB per message, ' + CONFIG.alertsPerMinute + ' alerts a minute',
+    'a stop longer than ' + CONFIG.outageMs / 1000 + ' seconds',
+    'the last ' + CONFIG.maxRejectWindows + ' times it turned deliveries away',
+    'keeps your alerts for up to ' + CONFIG.retentionDays + ' days',
+  ];
+  for (const p of phrases) assert.ok(docs.includes(p), 'docs.html does not say: ' + p);
 });

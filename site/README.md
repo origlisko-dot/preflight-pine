@@ -2,7 +2,7 @@
 
 This folder is the **runnable, deployable** implementation of the Claude Design
 handoff (source design bundle lives in `../project/`). It's a self-contained
-static site — no backend, no build step.
+static site with no build step. The optional live capture server is in `../server/`.
 
 ## Pages
 - `index.html` — the app (Reality / Check / Performance / Library, plus Labs: Tester / Chart / Patterns)

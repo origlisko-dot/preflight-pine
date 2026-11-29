@@ -123,8 +123,12 @@ try {
   cpSync(join(REPO, 'site'), COPY, { recursive: true });
   const cfg = join(COPY, 'config.js');
   const cfgText = readFileSync(cfg, 'utf8');
-  check('the copy of config.js had an empty captureUrl to fill in', cfgText.includes("captureUrl: ''"));
-  writeFileSync(cfg, cfgText.replace("captureUrl: ''", "captureUrl: '" + CAP + "'"));
+  /* The site may already name the live server; the copy always points at the one in this
+     process, so the check never reaches the real one. */
+  const local = cfgText.replace(/captureUrl: '[^']*'/, "captureUrl: '" + CAP + "'");
+  if (!local.includes("captureUrl: '" + CAP + "'")) throw new Error('config.js has no captureUrl line to point at the local capture server');
+  writeFileSync(cfg, local);
+  check('the copy of config.js points at the capture server in this process', readFileSync(cfg, 'utf8').includes("captureUrl: '" + CAP + "'"));
   await startSite();
   await cdpJson('/json/version');
 

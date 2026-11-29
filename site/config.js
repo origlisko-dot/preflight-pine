@@ -6,5 +6,5 @@
    commit that fills it in must also carry the privacy copy: tests/regression.mjs checks both. */
 window.PC_CONFIG = Object.freeze({
   waitlistUrl: 'https://docs.google.com/forms/d/e/1FAIpQLSftD-I94g0QaApZBr4Zvfd0phSPo-wuJHpX3qPBWB_TysoQaQ/viewform',
-  captureUrl: '',
+  captureUrl: 'https://pinecheck-capture-production.up.railway.app',
 });
