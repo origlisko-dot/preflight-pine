@@ -28,6 +28,11 @@ import {
   NAME_HINT, STORAGE_FAILED_TEXT, CODE_CHANGED_TEXT, ROTATE_UNSURE_TEXT, CONNECT_ADDRESS_NOTE, EMPTY_INBOX_NOTE, NO_ALERTS_TEXT,
   REFUSAL_LIST_FULL_NOTE, CAPTURE_GHOST_NOTE, CAPTURE_NON_CODE_CAUSE, GHOST_WORDS, inboxLine,
 } from './capture.js';
+import {
+  DEFAULT_LOOKBACK_DAYS, splitInboxEvents, assembleBacktestRuns, runToTradesCsv, tfToBarSec,
+  pineExportSnippet, backtestRunLabel, incompleteRunText, backtestNotes,
+  BT_BETA_LINE, BT_TIMING_NOTE, BT_PRIVACY_NOTE, BT_STEPS, NO_BACKTEST_TEXT, BT_DELAY_DEF_FILE, BT_DELAY_DEF_CAPTURE,
+} from './backtest-capture.js';
 import { captureBase, createInbox, rotateHook, removeInbox, inboxInfo, listEvents } from './capture-client.js';
 
 /* Form that collects "keep my history" interest. Empty = the line stays hidden. */
@@ -68,6 +73,9 @@ const FILES = {
     parse: parseTrades,
     labels: { tradeNo: 'trade number', type: 'type (entry / exit)', time: 'date and time' },
     csv: null, text: null, overrides: {}, mapFields: [], sample: false, saved: false,
+    /* Set when the trades were exported from Pine via live capture instead of a dropped CSV:
+       { run, receivedAt, s, sym, tf, fi, d, closedCount, openCount }. Null for a file. */
+    capture: null,
   },
 };
 
@@ -134,8 +142,9 @@ function loadText(key, text, sample = false, saved = false, capture = null) {
   const f = FILES[key];
   $(f.ids.err).textContent = '';
   f.csv = null; f.overrides = {}; f.mapFields = []; f.sample = sample; f.saved = saved;
-  /* Any new alerts text replaces the record of how the old one was captured. */
+  /* Any new alerts or trades text replaces the record of how the old one was captured. */
   if (key === 'alerts') { f.capture = capture; renderLimitLines(); slotGen += 1; }
+  if (key === 'trades') { f.capture = capture; tradesSlotGen += 1; }
   /* Kept so the report can be saved: a saved report is its two files plus settings. */
   f.text = text;
   $(f.ids.map).hidden = true;
@@ -171,8 +180,12 @@ function applyFile(key) {
     const skipped = r.skipped;
     const read = f.csv.rows.length - skipped;
     const rowsWord = (n) => n + (n === 1 ? ' row' : ' rows');
-    setStatus(key, rowsWord(read) + ' read' + (skipped ? ', ' + rowsWord(skipped) + ' skipped (unreadable date or type)' : '')
-      + (f.sample ? ' (sample data)' : f.saved ? ' (saved report)' : f.capture ? ' (captured alerts)' : ''), true);
+    const sourceTag = f.sample ? ' (sample data)'
+      : f.saved ? ' (saved report)'
+        : f.capture
+          ? (key === 'alerts' ? ' (captured alerts)' : ' (from Pine' + (f.capture.sym ? ' · ' + f.capture.sym : '') + (f.capture.tf ? ' · ' + f.capture.tf : '') + ')')
+          : '';
+    setStatus(key, rowsWord(read) + ' read' + (skipped ? ', ' + rowsWord(skipped) + ' skipped (unreadable date or type)' : '') + sourceTag, true);
     if (key === 'alerts') {
       state.alertsAll = r.alerts; state.alertsSkipped = skipped;
       state.hasMessage = r.hasMessage;
@@ -182,8 +195,17 @@ function applyFile(key) {
     } else {
       state.slots = r.slots; state.trades = r.trades; state.tradesSkipped = skipped;
       state.pnlColumn = r.columns.pnl ?? null;
-      state.barSec = inferBarSeconds(r.slots);
+      const pineBar = f.capture ? tfToBarSec(f.capture.tf) : null;
+      state.barSec = pineBar || inferBarSeconds(r.slots);
       $('gapBarSel').value = state.barSec ? String(state.barSec) : '';
+      if (f.capture) {
+        /* Pine strategy.closedtrades.*_time() is always UTC UNIX time, so the offset is known UTC+0. */
+        state.offsetSec = 0;
+        state.offsetManual = true;
+        $('gapOffsetSel').value = '0';
+        $('gapOffsetNote').textContent = 'UTC (from Pine)';
+        $('gapOffsetNote').className = 'gap-note gap-ok';
+      }
     }
   }
   renderMapping(key);
@@ -461,7 +483,13 @@ function payloadHtml(report, p) {
       html += '<div class="st-note" id="gapDirResult" role="status">' + result + '</div>';
     }
   }
-  return html + '<div class="st-note">' + (p && p.captured ? 'Saving a report keeps the captured alerts and the List of trades, including these messages, in this browser.' : 'Saving a report keeps both files, including these messages, in this browser.') + '</div></div>';
+  return html + '<div class="st-note">' + (p && p.captured && p.fromPine
+    ? 'Saving a report keeps the captured alerts and the Pine backtest trades, including these messages, in this browser.'
+    : p && p.captured
+      ? 'Saving a report keeps the captured alerts and the List of trades, including these messages, in this browser.'
+      : p && p.fromPine
+        ? 'Saving a report keeps the Alerts log and the Pine backtest trades, including these messages, in this browser.'
+        : 'Saving a report keeps both files, including these messages, in this browser.') + '</div></div>';
 }
 
 /* The pasted script becomes the Check editor's script, so Check, the causes here and
@@ -521,6 +549,7 @@ function notesHtml(report, meta) {
   /* Captured alerts: signals left out because PineCheck was not recording get their own
      notes, one per gap, and are not counted again in the general line. */
   const capm = meta.capture || null;
+  const btCap = meta.tradesCapture || null;
   const outside = Number(report.outsideWindow) - (capm ? Number(capm.total) || 0 : 0);
   if (outside > 0) notes.push(fall(outside, 'backtest signal') + ' outside the live window and ' + (outside === 1 ? 'was' : 'were') + ' not compared.');
   if (capm) {
@@ -530,6 +559,10 @@ function notesHtml(report, meta) {
     if (capm.moreRefusals) notes.push(esc(REFUSAL_LIST_FULL_NOTE));
     notes.push('A report from captured alerts cannot be shared as a snapshot link yet.');
   }
+  if (btCap) {
+    notes.push(...backtestNotes(btCap).map(esc));
+    if (!capm) notes.push('A report from Pine-exported trades cannot be shared as a snapshot link yet.');
+  }
   if (report.ignored) notes.push(Number(report.ignored) + (report.ignored === 1 ? ' exit alert' : ' exit alerts') + ' ignored (entries-only mode).');
   if (report.alertsOutside) notes.push(fall(Number(report.alertsOutside), 'alert') + ' outside the backtest\'s date range and ' + (report.alertsOutside === 1 ? 'was' : 'were') + ' not compared.');
   if (notes.length) html += '<div class="st-note">' + notes.join('<br>') + '</div>';
@@ -538,8 +571,11 @@ function notesHtml(report, meta) {
   if (capm && dNotes.length) {
     /* No Alerts log file was used, so the definition that names one would not be true. */
     dNotes = dNotes.map((n) => (n === DELAY_DEF ? CAPTURE_DELAY_DEF : n));
+    if (btCap) dNotes = dNotes.map((n) => (n === CAPTURE_DELAY_DEF ? BT_DELAY_DEF_CAPTURE : n));
     const arrival = arrivalNote(Number(capm.arrivalTimed) || 0);
     if (arrival) dNotes.push(arrival);
+  } else if (btCap && dNotes.length) {
+    dNotes = dNotes.map((n) => (n === DELAY_DEF ? BT_DELAY_DEF_FILE : n));
   }
   if (dNotes.length) html += '<div class="st-note gap-delay-note">' + dNotes.map(esc).join('<br>') + '</div>';
   return html;
@@ -579,15 +615,16 @@ function reportHtml(report, meta) {
 
   html += '<div id="gapPayload">' + payloadHtml(report, meta.payload) + '</div>';
 
+  const noShare = !!(meta.capture || meta.tradesCapture);
   html += '<div class="gap-filters" role="group" aria-label="Filter events">'
     + filterChipsHtml(report)
     + '<span class="gap-spacer"></span>'
     + (meta.perf ? '<button class="btn ghost small" id="gapPerfBtn">Check this edge</button>' : '')
-    + (meta.capture ? '' : '<button class="btn ghost small" id="gapShareBtn" type="button" aria-expanded="false" aria-controls="gapSharePanel">Share snapshot</button>')
+    + (noShare ? '' : '<button class="btn ghost small" id="gapShareBtn" type="button" aria-expanded="false" aria-controls="gapSharePanel">Share snapshot</button>')
     + '<button class="btn ghost small" id="gapSaveBtn">Save report</button>'
     + '<button class="btn ghost small" id="gapPrintBtn">Print report</button>'
     + '<button class="btn ghost small" id="gapCopyBtn">Copy summary</button></div>';
-  if (!meta.capture) html += '<div id="gapSharePanel" class="gap-share" hidden>' + sharePanelHtml() + '</div>';
+  if (!noShare) html += '<div id="gapSharePanel" class="gap-share" hidden>' + sharePanelHtml() + '</div>';
 
   html += tableHtml(report);
   return html;
@@ -715,6 +752,7 @@ function snapshotHtml(report, meta) {
 
 async function openSnapshotFromHash() {
   slotGen += 1;
+  tradesSlotGen += 1;
   const text = location.hash;
   closeSnapshot(false);
   const token = ++snapToken;
@@ -806,22 +844,25 @@ function compare() {
       + day(inp.compared[0].t) + ' – ' + day(inp.compared[inp.compared.length - 1].t) + ' UTC. Backtest: '
       + day(inp.slots[0].t - inp.offsetSec) + ' – ' + day(inp.slots[inp.slots.length - 1].t - inp.offsetSec) + ' UTC.</div>';
   } else {
+    const btCap = FILES.trades.capture ? { ...FILES.trades.capture } : null;
     lastReport = report;
     lastMeta = {
       alertNames: inp.alertNames, barSec: inp.barSec, offsetSec: inp.offsetSec, windowStart: inp.windowStart, windowEnd: inp.windowEnd,
       sample: FILES.trades.sample && FILES.alerts.sample,
       entriesOnly: inp.entriesOnly, capped: inp.capped, alertsBeforeWindow: inp.alertsBeforeWindow,
       capture: captureMeta,
+      tradesCapture: btCap,
     };
     /* Recomputed on every compare, so a reopened saved report is judged against today.
        Captured alerts need no reminder to export a log again. */
     const nowSec = Math.floor(Date.now() / 1000);
     lastMeta.reminder = lastMeta.sample || captureMeta ? null : { plan: reminderPlan(inp.alerts, inp.windowEnd, nowSec), nowSec };
     const stats = tradeStats(inp.trades, match.status);
-    lastMeta.perf = stats ? { stats, pnlColumn: state.pnlColumn, sample: FILES.trades.sample, captured: !!captureMeta } : null;
+    lastMeta.perf = stats ? { stats, pnlColumn: state.pnlColumn, sample: FILES.trades.sample, captured: !!captureMeta, fromPine: !!btCap } : null;
     /* Selected alerts only: another alert's messages say nothing about this strategy. */
     lastMeta.payload = {
       captured: !!captureMeta,
+      fromPine: !!btCap,
       audit: auditPayloads(inp.alerts),
       suggestion: suggestDirection(inp.alerts),
       hasMessage: state.hasMessage,
@@ -855,6 +896,7 @@ function saveReport(btn) {
       /* Captured alerts: the times with no record, so the reopened report leaves out the same
          signals. No key, id or address is part of it. */
       capture: FILES.alerts.capture ? { since: FILES.alerts.capture.since, loadedAt: FILES.alerts.capture.loadedAt, arrivalTimed: FILES.alerts.capture.arrivalTimed, gaps: FILES.alerts.capture.gaps, moreRefusals: !!FILES.alerts.capture.moreRefusals } : null,
+      tradesCapture: FILES.trades.capture ? { ...FILES.trades.capture } : null,
     },
   };
   const s = serializeReport(entry);
@@ -880,7 +922,7 @@ function openReport(key) {
   $('gapRouteNote').textContent = '';
   const i = entry.inputs;
   const restore = (k, text, overrides) => {
-    loadText(k, text, entry.sample, !entry.sample, k === 'alerts' ? i.capture || null : null);
+    loadText(k, text, entry.sample, !entry.sample, k === 'alerts' ? i.capture || null : i.tradesCapture || null);
     if (Object.keys(overrides).length) { FILES[k].overrides = { ...overrides }; applyFile(k); }
   };
   restore('trades', i.tradesText, i.tradesOverrides);
@@ -953,7 +995,7 @@ function perfRealHtml(perf, capital) {
   if (outside) notes.push(plural(outside, 'trade', 'trades') + (perf.captured ? ' opened outside the live window, or in a time PineCheck was not recording, ' : ' opened outside the live window ') + (outside === 1 ? 'stays' : 'stay') + ' in both columns: nothing says whether ' + (outside === 1 ? 'it' : 'they') + ' would have fired.');
   if (noPnl) notes.push(plural(noPnl, 'trade has', 'trades have') + ' no P&amp;L in the file and ' + (noPnl === 1 ? 'is' : 'are') + ' left out.');
   notes.push('Removing ghost trades does not reproduce what live did; phantom alerts have no P&amp;L in the backtest.');
-  return '<div class="perf-real-h">' + (perf.sample ? 'From the sample List of trades' : 'From your List of trades') + '</div>'
+  return '<div class="perf-real-h">' + (perf.sample ? 'From the sample List of trades' : perf.fromPine ? 'From your Pine backtest' : 'From your List of trades') + '</div>'
     + '<div class="st-table-wrap"><table class="st-table perf-real-table"><thead><tr><th></th>'
     + '<th>Backtest, all trades</th><th>Backtest without ghost trades</th></tr></thead><tbody>'
     + row('Trades', (s) => s.count)
@@ -986,7 +1028,7 @@ function sendToPerformance() {
   window.__perfSource = { trades: all.pnls.map((pnl) => ({ pnl })), sample: perf.sample };
   const chip = $('perfAutoChip');
   chip.style.display = 'inline-flex';
-  chip.textContent = 'Filled from ' + (perf.sample ? 'the sample' : 'your') + ' List of trades · ' + plural(all.count, 'trade', 'trades')
+  chip.textContent = 'Filled from ' + (perf.sample ? 'the sample List of trades' : perf.fromPine ? 'your Pine backtest' : 'your List of trades') + ' · ' + plural(all.count, 'trade', 'trades')
     + (perf.pnlColumn ? ' · P&L column: ' + perf.pnlColumn : '');
   const box = $('perfReal');
   box.innerHTML = perfRealHtml(perf, prevCapital);
@@ -1136,10 +1178,11 @@ function onOutClick(e) {
    in a URL, a saved report or a link. */
 const CAP_STORE = 'pc.capture';
 const DEFAULT_ALERT_NAME = 'My strategy';
-const cap = { code: null, stored: false, label: DEFAULT_ALERT_NAME, view: 'consent', info: null, note: '', confirm: null, showCode: false, busy: false, read: false };
-/* Bumped whenever the Alerts slot is filled or a snapshot is opened, so an answer from the
+const cap = { code: null, stored: false, label: DEFAULT_ALERT_NAME, btDays: DEFAULT_LOOKBACK_DAYS, btOpen: false, btRuns: [], btSelected: '', view: 'consent', info: null, note: '', confirm: null, showCode: false, busy: false, read: false };
+/* Bumped whenever a slot is filled or a snapshot is opened, so an answer from the
    capture server that comes back late is not loaded over what the user did meanwhile. */
 let slotGen = 0;
+let tradesSlotGen = 0;
 
 function capRead() {
   try {
@@ -1148,13 +1191,14 @@ function capRead() {
       cap.code = v.code;
       cap.stored = true;
       if (typeof v.label === 'string' && v.label.trim()) cap.label = v.label.slice(0, 100);
+      if (Number.isInteger(v.btDays) && v.btDays >= 0 && v.btDays <= 3650) cap.btDays = v.btDays;
     }
   } catch (e) { /* storage is blocked or holds something else: start without a code */ }
 }
 /* True when the code is in this browser's storage. When it is not, the block says so. */
 function capWrite() {
   try {
-    if (cap.code) localStorage.setItem(CAP_STORE, JSON.stringify({ code: cap.code, label: cap.label }));
+    if (cap.code) localStorage.setItem(CAP_STORE, JSON.stringify({ code: cap.code, label: cap.label, btDays: cap.btDays }));
     else localStorage.removeItem(CAP_STORE);
     cap.stored = !!cap.code;
   } catch (e) {
@@ -1165,6 +1209,7 @@ function capWrite() {
 const capIds = () => parseCode(cap.code);
 const capLabel = () => cap.label.trim() || DEFAULT_ALERT_NAME;
 const capNotStored = () => (cap.code && !cap.stored ? ' ' + STORAGE_FAILED_TEXT : '');
+const capBtSnippet = () => pineExportSnippet({ name: capLabel(), lookbackDays: cap.btDays });
 
 function capBodyHtml() {
   const row = (inner) => '<div class="gap-capture-row">' + inner + '</div>';
@@ -1201,14 +1246,34 @@ function capBodyHtml() {
     + '<p class="st-note" id="gapCapCount">' + esc(cap.info
       ? inboxLine(cap.info.count, Math.floor(cap.info.createdAt / 1000), fmtUtc) + (cap.info.count === 0 ? ' ' + EMPTY_INBOX_NOTE : '')
       : cap.busy ? 'Checking the inbox…' : '') + '</p>';
+  if (cap.btRuns.length > 1) {
+    html += '<div class="st-field"><label for="gapCapBtRun">Backtest snapshot in inbox</label><select id="gapCapBtRun">'
+      + cap.btRuns.map((run) => '<option value="' + esc(run.id) + '"' + (run.id === cap.btSelected ? ' selected' : '') + '>' + esc(backtestRunLabel(run, fmtUtc)) + '</option>').join('')
+      + '</select></div>';
+  }
   if (cap.confirm) {
     html += '<p class="st-note gap-capture-warn">' + esc(cap.confirm === 'rotate' ? NEW_ADDRESS_WARNING : DELETE_WARNING) + '</p>'
       + row(btn('gapCapYes', cap.confirm === 'rotate' ? 'Yes, make a new address' : 'Yes, delete everything', 'primary') + btn('gapCapNo', 'Cancel'));
   } else {
-    html += row(btn('gapCapLoad', 'Load captured alerts', 'primary') + btn('gapCapRefresh', 'Refresh') + btn('gapCapRotate', 'New address')
+    html += row(btn('gapCapLoad', 'Load captured alerts', 'primary') + btn('gapCapLoadBt', 'Load backtest from Pine')
+      + btn('gapCapRefresh', 'Refresh') + btn('gapCapRotate', 'New address')
       + btn('gapCapDelete', 'Delete everything') + btn('gapCapShow', cap.showCode ? 'Hide my code' : 'Show my code'));
   }
   if (cap.showCode) html += codeOut + row(btn('gapCapCopyCode', 'Copy code'));
+
+  /* Stage 8, Part C: optional Pine v6 snippet to export backtest trades to the same inbox. */
+  html += '<details class="gap-capture-bt" id="gapCapBtDetails"' + (cap.btOpen ? ' open' : '') + '>'
+    + '<summary>Export backtest from Pine (beta) — skip the List of trades CSV</summary>'
+    + '<p class="gap-note gap-capture-beta">' + esc(BT_BETA_LINE) + '</p>'
+    + '<p class="st-note">' + esc(BT_TIMING_NOTE) + '</p>'
+    + '<p class="st-note">' + esc(BT_PRIVACY_NOTE) + '</p>'
+    + '<div class="st-field gap-capture-days"><label for="gapCapBtDays">Export last N days (0 = all trades)</label>'
+    + '<input type="number" id="gapCapBtDays" min="0" max="3650" step="1" value="' + Number(cap.btDays) + '"></div>'
+    + '<div class="st-field"><label for="gapCapBtCode">Pine Script v6 block to paste at the bottom of your strategy</label>'
+    + '<textarea id="gapCapBtCode" readonly rows="8" spellcheck="false">' + esc(capBtSnippet()) + '</textarea></div>'
+    + row(btn('gapCapCopyBt', 'Copy Pine snippet'))
+    + '<ol class="gap-capture-steps">' + BT_STEPS.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>'
+    + '</details>';
   return html;
 }
 /* The status line is one element that stays in the page, so a screen reader hears each new
@@ -1237,7 +1302,7 @@ const capTrouble = (r) => (r.status === 429 ? 'Too many requests. Try again in '
    server has no such inbox right now. That can be the server's own fault, so the code is
    kept; the user removes it with "Forget this code". */
 function capFail(r) {
-  if (r.status === 404) { cap.info = null; cap.showCode = false; cap.confirm = null; cap.view = 'gone'; return; }
+  if (r.status === 404) { cap.info = null; cap.showCode = false; cap.confirm = null; cap.btRuns = []; cap.btSelected = ''; cap.view = 'gone'; return; }
   cap.note = capTrouble(r);
 }
 /* One request at a time; the buttons are disabled while it runs. */
@@ -1261,7 +1326,7 @@ async function capRefresh() {
 async function capStart() {
   const r = await createInbox();
   const code = r.status === 201 && r.data ? makeCode(r.data.hookId, r.data.readKey) : '';
-  if (parseCode(code)) { cap.code = code; cap.info = null; capWrite(); cap.view = 'created'; return; }
+  if (parseCode(code)) { cap.code = code; cap.info = null; cap.btRuns = []; cap.btSelected = ''; capWrite(); cap.view = 'created'; return; }
   cap.note = r.status === 429 || r.status === 503 ? NOROOM_TEXT : capTrouble(r);
 }
 async function capConnect(text) {
@@ -1270,6 +1335,7 @@ async function capConnect(text) {
   const r = await inboxInfo(ids.readKey);
   if (r.ok) {
     cap.code = makeCode(ids.hookId, ids.readKey); cap.info = { count: r.count, createdAt: r.createdAt };
+    cap.btRuns = []; cap.btSelected = '';
     capWrite();
     cap.view = 'active';
     cap.note = CONNECT_ADDRESS_NOTE + capNotStored();
@@ -1278,24 +1344,72 @@ async function capConnect(text) {
   cap.note = r.status === 404 ? GONE_TEXT : capTrouble(r);
 }
 /* Captured alerts enter the Alerts slot as the same CSV text a dropped log would be, with a
-   note of when the server was not recording. The file path is the only path. */
+   note of when the server was not recording. Backtest chunks (pc:"bt1") are separated out
+   so they never pollute live alerts. */
 async function capLoadAlerts() {
   const gen = slotGen;
   const r = await listEvents(capIds().readKey);
   if (!r.ok) { capFail(r); return; }
   cap.info = { count: r.events.length, createdAt: r.createdAt };
+  const { alertEvents, backtestEvents } = splitInboxEvents(r.events);
+  const { runs } = assembleBacktestRuns(backtestEvents);
+  cap.btRuns = runs;
+  if (runs.length && !runs.some((x) => x.id === cap.btSelected)) cap.btSelected = (runs.find((x) => x.complete) || runs[0]).id;
   if (gen !== slotGen) { cap.note = 'The Alerts slot changed while the alerts were loading, so they were not loaded. Press Load captured alerts again.'; return; }
-  if (!r.events.length) { cap.note = NO_ALERTS_TEXT; return; }
+  if (!alertEvents.length) {
+    cap.note = backtestEvents.length
+      ? 'This inbox holds a Pine backtest export, but no live alerts yet. Press Load backtest from Pine to load the trades.'
+      : NO_ALERTS_TEXT;
+    return;
+  }
   if (inSnapshot()) closeSnapshot(true);
   $('gapRouteNote').textContent = '';
-  loadText('alerts', eventsToCsv(r.events, capLabel()), false, false, {
+  loadText('alerts', eventsToCsv(alertEvents, capLabel()), false, false, {
     since: Math.floor(r.createdAt / 1000),
     loadedAt: Math.floor(Date.now() / 1000),
-    arrivalTimed: r.events.filter((e) => eventTime(e).by === 'arrival').length,
+    arrivalTimed: alertEvents.filter((e) => eventTime(e).by === 'arrival').length,
     gaps: captureGaps(r.outages, r.rejected, r.createdAt),
     moreRefusals: r.rejected.length >= 100,
   });
-  cap.note = r.events.length + (r.events.length === 1 ? ' alert' : ' alerts') + ' loaded into the Alerts slot.' + (state.slots ? '' : ' Add your List of trades to compare.');
+  cap.note = alertEvents.length + (alertEvents.length === 1 ? ' alert' : ' alerts') + ' loaded into the Alerts slot.'
+    + (state.slots ? '' : (runs.some((x) => x.complete) ? ' Press Load backtest from Pine or add your List of trades to compare.' : ' Add your List of trades to compare.'));
+}
+/* Pine-exported backtest chunks enter the Trades slot as standard List-of-trades CSV text
+   with UTC timestamps, so the existing parser and matcher handle them identically to a file. */
+async function capLoadBacktest() {
+  const gen = tradesSlotGen;
+  const r = await listEvents(capIds().readKey);
+  if (!r.ok) { capFail(r); return; }
+  cap.info = { count: r.events.length, createdAt: r.createdAt };
+  const { backtestEvents } = splitInboxEvents(r.events);
+  const { runs } = assembleBacktestRuns(backtestEvents);
+  cap.btRuns = runs;
+  if (gen !== tradesSlotGen) { cap.note = 'The Trades slot changed while the backtest was loading, so it was not loaded. Press Load backtest from Pine again.'; return; }
+  if (!runs.length) { cap.btSelected = ''; cap.note = NO_BACKTEST_TEXT; return; }
+  const picked = runs.find((x) => x.id === cap.btSelected) || runs.find((x) => x.complete) || runs[0];
+  cap.btSelected = picked.id;
+  if (!picked.complete) { cap.note = incompleteRunText(picked); return; }
+  if (picked.closedTrades.length === 0 && picked.openTrades.length === 0) {
+    cap.note = 'Pine exported 0 closed trades for this lookback window. Increase Export last N days (or set it to 0 for all trades) and restart the alert.';
+    return;
+  }
+  if (inSnapshot()) closeSnapshot(true);
+  $('gapRouteNote').textContent = '';
+  loadText('trades', runToTradesCsv(picked), false, false, {
+    run: picked.run,
+    receivedAt: picked.receivedAt,
+    s: picked.s,
+    sym: picked.sym,
+    tf: picked.tf,
+    fi: picked.fi,
+    d: picked.d,
+    closedCount: picked.closedTrades.length,
+    openCount: picked.openTrades.length,
+  });
+  const closedTxt = picked.closedTrades.length + (picked.closedTrades.length === 1 ? ' closed trade' : ' closed trades');
+  const openTxt = picked.openTrades.length ? ' and ' + picked.openTrades.length + (picked.openTrades.length === 1 ? ' open entry' : ' open entries') : '';
+  cap.note = closedTxt + openTxt + ' loaded from Pine into the Trades slot.'
+    + (state.alertsAll ? '' : ' Load captured alerts or drop an Alerts log to compare.');
 }
 async function capRotate() {
   const ids = capIds();
@@ -1315,13 +1429,13 @@ async function capDelete() {
   const r = await removeInbox(capIds().readKey);
   /* Only a 204 is the server saying it deleted the inbox. */
   if (r.status !== 204) { capFail(r); return; }
-  cap.code = null; cap.info = null; cap.showCode = false;
+  cap.code = null; cap.info = null; cap.showCode = false; cap.btRuns = []; cap.btSelected = '';
   capWrite();
   cap.view = 'consent';
-  cap.note = "Deleted. PineCheck's server no longer holds this inbox or its alerts." + (FILES.alerts.capture ? ' Alerts already loaded in this tab stay here until you load something else.' : '');
+  cap.note = "Deleted. PineCheck's server no longer holds this inbox or its alerts." + (FILES.alerts.capture || FILES.trades.capture ? ' Data already loaded in this tab stays here until you load something else.' : '');
 }
 function capForget() {
-  cap.code = null; cap.info = null; cap.showCode = false; cap.confirm = null;
+  cap.code = null; cap.info = null; cap.showCode = false; cap.confirm = null; cap.btRuns = []; cap.btSelected = '';
   capWrite();
   cap.view = 'consent';
   cap.note = 'The code was removed from this browser. Nothing was changed on the server.';
@@ -1346,7 +1460,9 @@ function onCaptureClick(e) {
     case 'gapCapCopyCode': capCopy(cap.code, 'Code'); break;
     case 'gapCapCopyUrl': capCopy($('gapCapUrl').value, 'Address'); break;
     case 'gapCapCopyMsg': capCopy($('gapCapMsg').value, 'Message'); break;
+    case 'gapCapCopyBt': capCopy($('gapCapBtCode').value, 'Pine snippet'); break;
     case 'gapCapLoad': capDo(capLoadAlerts); break;
+    case 'gapCapLoadBt': capDo(capLoadBacktest); break;
     case 'gapCapRefresh': capDo(capRefresh); break;
     case 'gapCapRotate': cap.confirm = 'rotate'; cap.note = ''; capRender('gapCapYes'); break;
     case 'gapCapDelete': cap.confirm = 'delete'; cap.note = ''; capRender('gapCapYes'); break;
@@ -1379,13 +1495,26 @@ function initCapture() {
     if (cap.code && cap.view !== 'created' && !cap.info) capDo(capRefresh);
   });
   panel.addEventListener('click', onCaptureClick);
-  /* Typing a name updates the message in place; a re-render would take the focus away. */
+  /* Typing a name or lookback updates the templates in place; a re-render would take the focus away. */
   panel.addEventListener('input', (e) => {
-    if (e.target.id !== 'gapCapName') return;
-    cap.label = e.target.value.slice(0, 100);
-    capWrite();
-    if ($('gapCapMsg')) $('gapCapMsg').value = hookTemplate(capLabel());
+    if (e.target.id === 'gapCapName') {
+      cap.label = e.target.value.slice(0, 100);
+      capWrite();
+      if ($('gapCapMsg')) $('gapCapMsg').value = hookTemplate(capLabel());
+      if ($('gapCapBtCode')) $('gapCapBtCode').value = capBtSnippet();
+    } else if (e.target.id === 'gapCapBtDays') {
+      const n = Math.floor(Number(e.target.value));
+      cap.btDays = Number.isFinite(n) && n >= 0 ? Math.min(n, 3650) : DEFAULT_LOOKBACK_DAYS;
+      capWrite();
+      if ($('gapCapBtCode')) $('gapCapBtCode').value = capBtSnippet();
+    }
   });
+  panel.addEventListener('change', (e) => {
+    if (e.target.id === 'gapCapBtRun') cap.btSelected = e.target.value;
+  });
+  panel.addEventListener('toggle', (e) => {
+    if (e.target.id === 'gapCapBtDetails') cap.btOpen = e.target.open;
+  }, true);
 }
 
 function init() {
