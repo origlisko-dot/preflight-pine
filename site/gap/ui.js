@@ -159,9 +159,11 @@ function loadText(key, text, sample = false, saved = false, capture = null) {
     $(f.ids.err).textContent = e instanceof RangeError ? 'This file has more than 50,000 rows.' : e.message;
     setStatus(key, 'Drop a file here or click to browse', false);
     inputsChanged();
+    renderOnboard();
     return;
   }
   applyFile(key);
+  renderOnboard();
 }
 
 function applyFile(key) {
@@ -1288,9 +1290,35 @@ function capRender(focusId = null) {
   const want = focusId || (active && body.contains(active) ? active.id : null);
   body.innerHTML = capBodyHtml();
   $('gapCapNote').textContent = cap.note;
+  renderOnboard();
   if (want === null) return;
   const again = want ? $(want) : null;
   (again && body.contains(again) && !again.disabled ? again : body).focus();
+}
+
+/* First-run checklist: leads with Backtest from Pine above the manual CSV path. It stays
+   until dismissed, or until the user's own trades (not the sample) reach the Trades slot. */
+const ONBOARD_STORE = 'pinecheck.gapOnboard';
+function onboardState() {
+  try { return JSON.parse(localStorage.getItem(ONBOARD_STORE) || '{}') || {}; } catch (e) { return {}; }
+}
+function onboardWrite(st) {
+  try { localStorage.setItem(ONBOARD_STORE, JSON.stringify(st)); } catch (e) { /* storage blocked: the card simply returns next visit */ }
+}
+function renderOnboard() {
+  const card = $('gapOnboard');
+  if (!card) return;
+  const st = onboardState();
+  const ownTrades = !!FILES.trades.capture || !!(FILES.trades.text && !FILES.trades.sample);
+  const show = !!captureBase() && !st.x && !ownTrades;
+  card.hidden = !show;
+  if (!show) return;
+  const s3 = !!FILES.trades.capture;
+  const s2 = s3 || cap.btRuns.length > 0;
+  const s1 = !!st.s1 || s2;
+  $('gapObStep1').classList.toggle('done', s1);
+  $('gapObStep2').classList.toggle('done', s2);
+  $('gapObStep3').classList.toggle('done', s3);
 }
 
 /* The server was not reached (status 0) or answered with an error. "Your code is kept" is
@@ -1520,6 +1548,21 @@ function initCapture() {
 function init() {
   if (!$('panel-reality')) return;
   initCapture();
+  renderOnboard();
+
+  /* The checklist CTA opens the capture block with the Pine snippet section unfolded. */
+  if ($('gapOnboardGo')) $('gapOnboardGo').addEventListener('click', () => {
+    cap.btOpen = true;
+    if ($('gapCapturePanel').hidden) $('gapCaptureOpen').click();
+    else capRender();
+    $('gapCapture').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  if ($('gapOnboardX')) $('gapOnboardX').addEventListener('click', () => {
+    const st = onboardState();
+    st.x = true;
+    onboardWrite(st);
+    renderOnboard();
+  });
 
   $('gapBarSel').innerHTML = '<option value="">Choose…</option>'
     + TIMEFRAMES.map((s) => '<option value="' + s + '">' + fmtBar(s) + '</option>').join('');

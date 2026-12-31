@@ -786,6 +786,23 @@
   .gap-export ol{margin:8px 0 6px;padding-inline-start:20px;line-height:1.7;}
   .gap-export p{margin:0;}
   .gap-export a{color:var(--gold);}
+  /* First-run checklist: leads with Backtest from Pine above the manual CSV path. */
+  .gap-onboard{margin:0 0 14px;padding:12px 14px;border:1px solid var(--glass-border-bright);border-radius:var(--r-md);background:var(--gold-dim);}
+  .gap-onboard[hidden]{display:none;}
+  .gap-onboard-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+  .gap-onboard-head b{font-size:13.5px;color:var(--text);}
+  .gap-onboard-x{flex:none;border:none;background:none;color:var(--text-dim);font-size:16px;line-height:1.4;cursor:pointer;padding:0 4px;border-radius:4px;}
+  .gap-onboard-x:hover{color:var(--text);background:rgba(255,255,255,0.06);}
+  .gap-onboard-sub{margin:4px 0 10px;font-size:12.5px;color:var(--text-dim);line-height:1.5;}
+  .gap-onboard-steps{margin:0 0 10px;padding-inline-start:2px;list-style:none;font-size:13px;color:var(--text-dim);line-height:1.8;}
+  .gap-onboard-steps li{display:flex;align-items:center;gap:8px;}
+  .gap-onboard-steps b{color:var(--text);font-weight:600;}
+  .gap-ob-check{flex:none;width:14px;height:14px;border:1px solid var(--glass-border-bright);border-radius:50%;position:relative;}
+  .gap-onboard-steps li.done{color:var(--text);}
+  .gap-onboard-steps li.done .gap-ob-check{border-color:var(--pass);background:var(--pass);}
+  .gap-onboard-steps li.done .gap-ob-check::after{content:'';position:absolute;left:4.5px;top:1.5px;width:3px;height:7px;border:solid #fff;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);}
+  .gap-onboard-cta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;}
+  .gap-onboard-cta .gap-note{font-size:12px;}
   .gap-drop b{font-size:13.5px;color:var(--text);}
   .gap-hint{font-size:11.5px;color:var(--text-faint);font-family:var(--font-mono);}
   .gap-status{font-size:12px;color:var(--text-dim);margin-top:6px;}
@@ -821,7 +838,7 @@
   #perfAutoChip{white-space:normal;max-width:100%;height:auto;line-height:1.45;overflow-wrap:anywhere;}
   .gap-delay-note{margin-top:8px;}
   /* A shared snapshot replaces the inputs and the live report until it is closed. */
-  #panel-reality.is-snapshot :is(.gap-intro-row, .gap-export, .gap-grid, .gap-capture, .gap-route-note, .gap-map, .gap-picker, .gap-settings, #gapOut, #gapLimits){display:none !important;}
+  #panel-reality.is-snapshot :is(.gap-intro-row, .gap-onboard, .gap-export, .gap-grid, .gap-capture, .gap-route-note, .gap-map, .gap-picker, .gap-settings, #gapOut, #gapLimits){display:none !important;}
   .gap-snap-head{margin:0 0 14px;padding:12px 14px;border:1px solid var(--glass-border-bright);border-radius:var(--r-sm);background:var(--gold-dim);}
   .gap-snap-head p{margin:6px 0;font-size:13px;color:var(--text-dim);overflow-wrap:anywhere;}
   .gap-snap-head .gap-h{margin:0 0 6px;}
@@ -1281,8 +1298,24 @@
     <div class="glass">
       <div class="panel-head"><span class="panel-title">Reality Gap: did live match the backtest?</span></div>
       <div class="panel-body">
+        <div class="gap-onboard" id="gapOnboard" hidden>
+          <div class="gap-onboard-head">
+            <b>Recommended: Backtest from Pine — no CSV export</b>
+            <button class="gap-onboard-x" id="gapOnboardX" type="button" aria-label="Dismiss this guide">×</button>
+          </div>
+          <p class="gap-onboard-sub">Paste a short Pine snippet into your strategy and PineCheck loads its backtest trades for you — no TradingView export, no paid-plan CSV.</p>
+          <ol class="gap-onboard-steps">
+            <li id="gapObStep1"><span class="gap-ob-check" aria-hidden="true"></span><span>Open <b>Live capture</b> and copy the webhook address and the Pine snippet.</span></li>
+            <li id="gapObStep2"><span class="gap-ob-check" aria-hidden="true"></span><span>Paste the snippet at the bottom of your strategy and create the alert in TradingView.</span></li>
+            <li id="gapObStep3"><span class="gap-ob-check" aria-hidden="true"></span><span>Press <b>Load backtest from Pine</b> — the trades land in the Trades slot.</span></li>
+          </ol>
+          <div class="gap-onboard-cta">
+            <button class="btn primary small" id="gapOnboardGo" type="button">Open Live capture</button>
+            <span class="gap-note">About two minutes. The manual CSV path stays available below.</span>
+          </div>
+        </div>
         <div class="gap-intro-row">
-          <p class="gap-intro">Export two files from TradingView and drop them anywhere on this panel, together or one at a time. Your files are not uploaded.</p>
+          <p class="gap-intro">The manual path: export two files from TradingView and drop them anywhere on this panel, together or one at a time. Your files are not uploaded.</p>
           <button class="btn ghost small" id="gapSampleBtn" type="button">Try with sample files</button>
         </div>
         <details class="gap-export" id="gapExport">
@@ -1311,7 +1344,7 @@
         </div>
         <div class="gap-capture" id="gapCapture" hidden>
           <button class="btn ghost small" id="gapCaptureOpen" type="button" aria-expanded="false" aria-controls="gapCapturePanel">Live capture (beta)</button>
-          <span class="gap-note">Optional: let PineCheck keep your alerts as they fire, in place of the Alerts log export.</span>
+          <span class="gap-note">Recommended: keep your alerts as they fire and load backtest trades straight from Pine, in place of the CSV exports.</span>
           <div class="gap-capture-panel" id="gapCapturePanel" hidden>
             <div id="gapCaptureBody" tabindex="-1"></div>
             <p class="gap-note gap-capture-note" id="gapCapNote" role="status"></p>
@@ -6676,19 +6709,6 @@ function stComputeMetrics(broker, data, props, runCfg){
       + '<polyline points="' + line + '" fill="none" stroke="' + col + '" stroke-width="1.6" vector-effect="non-scaling-stroke"></polyline>'
       + '</svg>';
   }
-  function stCountUp(el, to, fmt){
-    if (!el || !isFinite(to)) return;
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent = fmt(to); return; }
-    const t0 = performance.now(), dur = 950;
-    const tick = now => {
-      const p = Math.min(1, (now - t0) / dur);
-      const e = 1 - Math.pow(1 - p, 3);
-      el.textContent = fmt(to * e);
-      if (p < 1 && el.isConnected) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }
-
   /* ---------- overview ---------- */
   function stRenderOverview(){
     $('stOverviewEmpty').style.display = 'none';
@@ -6710,7 +6730,9 @@ function stComputeMetrics(broker, data, props, runCfg){
       + card('Max Drawdown', stMoney(m.maxDD), m.maxDDPct > 30 ? 'neg' : 'neu', stPct(m.maxDDPct), 3)
       + card('Avg Trade', stMoney(m.all.avgTrade), stCls(m.all.avgTrade), stPctSigned(m.all.avgTradePct), 4)
       + card('Sharpe (approx)', stNum2(m.sharpe), '', 'Sortino ' + stNum2(m.sortino), 5);
-    stCountUp(document.getElementById('stLeadVal'), m.all.net, v => stMoney(v));
+    /* The hero shows the final figure at once: a count-up re-renders the number for up to
+       several seconds after the run (longer under a throttled tab), which reads as a second,
+       unexplained update. */
 
     const v = $('stVerdict');
     let cls = 'verdict-box', txt;
