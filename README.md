@@ -20,6 +20,7 @@ PineCheck (formerly PREFLIGHT) is a static web app for TradingView's Pine Script
 Requires Node.js 20.10 or later. There is no build step: every page in `site/` is a self-contained HTML file.
 
 ```bash
+npm install # once: installs the pinned static file server
 npm start   # serves site/ on http://localhost:3000
 npm test    # regression checks and unit tests
 ```

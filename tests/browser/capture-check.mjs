@@ -53,10 +53,13 @@ const stopCapture = async () => { capServer.closeAllConnections(); await new Pro
 /* ---------- site ---------- */
 let server = null;
 async function up() { try { const r = await fetch(SITE + '/', { redirect: 'manual' }); return r.status === 200; } catch { return false; } }
-/* `npx serve` asks the npm registry before it starts, which can take most of a minute. When the
-   package is already in the npx cache it is started from there with node, which takes a second.
-   It is the same `serve` the site runs on. */
+/* The repo pins `serve` in package.json, so the copy under node_modules is exactly what the
+   site runs on and starts in a second. Without it (dependencies not installed), the npx cache
+   is tried and then npx itself, which asks the npm registry before it starts and can take most
+   of a minute. */
 function serveCommand(dir, port) {
+  const local = join(REPO, 'node_modules', 'serve', 'build', 'main.js');
+  if (existsSync(local)) return { cmd: process.execPath, args: [local, dir, '-l', String(port)], shell: false };
   const cache = process.platform === 'win32'
     ? join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx')
     : join(process.env.HOME || '', '.npm', '_npx');

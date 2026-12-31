@@ -444,7 +444,7 @@ test('a connection that sends its headers or its body too slowly is closed', asy
 
 /* ---------- B5: what the server missed ---------- */
 
-test('B5 a stop longer than 20 s is recorded as an outage; a short one is not', async () => {
+test('B5 a stop longer than the outage line is recorded as an outage; a shorter one is not', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pc-cap-'));
   const clock = { t: T0 };
   let s = await boot({ dir, clock });
@@ -452,15 +452,22 @@ test('B5 a stop longer than 20 s is recorded as an outage; a short one is not', 
   await hook(s, hookId, 'before', 'text/plain');
   for (let i = 0; i < 3; i++) { clock.t += 10_000; await s.store.beat(); }
   await s.close();
-  clock.t += 15_000;
+  const shortStop = CONFIG.outageMs - 1_000; /* under the line: nothing is recorded */
+  clock.t += shortStop;
   s = await boot({ dir, clock });
-  assert.deepEqual((await (await events(s, readKey)).json()).outages, [], 'a 15 s restart is not an outage');
+  assert.deepEqual((await (await events(s, readKey)).json()).outages, [], 'a ' + shortStop / 1000 + ' s restart is not an outage');
+  await s.close();
+  const deployStop = CONFIG.outageMs + 1_000; /* the ~6 s a redeploy of the service takes */
+  clock.t += deployStop;
+  s = await boot({ dir, clock });
+  const t1 = T0 + 30_000 + shortStop, t2 = t1 + deployStop;
+  assert.deepEqual((await (await events(s, readKey)).json()).outages, [{ from: t1, to: t2 }], 'a redeploy-length stop is recorded');
   await s.close();
   clock.t += 600_000;
   s = await boot({ dir, clock });
   try {
     const page = await (await events(s, readKey)).json();
-    assert.deepEqual(page.outages, [{ from: T0 + 45_000, to: T0 + 645_000 }]);
+    assert.deepEqual(page.outages, [{ from: t1, to: t2 }, { from: t2, to: t2 + 600_000 }]);
     assert.deepEqual(page.events.map((e) => e.body), ['before'], 'events survive a restart');
     assert.equal((await hook(s, hookId, 'after', 'text/plain')).status, 200);
     assert.equal((await (await events(s, readKey)).json()).events[1].seq, 2, 'seq goes on after a restart');

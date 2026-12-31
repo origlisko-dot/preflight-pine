@@ -928,8 +928,11 @@ console.log('[13] Stage 8: capture server');
   }
   let rootPkg = {};
   try { rootPkg = JSON.parse(readFileSync(join(SITE, '..', 'package.json'), 'utf8')); } catch { rootPkg = {}; }
-  if (files.length >= 5 && !foreign.length && !rootPkg.dependencies) ok('the capture server has no dependencies: every import is a Node built-in or its own file');
-  else fail('the capture server is missing or has a dependency: ' + (foreign.join(', ') || (rootPkg.dependencies ? 'package.json lists dependencies' : 'server/ has fewer than 5 modules')));
+  /* The site pins its static file server so a deploy does not download it at startup (the 502
+     of §11i). That is a site dependency: the capture server itself still has none. */
+  const deps = Object.keys(rootPkg.dependencies || {});
+  if (files.length >= 5 && !foreign.length && deps.every((d) => d === 'serve')) ok('the capture server has no dependencies: every import is a Node built-in or its own file');
+  else fail('the capture server is missing or has a dependency: ' + (foreign.join(', ') || (deps.some((d) => d !== 'serve') ? 'package.json lists dependencies beyond the site static server: ' + deps.join(', ') : 'server/ has fewer than 5 modules')));
 
   /* The server refuses to start below Node 20.10 (the flush option). The host should not pick one. */
   if (/^>=\s*20\.10(\.0)?$/.test(String((rootPkg.engines || {}).node || '').trim())) ok('package.json asks the host for Node 20.10 or newer');
@@ -937,9 +940,16 @@ console.log('[13] Stage 8: capture server');
   if (/tests\/server\.test\.mjs/.test((rootPkg.scripts || {}).test || '')) ok('npm test runs the capture server tests');
   else fail('package.json "test" does not run tests/server.test.mjs');
 
+  /* The 502 during deploys (§11i): `npx --yes serve` downloaded the static server at startup,
+     and traffic reached the new process before it listened. The start command must run the
+     pinned copy that was installed at build time. */
+  const startCmd = (rootPkg.scripts || {}).start || '';
+  if (/^\d+\.\d+\.\d+$/.test((rootPkg.dependencies || {}).serve || '') && /^serve site /.test(startCmd) && !/\bnpx\b/.test(startCmd)) ok('the site static server is pinned and installed at build time, so startup downloads nothing');
+  else fail('package.json must pin an exact "serve" version in dependencies and start with it ("serve site ..."), not with npx: ' + startCmd);
+
   /* The server reads nothing from site/, and the site's start command does not start it. */
   const serverText = files.map((f) => readFileSync(join(SERVER, f), 'utf8')).join('\n');
-  if (files.length && !/['"`][^'"`]*\bsite\//.test(serverText) && !/server\/server\.mjs/.test((rootPkg.scripts || {}).start || '')) ok('the capture server serves no site file, and the site\'s start command is unchanged');
+  if (files.length && !/['"`][^'"`]*\bsite\//.test(serverText) && !/server\/server\.mjs/.test((rootPkg.scripts || {}).start || '')) ok('the capture server serves no site file, and the site\'s start command does not start it');
   else fail('the capture server touches site/, or package.json "start" now starts it');
 }
 
