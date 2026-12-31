@@ -415,6 +415,7 @@ export function summaryText(report, meta) {
     'Window (UTC): ' + fmtUtc(meta.windowStart) + ' – ' + fmtUtc(meta.windowEnd),
     'Alerts compared: ' + meta.alertNames.join(', '),
     ...(meta.capture ? ["Alerts: captured by PineCheck's server, not exported from TradingView's log."] : []),
+    ...(meta.tradesCapture ? ['Trades: exported from Pine, not a CSV file.'] : []),
     ...(meta.capped && meta.capped.length
       ? ["Probably truncated by TradingView's 100-trigger limit: " + meta.capped.map((c) => c.name + (c.ticker ? ' (' + c.ticker + ')' : '')).join(', ')]
       : []),

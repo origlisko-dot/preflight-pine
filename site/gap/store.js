@@ -22,6 +22,18 @@ const isCapture = (v) => v === undefined || v === null
   || (isObj(v) && isNum(v.since) && isNum(v.loadedAt) && Number.isInteger(v.arrivalTimed) && v.arrivalTimed >= 0
     && Array.isArray(v.gaps) && v.gaps.length <= 500 && v.gaps.every(isGap));
 
+/* Added in stage 8, Part C: how the trades were exported from Pine (absent or null for a
+   dropped List of trades CSV). The trades themselves are in tradesText like any other. */
+const isTradesCapture = (v) => v === undefined || v === null
+  || (isObj(v) && isNum(v.run) && isNum(v.receivedAt)
+    && typeof v.s === 'string' && v.s.length <= 100
+    && typeof v.sym === 'string' && v.sym.length <= 64
+    && typeof v.tf === 'string' && v.tf.length <= 20
+    && Number.isInteger(v.fi) && v.fi >= 0
+    && Number.isInteger(v.d) && v.d >= 0
+    && Number.isInteger(v.closedCount) && v.closedCount >= 0
+    && Number.isInteger(v.openCount) && v.openCount >= 0);
+
 function isEntry(e) {
   if (!isObj(e) || !isObj(e.inputs)) return false;
   const i = e.inputs;
@@ -36,7 +48,8 @@ function isEntry(e) {
     && isNum(i.barSec) && isNum(i.offsetSec)
     && typeof i.offsetManual === 'boolean' && typeof i.entriesOnly === 'boolean'
     && isDirection(i.direction)
-    && isCapture(i.capture);
+    && isCapture(i.capture)
+    && isTradesCapture(i.tradesCapture);
 }
 
 /** entry → { ok: true, key, json } | { ok: false, reason: 'too-large' | 'invalid' }

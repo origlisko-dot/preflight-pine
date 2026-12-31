@@ -1006,9 +1006,11 @@ console.log('[14] Stage 8: live capture in the app');
     && /function capForget\(\) \{[\s\S]*?cap\.code = null/.test(gapUi)) ok('a 404 keeps the stored code, and "Deleted" is said only after the server said so');
   else fail('a 404 erases the stored code, or "Deleted" is said without a 204');
 
-  /* A captured report cannot be shared as a link: the link could not carry its notes. */
-  if (/\(meta\.capture \? '' : '<button class="btn ghost small" id="gapShareBtn"/.test(gapUi) && /if \(!meta\.capture\) html \+= '<div id="gapSharePanel"/.test(gapUi)) ok('Share snapshot is not offered for a report from captured alerts');
-  else fail('a report from captured alerts can be shared as a snapshot that drops its capture notes');
+  /* A report from captured alerts or Pine-exported trades cannot be shared as a link: the link could not carry its notes. */
+  if (/const noShare = !!\(meta\.capture \|\| meta\.tradesCapture\);/.test(gapUi)
+    && /\(noShare \? '' : '<button class="btn ghost small" id="gapShareBtn"/.test(gapUi)
+    && /if \(!noShare\) html \+= '<div id="gapSharePanel"/.test(gapUi)) ok('Share snapshot is not offered for a report from captured alerts or Pine-exported trades');
+  else fail('a report from captured alerts or Pine-exported trades can be shared as a snapshot that drops its capture notes');
 
   /* The code never reaches a URL, a saved report or a snapshot link. */
   const shareJs = code['share.js'] || '';
@@ -1050,6 +1052,13 @@ console.log('[14] Stage 8: live capture in the app');
   } else {
     fail('config.js has no captureUrl, or it is not a bare https address: ' + captureUrl);
   }
+
+  /* Stage 8, Part C: Backtest from Pine stays inside the single capture client and docs match. */
+  const btMod = code['backtest-capture.js'] || '';
+  const docsText = text['docs.html'] || '';
+  if (btMod && /splitInboxEvents\(/.test(gapUi) && /async function capLoadBacktest\(/.test(gapUi)
+    && docsText.includes('id="backtest-from-pine"') && docsText.includes('never your script source')) ok('Backtest from Pine (Stage 8C) is wired through the existing capture inbox and documented');
+  else fail('Backtest from Pine wiring or docs (#backtest-from-pine / privacy note) is incomplete');
 }
 
 /* ---------- summary ---------- */

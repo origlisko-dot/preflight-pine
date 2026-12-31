@@ -20,14 +20,17 @@ const { createStore } = await imp('server/store.mjs');
 const { createServer } = await imp('server/server.mjs');
 const { parseCsv } = await imp('site/gap/csv.js');
 const { parseAlerts } = await imp('site/gap/parse-alerts.js');
-const { SAMPLE_ALERTS_CSV } = await imp('site/gap/samples.js');
+const { parseTrades } = await imp('site/gap/parse-trades.js');
+const { SAMPLE_ALERTS_CSV, SAMPLE_TRADES_CSV } = await imp('site/gap/samples.js');
 
 const COPY = join(tmpdir(), 'pc-site-' + process.pid);
 const DATA = join(tmpdir(), 'pc-cap-' + process.pid);
-const SHOTS = join(tmpdir(), 'pc-shots');
+const SHOTS = process.env.SHOTS_DIR || join(tmpdir(), 'pc-shots');
 const SITE_PORT = 4176, CDP = 9336;
 const SITE = 'http://127.0.0.1:' + SITE_PORT;
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = process.env.CHROME || (process.platform === 'win32'
+  ? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+  : existsSync('/usr/local/bin/google-chrome') ? '/usr/local/bin/google-chrome' : 'google-chrome');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, pass, detail = '') => { results.push(pass); console.log((pass ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + String(detail).slice(0, 260) + ']' : '')); };
@@ -54,28 +57,40 @@ async function up() { try { const r = await fetch(SITE + '/', { redirect: 'manua
    package is already in the npx cache it is started from there with node, which takes a second.
    It is the same `serve` the site runs on. */
 function serveCommand(dir, port) {
-  const cache = join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx');
+  const cache = process.platform === 'win32'
+    ? join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx')
+    : join(process.env.HOME || '', '.npm', '_npx');
   try {
     for (const d of readdirSync(cache)) {
       const main = join(cache, d, 'node_modules', 'serve', 'build', 'main.js');
       if (existsSync(main)) return { cmd: process.execPath, args: [main, dir, '-l', String(port)], shell: false };
     }
   } catch { /* no cache: fall back to npx */ }
-  return { cmd: 'npx', args: ['--yes', 'serve', '"' + dir + '"', '-l', String(port)], shell: true };
+  return process.platform === 'win32'
+    ? { cmd: 'npx', args: ['--yes', 'serve', '"' + dir + '"', '-l', String(port)], shell: true }
+    : { cmd: 'npx', args: ['--yes', 'serve', dir, '-l', String(port)], shell: false };
 }
 async function startSite() {
   const c = serveCommand(COPY, SITE_PORT);
-  server = spawn(c.cmd, c.args, { shell: c.shell, stdio: 'ignore' });
+  server = spawn(c.cmd, c.args, { shell: c.shell, stdio: 'ignore', detached: process.platform !== 'win32' });
   for (let i = 0; i < 240; i++) { if (await up()) return; await sleep(500); }
   throw new Error('site did not start');
 }
-function stopSite() { if (server) { spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); server = null; } }
+function stopSite() {
+  if (!server) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+  else try { process.kill(-server.pid, 'SIGTERM'); } catch { try { server.kill('SIGTERM'); } catch {} }
+  server = null;
+}
 
 /* ---------- chrome ---------- */
 const profile = join(tmpdir(), 'pc-prof-' + process.pid);
 mkdirSync(profile, { recursive: true });
-const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-  '--remote-debugging-port=' + CDP, '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
+const chromeArgs = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  '--remote-debugging-port=' + CDP, '--user-data-dir=' + profile];
+if (process.platform === 'linux') chromeArgs.push('--no-sandbox', '--disable-dev-shm-usage');
+chromeArgs.push('about:blank');
+const chrome = spawn(CHROME, chromeArgs, { stdio: 'ignore' });
 async function cdpJson(path, method = 'GET') {
   for (let i = 0; i < 50; i++) { try { const r = await fetch('http://127.0.0.1:' + CDP + path, { method }); return await r.json(); } catch { await sleep(200); } }
   throw new Error('chrome did not start');
@@ -203,6 +218,50 @@ try {
   const saved = await ev(a, "const k = Object.keys(localStorage).find((x) => x.startsWith('pine-reports:')); const e = JSON.parse(localStorage.getItem(k)); return { capture: e.inputs.capture, leak: JSON.stringify(e).includes('" + code.slice(4, 36) + "') || JSON.stringify(e).includes('" + code.slice(37) + "') };");
   check('a saved report carries when it was captured and its gaps, and no id or key', saved.capture && Number.isFinite(saved.capture.since) && Array.isArray(saved.capture.gaps) && saved.leak === false, JSON.stringify(saved).slice(0, 160));
 
+  /* ---------- 4b. Stage 8 Part C: Backtest from Pine (zero CSV files dropped) ---------- */
+  await ev(a, "const d = document.getElementById('gapCapBtDetails'); d.open = true; d.dispatchEvent(new Event('toggle')); return 1;");
+  await sleep(250);
+  await ev(a, "const i = document.getElementById('gapCapBtDays'); i.focus(); i.value = '95'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
+  const btUi = await ev(a, "return { code: document.getElementById('gapCapBtCode').value, daysFocus: document.activeElement && document.activeElement.id, text: document.getElementById('gapCapBtDetails').innerText.replace(/\\s+/g, ' ') };");
+  check('Stage 8C: Backtest from Pine section shows snippet, beta notice, timing and privacy copy', btUi.code.includes('strategy.closedtrades.first_index')
+    && btUi.code.includes('alert(_pcMsg, alert.freq_once_per_bar_close)') && btUi.text.includes('first realtime bar close')
+    && btUi.text.includes('never your script source') && btUi.daysFocus === 'gapCapBtDays', btUi.text.slice(0, 140));
+  await click(a, 'gapCapCopyBt');
+  const btCopied = await waitFor(a, "return window.__copied && window.__copied.includes('PineCheck Backtest Export') ? document.getElementById('gapCapNote').innerText : null;");
+  check('Stage 8C: Copy Pine snippet copies the block and announces it', btCopied === 'Pine snippet copied.', String(btCopied));
+
+  /* Deliver the 6 sample trades as 2 pc:"bt1" chunks + 1 duplicate 5xx retry into the same inbox */
+  const parsedSampleTrades = parseTrades(parseCsv(SAMPLE_TRADES_CSV));
+  const btTuples = parsedSampleTrades.trades.map((tr) => {
+    const en = parsedSampleTrades.slots[tr.entrySlot];
+    const ex = parsedSampleTrades.slots[tr.exitSlot];
+    return `${tr.no},${en.sides[0] === 'short' ? -1 : 1},${en.t - 10800},${ex.t - 10800},${tr.pnl}`;
+  });
+  const btRunTs = sample[sample.length - 1].t + 3600;
+  clock.t += 10_000;
+  const btCodes = [
+    await deliver(hookUrl, JSON.stringify({ pc: 'bt1', s: 'Trend Rider', sym: 'BTCUSDT', tf: '60', cur: 'USDT', run: btRunTs, i: 1, n: 2, tot: 6, fi: 0, d: 95, r: btTuples.slice(0, 3).join(';') })),
+    await deliver(hookUrl, JSON.stringify({ pc: 'bt1', s: 'Trend Rider', sym: 'BTCUSDT', tf: '60', cur: 'USDT', run: btRunTs, i: 2, n: 2, tot: 6, fi: 0, d: 95, r: btTuples.slice(3).join(';') })),
+    await deliver(hookUrl, JSON.stringify({ pc: 'bt1', s: 'Trend Rider', sym: 'BTCUSDT', tf: '60', cur: 'USDT', run: btRunTs, i: 2, n: 2, tot: 6, fi: 0, d: 95, r: btTuples.slice(3).join(';') })),
+  ];
+  check('Stage 8C: 3 backtest webhook chunks (2 unique + 1 retry) stored in the same inbox', btCodes.every((c) => c === 200), btCodes.join(','));
+
+  await click(a, 'gapCapLoadBt');
+  await idle(a);
+  await click(a, 'gapCapLoad');
+  await idle(a);
+  const btLoaded = await ev(a, "return { tradesStatus: document.getElementById('gapTradesStatus').innerText, alertsStatus: document.getElementById('gapAlertsStatus').innerText, offset: document.getElementById('gapOffsetSel').value, offsetNote: document.getElementById('gapOffsetNote').innerText, bar: document.getElementById('gapBarSel').value };");
+  check('Stage 8C: Load backtest from Pine fills Trades slot (UTC+0, 1h bar) while alerts ignore bt1 chunks', /12 rows read \(from Pine · BTCUSDT · 60\)/.test(btLoaded.tradesStatus)
+    && /13 rows read \(captured alerts\)/.test(btLoaded.alertsStatus) && btLoaded.offset === '0'
+    && btLoaded.offsetNote === 'UTC (from Pine)' && btLoaded.bar === '3600', JSON.stringify(btLoaded));
+
+  await click(a, 'gapCompareBtn');
+  const btReport = await waitFor(a, "const o = document.getElementById('gapOut'); if (o.hidden) return null; const t = o.innerText.replace(/\\s+/g, ' '); return { severe: t.includes('Severe gap'), rate: t.includes('76.9%'), fired: t.includes('10 of 12 backtest signals fired live'), lookback: t.includes('last 95 days'), delayPine: t.includes('time exported from Pine') };");
+  check('Stage 8C: Pine backtest + captured alerts give the exact sample report with zero CSV files', btReport && btReport.severe && btReport.rate && btReport.fired && btReport.lookback && btReport.delayPine, JSON.stringify(btReport));
+  await ev(a, 'window.scrollTo(0, 0); return 1;');
+  await sleep(150);
+  await shot(a, 'stage8-part-c-ui.png');
+
   /* what the page sent to the capture server: only '{}' or nothing, never a file */
   const sent = toCapture(a);
   const bodies = [...new Set(sent.map((r) => r.postData || ''))];
@@ -244,7 +303,7 @@ try {
   await click(m, 'gapCapConnect');
   await idle(m);
   const second = await ev(m, "const p = document.getElementById('gapCapturePanel'); return { text: p.innerText.replace(/\\s+/g, ' '), url: document.getElementById('gapCapUrl') && document.getElementById('gapCapUrl').value, overflow: document.documentElement.scrollWidth > innerWidth, wide: [...p.querySelectorAll('input, textarea, button')].some((el) => el.getBoundingClientRect().right > innerWidth + 1) };");
-  check('@375 the pasted code opens the same inbox, with its address and what it holds', second.url === rotated.url && second.text.includes('14 alerts held. Inbox opened') && !second.overflow && !second.wide, JSON.stringify(second).slice(0, 200));
+  check('@375 the pasted code opens the same inbox, with its address and what it holds', second.url === rotated.url && second.text.includes('17 alerts held. Inbox opened') && !second.overflow && !second.wide, JSON.stringify(second).slice(0, 200));
   check('after Connect the block says the address comes from the code', second.text.includes('This is the address saved in your code.'));
   await shot(m, 'capture-block-375.png');
   check('no page error @375', errorsOf(m).length === 0, errorsOf(m).join(' | '));
@@ -270,7 +329,7 @@ try {
   blank.close();
   await click(m, 'gapCapRetry');
   await idle(m);
-  check('Try again finds the inbox once the server has it back', (await panelText(m)).includes('14 alerts held. Inbox opened'), (await panelText(m)).slice(-120));
+  check('Try again finds the inbox once the server has it back', (await panelText(m)).includes('17 alerts held. Inbox opened'), (await panelText(m)).slice(-120));
 
   /* ---------- 8. delete everything ---------- */
   await click(m, 'gapCapDelete');

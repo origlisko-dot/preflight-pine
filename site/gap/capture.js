@@ -6,6 +6,7 @@
    is the message TradingView sent. Every time this module returns is in epoch seconds, like
    the rest of the Reality tab. */
 import { parseTime } from './csv.js';
+import { isBacktestEvent, BT_PRIVACY_NOTE } from './backtest-capture.js';
 
 const ID = '[0-9a-f]{32}';
 const CODE_RE = new RegExp('^pc1\\.(' + ID + ')\\.(' + ID + ')$');
@@ -49,6 +50,7 @@ const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 export function eventsToCsv(events, label) {
   const rows = ['Time,Name,Ticker,Description'];
   for (const e of events) {
+    if (isBacktestEvent(e)) continue;
     const p = payloadOf(e.body);
     const own = p && typeof p.name === 'string' ? p.name.trim() : '';
     const name = own && own.length <= 100 ? own : label;
@@ -99,6 +101,7 @@ export const CONSENT_TEXT = 'Live capture keeps your alerts, so you do not need 
   + 'Your files and scripts are still never uploaded. '
   + 'Capture starts with the first alert that arrives after you give TradingView the address: it has nothing from before you set it up. '
   + EMPTY_INBOX_NOTE + ' '
+  + BT_PRIVACY_NOTE + ' '
   + 'Do not send a message that contains a password, a token or a bot secret.';
 
 /* Until one real TradingView alert has been seen to arrive (owner gate P-2). */
