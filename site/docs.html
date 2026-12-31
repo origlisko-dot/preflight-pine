@@ -259,7 +259,7 @@
     <section class="sec" id="start">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M5 3.5v13l10-6.5z" fill="#2FBF71"/></svg></span><span data-en="Quick start">התחלה מהירה</span></h2>
       <ol>
-        <li>Open the app. It opens on the <b>Reality</b> tab. Drop the alert log and the list of trades exported from TradingView anywhere on the tab, or press <b>Try with sample files</b>. See <a href="#reality">Reality Gap</a> for the export steps.</li>
+        <li>Open the app. It opens on the <b>Reality</b> tab. The recommended path needs no exports: open <b>Live capture (beta)</b>, paste the Pine snippet into your strategy, create the alert, and press <b>Load backtest from Pine</b> — see <a href="#backtest-from-pine">Backtest from Pine</a>. The manual path works too: drop the alert log and the list of trades exported from TradingView anywhere on the tab, or press <b>Try with sample files</b>. See <a href="#reality">Reality Gap</a> for the export steps.</li>
         <li>Tick the alerts that belong to the strategy and press <b>Compare</b>. The report shows the verdict, the timeline and every row.</li>
         <li>Paste the script into the <b>Check</b> tab, or into the report's <b>Paste your script</b> box, and press <b>Run check</b>. The 45 rules produce a readiness score and line-linked findings.</li>
         <li>For a rough backtest, the <b>Tester</b>, <b>Chart</b> and <b>Patterns</b> tabs sit under <b>Labs</b>. They approximate TradingView and say so on every run.</li>
@@ -278,6 +278,7 @@
     <section class="sec" id="reality">
       <h2><span class="hicon"><svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M3 6h14M3 14h5M12 14h5" stroke="#2FBF71" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14" r="1.3" fill="#E5615A"/></svg></span><span data-en="Reality Gap: did live match the backtest?">פער המציאות: האם הלייב תאם את הבקטסט?</span></h2>
       <p class="lede" data-en="The Reality tab answers one question: of the signals your backtest shows, which ones actually fired as live alerts? It matches the List of trades you export from TradingView with your alerts, from the Alerts log you export or from alerts PineCheck captured, and lists every signal that is missing on either side.">The Reality tab answers one question: of the signals your backtest shows, which ones actually fired as live alerts? It matches the List of trades you export from TradingView with your alerts, from the Alerts log you export or from alerts PineCheck captured, and lists every signal that is missing on either side.</p>
+      <p><b>Recommended: skip the exports.</b> <a href="#backtest-from-pine">Backtest from Pine</a> loads the trades straight from your strategy, and <a href="#live-capture">Live capture</a> keeps the alerts as they fire — no CSV export and no paid-plan features needed. The manual CSV path below stays fully supported.</p>
       <h3 data-en="Export the two files">ייצוא שני הקבצים</h3>
       <ol>
         <li data-en="<b>Alerts log.</b> In TradingView open the Alerts panel, switch to <b>Log</b>, and choose <b>Export</b>.">‏<b>לוג ההתראות.</b> ב-TradingView פתחו את פאנל ההתראות, עברו ל-<b>Log</b> ובחרו <b>Export</b>.</li>
