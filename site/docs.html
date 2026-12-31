@@ -652,6 +652,8 @@
     try { localStorage.setItem(KEY, l); } catch(e){}
   }
   apply(lang);
+  /* English-only product decision (2026-07-11): CSS hides the toggle but it still answers programmatic clicks — remove it from the DOM, matching index.html. */
+  if (btn) btn.remove();
   btn.addEventListener('click', () => apply(lang === 'he' ? 'en' : 'he'));
 
   // scroll-spy: highlight the active section in the sidebar
