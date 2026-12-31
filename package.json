@@ -7,7 +7,10 @@
     "node": ">=20.10"
   },
   "scripts": {
-    "start": "npx --yes serve site -l ${PORT:-3000}",
+    "start": "serve site -l ${PORT:-3000}",
     "test": "node tests/regression.mjs && node --test tests/gap.test.mjs tests/sw.test.mjs tests/server.test.mjs tests/capture.test.mjs tests/backtest-capture.test.mjs"
+  },
+  "dependencies": {
+    "serve": "14.2.8"
   }
 }

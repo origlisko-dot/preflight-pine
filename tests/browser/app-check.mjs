@@ -29,10 +29,13 @@ const check = (name, pass, detail = '') => { results.push(pass); console.log((pa
 /* ---------- server ---------- */
 let server = null;
 async function up() { try { const r = await fetch(BASE + '/', { redirect: 'manual' }); return r.status === 200; } catch { return false; } }
-/* `npx serve` asks the npm registry before it starts, which can take most of a minute. When the
-   package is already in the npx cache it is started from there with node, which takes a second.
-   It is the same `serve` the site runs on. */
+/* The repo pins `serve` in package.json, so the copy under node_modules is exactly what the
+   site runs on and starts in a second. Without it (dependencies not installed), the npx cache
+   is tried and then npx itself, which asks the npm registry before it starts and can take most
+   of a minute. */
 function serveCommand(dir, port) {
+  const local = join(REPO, 'node_modules', 'serve', 'build', 'main.js');
+  if (existsSync(local)) return { cmd: process.execPath, args: [local, dir, '-l', String(port)], shell: false };
   const cache = join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx');
   try {
     for (const d of readdirSync(cache)) {
@@ -44,13 +47,14 @@ function serveCommand(dir, port) {
 }
 async function startServer() {
   const c = serveCommand(COPY, PORT);
-  server = spawn(c.cmd, c.args, { shell: c.shell, stdio: 'ignore' });
+  server = spawn(c.cmd, c.args, { shell: c.shell, stdio: 'ignore', detached: process.platform !== 'win32' });
   for (let i = 0; i < 240; i++) { if (await up()) return; await sleep(500); }
   throw new Error('server did not start');
 }
 async function stopServer() {
   if (!server) return;
-  spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+  else try { process.kill(-server.pid, 'SIGTERM'); } catch { try { server.kill('SIGTERM'); } catch {} }
   server = null;
   for (let i = 0; i < 50; i++) { if (!(await up())) return; await sleep(200); }
   throw new Error('server did not stop');

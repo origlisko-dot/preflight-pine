@@ -18,7 +18,9 @@ export const CONFIG = Object.freeze({
   idleInboxDays: 120,               // no alert and no read
   sweepEveryMs: DAY,
   heartbeatMs: 10_000,
-  outageMs: 20_000,                 // a stop longer than this is recorded as an outage
+  /* A redeploy of this service takes about 6 s. Under the old 20 s line that window was never
+     recorded, so an alert lost to it looked like any other alert that never arrived. */
+  outageMs: 5_000,                  // a stop longer than this is recorded as an outage
   stallMs: 3000,                    // so is a heartbeat this late: TradingView gives up after 3 s
   rejectJoinMs: 300_000,            // refusals closer than this are one window
   maxRejectWindows: 100,            // per inbox
